@@ -5,8 +5,9 @@
 -keep @androidx.room.Dao interface * { *; }
 -dontwarn androidx.room.paging.**
 
-# Keep Android entrypoints & update broadcast receiver
+# Keep Android entrypoints & update broadcast receivers
 -keep class com.danzyyy.moneytracker.MoneyTrackerApp { *; }
 -keep class com.danzyyy.moneytracker.MainActivity { *; }
 -keep class com.danzyyy.moneytracker.data.MoneyUpdateReplacedReceiver { *; }
+-keep class com.danzyyy.moneytracker.data.MoneyInstallResultReceiver { *; }
 -keep class com.danzyyy.moneytracker.domain.BackupPayload { *; }

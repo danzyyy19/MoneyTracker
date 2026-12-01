@@ -120,7 +120,7 @@ class AppUpdateManager(private val context: Context) {
         }.getOrDefault(true)
     }
 
-    fun isValidNewerMatchingApk(apkFile: File): Boolean {
+    private fun isValidNewerMatchingApkSync(apkFile: File): Boolean {
         if (!apkFile.exists() || apkFile.length() < 100_000L) return false
         val info = getPackageArchiveInfoCompat(apkFile.absolutePath) ?: return false
         if (info.packageName != context.packageName) return false
@@ -128,28 +128,33 @@ class AppUpdateManager(private val context: Context) {
         return archiveVersionCode > currentVersionCode.toLong() && hasCompatibleSignature(apkFile.absolutePath)
     }
 
-    fun validateApkForInstall(apkFile: File): String? {
+    suspend fun isValidNewerMatchingApkAsync(apkFile: File): Boolean = withContext(Dispatchers.IO) {
+        isValidNewerMatchingApkSync(apkFile)
+    }
+
+    private fun validateApkForInstallSync(apkFile: File): String? {
         if (!apkFile.exists() || apkFile.length() < 100_000L) {
             return "File APK tidak ditemukan atau rusak."
         }
         val info = getPackageArchiveInfoCompat(apkFile.absolutePath)
             ?: return "File APK tidak valid atau unduhan belum lengkap."
         if (info.packageName != context.packageName) {
-            return "Paket APK (${info.packageName}) berbeda dengan aplikasi terpasang (${context.packageName}). Unduh rilis yang sesuai."
+            return "Paket APK (${info.packageName}) berbeda dengan aplikasi terpasang (${context.packageName})."
         }
         val archiveVersionCode = PackageInfoCompat.getLongVersionCode(info)
         if (archiveVersionCode <= currentVersionCode.toLong()) {
             return "APK versi ini (${info.versionName ?: archiveVersionCode}) tidak lebih baru dari versi terpasang ($currentVersionName)."
         }
         if (!hasCompatibleSignature(apkFile.absolutePath)) {
-            return "Tanda tangan APK tidak cocok dengan aplikasi terpasang sehingga pembaruan dibatalkan."
+            return "Tanda tangan APK berbeda dengan versi lama. Backup JSON dulu, hapus aplikasi lama, lalu pasang versi baru."
         }
         return null
     }
 
     suspend fun checkLatestRelease(): UpdateCheckResult = withContext(Dispatchers.IO) {
+        var conn: HttpURLConnection? = null
         try {
-            val conn = (URL(LATEST_RELEASE_API).openConnection() as HttpURLConnection).apply {
+            conn = (URL(LATEST_RELEASE_API).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 useCaches = false
                 connectTimeout = 10_000
@@ -160,11 +165,9 @@ class AppUpdateManager(private val context: Context) {
             }
             val code = conn.responseCode
             if (code !in 200..299) {
-                conn.disconnect()
                 return@withContext UpdateCheckResult.Error("Server rilis merespons kode $code.")
             }
             val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            conn.disconnect()
 
             val parsed = AppUpdateParser.parseReleaseJson(body)
                 ?: return@withContext UpdateCheckResult.Error("Respons info rilis tidak valid.")
@@ -176,6 +179,8 @@ class AppUpdateManager(private val context: Context) {
             }
         } catch (_: Exception) {
             UpdateCheckResult.Error("Tidak dapat memeriksa pembaruan. Periksa koneksi internet.")
+        } finally {
+            runCatching { conn?.disconnect() }
         }
     }
 
@@ -236,6 +241,7 @@ class AppUpdateManager(private val context: Context) {
             }
             var downloaded = 0L
             var lastReportedPct = -1
+            var lastEmitMs = 0L
 
             activeConn.inputStream.use { input ->
                 FileOutputStream(tempFile).use { output ->
@@ -247,8 +253,10 @@ class AppUpdateManager(private val context: Context) {
                         downloaded += read
                         if (totalBytes > 0L) {
                             val pct = ((downloaded * 100L) / totalBytes).toInt().coerceIn(0, 99)
-                            if (pct != lastReportedPct) {
+                            val nowMs = System.currentTimeMillis()
+                            if (pct != lastReportedPct && (pct - lastReportedPct >= 4 || nowMs - lastEmitMs >= 180L)) {
                                 lastReportedPct = pct
+                                lastEmitMs = nowMs
                                 onProgress(pct)
                             }
                         }
@@ -268,7 +276,7 @@ class AppUpdateManager(private val context: Context) {
                 tempFile.delete()
             }
 
-            val err = validateApkForInstall(targetFile)
+            val err = validateApkForInstallSync(targetFile)
             if (err != null) {
                 targetFile.delete()
                 return@withContext ApkDownloadResult.Error(err)
@@ -280,14 +288,14 @@ class AppUpdateManager(private val context: Context) {
             tempFile.delete()
             ApkDownloadResult.Error("Unduhan terputus. Pastikan koneksi internet stabil.")
         } finally {
-            conn?.disconnect()
+            runCatching { conn?.disconnect() }
         }
     }
 
-    fun getExistingCachedApk(tagName: String): File? {
+    suspend fun getExistingCachedApkAsync(tagName: String): File? = withContext(Dispatchers.IO) {
         val safeTag = tagName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
         val file = File(File(context.cacheDir, "updates"), "MoneyTracker-$safeTag.apk")
-        return if (isValidNewerMatchingApk(file)) {
+        if (isValidNewerMatchingApkSync(file)) {
             file
         } else {
             if (file.exists()) file.delete()
@@ -302,7 +310,7 @@ class AppUpdateManager(private val context: Context) {
         var best: File? = null
         for (f in files) {
             if (!f.isFile || !f.name.endsWith(".apk")) continue
-            if (isValidNewerMatchingApk(f)) {
+            if (isValidNewerMatchingApkSync(f)) {
                 if (best == null || f.lastModified() > best.lastModified()) {
                     best = f
                 }
@@ -326,18 +334,18 @@ class AppUpdateManager(private val context: Context) {
         updaterPrefs.edit().apply {
             if (path.isNullOrBlank()) remove(KEY_PENDING_APK_PATH)
             else putString(KEY_PENDING_APK_PATH, path)
-        }.commit()
+        }.apply()
     }
 
     fun consumePendingInstallPath(): String? {
         val path = updaterPrefs.getString(KEY_PENDING_APK_PATH, null) ?: return null
-        updaterPrefs.edit().remove(KEY_PENDING_APK_PATH).commit()
+        updaterPrefs.edit().remove(KEY_PENDING_APK_PATH).apply()
         return path
     }
 
     fun canRequestPackageInstalls(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            context.packageManager.canRequestPackageInstalls()
+            runCatching { context.packageManager.canRequestPackageInstalls() }.getOrDefault(false)
         } else {
             true
         }
@@ -352,7 +360,7 @@ class AppUpdateManager(private val context: Context) {
 
     suspend fun prepareInstall(apkPath: String): InstallLaunchResult = withContext(Dispatchers.IO) {
         val apkFile = File(apkPath)
-        val validationError = validateApkForInstall(apkFile)
+        val validationError = validateApkForInstallSync(apkFile)
         if (validationError != null) {
             savePendingInstallPath(null)
             return@withContext InstallLaunchResult.Error(validationError)
@@ -366,7 +374,28 @@ class AppUpdateManager(private val context: Context) {
         savePendingInstallPath(null)
         return@withContext runCatching {
             val viewIntent = buildViewApkIntent(apkFile)
-            if (viewIntent.resolveActivity(context.packageManager) != null) {
+            val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.queryIntentActivities(
+                    viewIntent,
+                    PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong())
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.queryIntentActivities(viewIntent, PackageManager.MATCH_DEFAULT_ONLY)
+            }
+            if (resolved.isNotEmpty()) {
+                val contentUri = viewIntent.data
+                if (contentUri != null) {
+                    resolved.forEach { info ->
+                        runCatching {
+                            context.grantUriPermission(
+                                info.activityInfo.packageName,
+                                contentUri,
+                                Intent.FLAG_GRANT_READ_URI_PERMISSION
+                            )
+                        }
+                    }
+                }
                 InstallLaunchResult.ViewIntent(viewIntent)
             } else {
                 startFallbackInstallSession(apkPath)
@@ -378,10 +407,11 @@ class AppUpdateManager(private val context: Context) {
 
     suspend fun startFallbackInstallSession(apkPath: String): InstallLaunchResult = withContext(Dispatchers.IO) {
         val apkFile = File(apkPath)
-        val validationError = validateApkForInstall(apkFile)
+        val validationError = validateApkForInstallSync(apkFile)
         if (validationError != null) {
             return@withContext InstallLaunchResult.Error(validationError)
         }
+        var session: PackageInstaller.Session? = null
         return@withContext try {
             val installer = context.packageManager.packageInstaller
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
@@ -391,22 +421,27 @@ class AppUpdateManager(private val context: Context) {
                 }
             }
             val sessionId = installer.createSession(params)
-            val session = installer.openSession(sessionId)
-            session.use { s ->
-                s.openWrite("base.apk", 0, apkFile.length()).use { out ->
-                    FileInputStream(apkFile).use { input ->
-                        input.copyTo(out, bufferSize = 32 * 1024)
-                    }
-                    s.fsync(out)
+            session = installer.openSession(sessionId)
+            session.openWrite("base.apk", 0, apkFile.length()).use { out ->
+                FileInputStream(apkFile).use { input ->
+                    input.copyTo(out, bufferSize = 32 * 1024)
                 }
-                val callbackIntent = Intent(ACTION_INSTALL_COMMIT).setPackage(context.packageName)
-                val flags = PendingIntent.FLAG_UPDATE_CURRENT or
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
-                val pendingIntent = PendingIntent.getBroadcast(context, sessionId, callbackIntent, flags)
-                s.commit(pendingIntent.intentSender)
+                session.fsync(out)
             }
+            // Explicit component class is MANDATORY for FLAG_MUTABLE PendingIntent on Android 14+ (API 34/35)
+            val callbackIntent = Intent(context, MoneyInstallResultReceiver::class.java).apply {
+                action = ACTION_INSTALL_COMMIT
+            }
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+            val pendingIntent = PendingIntent.getBroadcast(context, sessionId, callbackIntent, flags)
+            session.commit(pendingIntent.intentSender)
+            session.close()
+            session = null
             InstallLaunchResult.SessionStarted
         } catch (e: Exception) {
+            runCatching { session?.abandon() }
+            runCatching { session?.close() }
             InstallLaunchResult.Error("Gagal membuka installer sistem: ${e.message ?: "error sistem"}")
         }
     }
@@ -417,11 +452,17 @@ class AppUpdateManager(private val context: Context) {
             "${BuildConfig.APPLICATION_ID}.fileprovider",
             apkFile
         )
+        // Universal OEM-safe APK install intent:
+        // - No EXTRA_RETURN_RESULT (prevents freezes on Samsung One UI, Xiaomi HyperOS, Oppo ColorOS, Vivo)
+        // - FLAG_ACTIVITY_NEW_TASK + FLAG_GRANT_READ_URI_PERMISSION + clipData for all Android 8-15 ROMs
         return Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(contentUri, "application/vnd.android.package-archive")
             clipData = ClipData.newRawUri("", contentUri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            putExtra(Intent.EXTRA_RETURN_RESULT, true)
+            addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP
+            )
         }
     }
 }

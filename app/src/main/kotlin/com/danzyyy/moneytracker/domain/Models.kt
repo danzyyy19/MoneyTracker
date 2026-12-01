@@ -206,7 +206,14 @@ data class CreditPlan(
     val createdAtMillis: Long,
     val responsiblePerson: String = ""
 ) {
-    val ownerDisplayLabel: String get() = responsiblePerson.trim().ifEmpty { "Pribadi" }
+    val ownerDisplayLabel: String
+        get() = responsiblePerson.trim().let { raw ->
+            if (raw.isEmpty() || raw.equals("Saya", ignoreCase = true) || raw.equals("Pribadi", ignoreCase = true)) {
+                "Saya"
+            } else {
+                raw
+            }
+        }
 }
 
 data class PersonCreditSummary(

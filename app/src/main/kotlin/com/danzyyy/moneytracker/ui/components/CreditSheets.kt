@@ -305,7 +305,21 @@ internal fun AddOrEditCreditPlanSheet(
         mutableStateOf(editing?.kind ?: sheet.defaultKind)
     }
     var title by remember(editing) { mutableStateOf(editing?.title ?: "") }
-    var responsiblePersonInput by remember(editing) { mutableStateOf(editing?.responsiblePerson ?: "") }
+    val existingCustomOwners = remember(state.creditPlans) {
+        state.creditPlans
+            .map { it.ownerDisplayLabel }
+            .filter { !it.equals("Saya", ignoreCase = true) }
+            .distinct()
+            .sortedBy { it.lowercase() }
+    }
+    val initialOwner = remember(editing) {
+        val raw = editing?.responsiblePerson?.trim().orEmpty()
+        if (raw.isEmpty() || raw.equals("Saya", ignoreCase = true) || raw.equals("Pribadi", ignoreCase = true)) "" else raw
+    }
+    var responsiblePersonInput by remember(editing) { mutableStateOf(initialOwner) }
+    var isAddingCustomOwner by remember(editing) {
+        mutableStateOf(initialOwner.isNotBlank() && initialOwner !in existingCustomOwners)
+    }
     var principalInput by remember(editing) {
         mutableStateOf(editing?.principalAmount?.toString() ?: "")
     }
@@ -393,11 +407,53 @@ internal fun AddOrEditCreditPlanSheet(
     )
 
     Spacer(Modifier.height(10.dp))
-    CleanTextField(
-        value = responsiblePersonInput,
-        onValueChange = { responsiblePersonInput = it },
-        label = "Penanggung Jawab (Kosongkan jika Pribadi)"
-    )
+    SheetFieldLabel("Atas Nama")
+    Spacer(Modifier.height(6.dp))
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        SelectableChip(
+            label = "Saya",
+            selected = !isAddingCustomOwner && responsiblePersonInput.isBlank(),
+            onClick = {
+                isAddingCustomOwner = false
+                responsiblePersonInput = ""
+            }
+        )
+        existingCustomOwners.forEach { person ->
+            SelectableChip(
+                label = person,
+                selected = !isAddingCustomOwner && responsiblePersonInput.equals(person, ignoreCase = true),
+                onClick = {
+                    isAddingCustomOwner = false
+                    responsiblePersonInput = person
+                }
+            )
+        }
+        SelectableChip(
+            label = "+ Tambah Nama",
+            selected = isAddingCustomOwner,
+            onClick = {
+                if (!isAddingCustomOwner) {
+                    isAddingCustomOwner = true
+                    if (responsiblePersonInput in existingCustomOwners) {
+                        responsiblePersonInput = ""
+                    }
+                }
+            }
+        )
+    }
+    if (isAddingCustomOwner) {
+        Spacer(Modifier.height(8.dp))
+        CleanTextField(
+            value = responsiblePersonInput,
+            onValueChange = { responsiblePersonInput = it },
+            label = "Nama Pemilik Cicilan"
+        )
+    }
 
     Spacer(Modifier.height(10.dp))
     AmountTextField(
@@ -556,6 +612,9 @@ internal fun AddOrEditCreditPlanSheet(
     PrimaryActionButton(
         text = if (editing == null) "Simpan ${kind.label}" else "Perbarui ${kind.label}",
         onClick = {
+            val normalizedOwner = responsiblePersonInput.trim().let { raw ->
+                if (raw.equals("Saya", ignoreCase = true) || raw.equals("Pribadi", ignoreCase = true)) "" else raw
+            }
             onSave(
                 selectedFacilityId,
                 kind,
@@ -566,7 +625,7 @@ internal fun AddOrEditCreditPlanSheet(
                 parsedAdmin,
                 adminFeeMode,
                 startYm,
-                responsiblePersonInput,
+                normalizedOwner,
                 if (kind == CreditPlanKind.LOAN_ON_APP && editing == null) disburseAccountId else null
             )
         },

@@ -5,6 +5,18 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- Required on Android 11+ (API 30+) so PackageManager can resolve the system APK installer -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="application/vnd.android.package-archive" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.INSTALL_PACKAGE" />
+            <data android:scheme="content" />
+        </intent>
+    </queries>
+
     <application
         android:name=".MoneyTrackerApp"
         android:allowBackup="true"
@@ -44,6 +56,11 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <!-- Explicit receiver for PackageInstaller.Session commits (required for FLAG_MUTABLE PendingIntent on Android 14+) -->
+        <receiver
+            android:name=".data.MoneyInstallResultReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

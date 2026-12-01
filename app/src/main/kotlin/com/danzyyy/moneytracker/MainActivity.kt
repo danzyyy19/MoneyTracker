@@ -73,7 +73,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.danzyyy.moneytracker.data.AppUpdateManager
+import com.danzyyy.moneytracker.data.InstallCommitEvent
 import com.danzyyy.moneytracker.data.InstallLaunchResult
+import com.danzyyy.moneytracker.data.MoneyInstallResultReceiver
 import com.danzyyy.moneytracker.domain.Account
 import com.danzyyy.moneytracker.domain.AccountKind
 import com.danzyyy.moneytracker.domain.AdminFeeMode
@@ -220,19 +222,45 @@ class MainActivity : FragmentActivity() {
             var suppressRelock by remember { mutableStateOf(false) }
             var pendingBackupJson by remember { mutableStateOf<String?>(null) }
             val uiScope = rememberCoroutineScope()
-            var activeFallbackPath by remember { mutableStateOf<String?>(null) }
+            var waitingInstallPermission by remember { mutableStateOf(false) }
 
-            lateinit var apkInstallerLauncherRef: androidx.activity.result.ActivityResultLauncher<Intent>
-            lateinit var installPermissionLauncherRef: androidx.activity.result.ActivityResultLauncher<Intent>
+            val installPermissionLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.StartActivityForResult()
+            ) {
+                waitingInstallPermission = false
+                val pendingPath = app.updateManager.consumePendingInstallPath() ?: return@rememberLauncherForActivityResult
+                if (app.updateManager.canRequestPackageInstalls()) {
+                    uiScope.launch {
+                        when (val res = app.updateManager.prepareInstall(pendingPath)) {
+                            is InstallLaunchResult.ViewIntent -> {
+                                suppressRelock = true
+                                runCatching {
+                                    startActivity(res.intent)
+                                }.onFailure {
+                                    when (val fb = app.updateManager.startFallbackInstallSession(pendingPath)) {
+                                        InstallLaunchResult.SessionStarted -> suppressRelock = true
+                                        is InstallLaunchResult.Error -> vm.notifyError("Pemasangan Gagal", fb.message)
+                                        else -> Unit
+                                    }
+                                }
+                            }
+                            InstallLaunchResult.SessionStarted -> suppressRelock = true
+                            is InstallLaunchResult.Error -> vm.notifyError("Pemasangan Gagal", res.message)
+                            is InstallLaunchResult.NeedPermission -> Unit
+                        }
+                    }
+                } else {
+                    vm.notifyError("Izin Belum Aktif", "Aktifkan 'Izinkan dari sumber ini' agar pembaruan dapat dipasang.")
+                }
+            }
 
             fun launchApkInstall(apkPath: String) {
                 uiScope.launch {
                     when (val res = app.updateManager.prepareInstall(apkPath)) {
                         is InstallLaunchResult.ViewIntent -> {
                             suppressRelock = true
-                            activeFallbackPath = apkPath
                             runCatching {
-                                apkInstallerLauncherRef.launch(res.intent)
+                                startActivity(res.intent)
                             }.onFailure {
                                 when (val fallback = app.updateManager.startFallbackInstallSession(apkPath)) {
                                     InstallLaunchResult.SessionStarted -> suppressRelock = true
@@ -246,7 +274,13 @@ class MainActivity : FragmentActivity() {
                         }
                         is InstallLaunchResult.NeedPermission -> {
                             suppressRelock = true
-                            installPermissionLauncherRef.launch(res.permissionIntent)
+                            waitingInstallPermission = true
+                            runCatching {
+                                installPermissionLauncher.launch(res.permissionIntent)
+                            }.onFailure {
+                                waitingInstallPermission = false
+                                vm.notifyError("Izin Pemasangan", "Buka Pengaturan > Aplikasi > MoneyTracker > Pasang aplikasi tidak dikenal.")
+                            }
                             vm.notifyInfo(
                                 "Izin Pemasangan",
                                 "Aktifkan 'Izinkan dari sumber ini' lalu kembali ke aplikasi untuk melanjutkan."
@@ -259,93 +293,13 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
-            val apkInstallerLauncher = rememberLauncherForActivityResult(
-                contract = ActivityResultContracts.StartActivityForResult()
-            ) { result ->
-                val attemptedPath = activeFallbackPath
-                activeFallbackPath = null
-                if (result.resultCode == RESULT_OK) {
-                    vm.onApkInstallCompleted(true, null)
-                } else if (result.resultCode == RESULT_CANCELED) {
-                    vm.notifyInfo("Pemasangan Belum Selesai", "Tekan Pasang pada dialog sistem untuk memperbarui.")
-                } else if (attemptedPath != null) {
-                    uiScope.launch {
-                        when (val fallback = app.updateManager.startFallbackInstallSession(attemptedPath)) {
-                            InstallLaunchResult.SessionStarted -> suppressRelock = true
-                            is InstallLaunchResult.Error -> vm.onApkInstallCompleted(false, fallback.message)
-                            else -> Unit
-                        }
+            LaunchedEffect(Unit) {
+                MoneyInstallResultReceiver.events.collect { commitEvent ->
+                    when (commitEvent) {
+                        InstallCommitEvent.Succeeded -> vm.onApkInstallCompleted(true, null)
+                        InstallCommitEvent.Aborted -> vm.notifyInfo("Pemasangan Dibatalkan", "Proses pemasangan pembaruan dibatalkan.")
+                        is InstallCommitEvent.Failed -> vm.onApkInstallCompleted(false, commitEvent.message)
                     }
-                }
-            }
-            apkInstallerLauncherRef = apkInstallerLauncher
-
-            val installPermissionLauncher = rememberLauncherForActivityResult(
-                contract = ActivityResultContracts.StartActivityForResult()
-            ) {
-                val pendingPath = app.updateManager.consumePendingInstallPath() ?: return@rememberLauncherForActivityResult
-                if (app.updateManager.canRequestPackageInstalls()) {
-                    launchApkInstall(pendingPath)
-                } else {
-                    vm.notifyError("Izin Belum Aktif", "Aktifkan 'Izinkan dari sumber ini' agar pembaruan dapat dipasang.")
-                }
-            }
-            installPermissionLauncherRef = installPermissionLauncher
-
-            DisposableEffect(lifecycleOwner) {
-                val receiver = object : BroadcastReceiver() {
-                    override fun onReceive(ctx: Context?, intent: Intent?) {
-                        if (intent == null) return
-                        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -999)
-                        val rawMsg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE).orEmpty()
-                        when (status) {
-                            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-                                val confirmIntent = IntentCompat.getParcelableExtra(
-                                    intent,
-                                    Intent.EXTRA_INTENT,
-                                    Intent::class.java
-                                )
-                                if (confirmIntent != null) {
-                                    suppressRelock = true
-                                    runCatching {
-                                        startActivity(confirmIntent)
-                                    }.recoverCatching {
-                                        confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        startActivity(confirmIntent)
-                                    }.onFailure { err ->
-                                        vm.onApkInstallCompleted(false, err.message ?: "Gagal membuka dialog pemasangan.")
-                                    }
-                                }
-                            }
-                            PackageInstaller.STATUS_SUCCESS -> {
-                                vm.onApkInstallCompleted(true, null)
-                            }
-                            PackageInstaller.STATUS_FAILURE_ABORTED -> {
-                                vm.notifyInfo("Pemasangan Dibatalkan", "Proses pemasangan pembaruan dibatalkan.")
-                            }
-                            else -> {
-                                val friendly = when {
-                                    rawMsg.contains("INCOMPATIBLE", ignoreCase = true) ||
-                                        rawMsg.contains("CONFLICT", ignoreCase = true) ->
-                                        "Konflik tanda tangan atau versi dengan aplikasi lama ($rawMsg)."
-                                    rawMsg.contains("STORAGE", ignoreCase = true) ->
-                                        "Ruang penyimpanan penuh untuk memasang pembaruan."
-                                    rawMsg.isNotBlank() -> rawMsg
-                                    else -> "Gagal memasang pembaruan (kode $status)."
-                                }
-                                vm.onApkInstallCompleted(false, friendly)
-                            }
-                        }
-                    }
-                }
-                ContextCompat.registerReceiver(
-                    this@MainActivity,
-                    receiver,
-                    IntentFilter(AppUpdateManager.ACTION_INSTALL_COMMIT),
-                    ContextCompat.RECEIVER_NOT_EXPORTED
-                )
-                onDispose {
-                    runCatching { unregisterReceiver(receiver) }
                 }
             }
 
@@ -403,13 +357,11 @@ class MainActivity : FragmentActivity() {
                         }
                         Lifecycle.Event.ON_RESUME -> {
                             suppressRelock = false
-                            val pendingPath = if (app.updateManager.canRequestPackageInstalls()) {
-                                app.updateManager.consumePendingInstallPath()
-                            } else {
-                                null
-                            }
-                            if (pendingPath != null) {
-                                launchApkInstall(pendingPath)
+                            if (!waitingInstallPermission && app.updateManager.canRequestPackageInstalls()) {
+                                val pendingPath = app.updateManager.consumePendingInstallPath()
+                                if (pendingPath != null) {
+                                    launchApkInstall(pendingPath)
+                                }
                             }
                         }
                         else -> Unit

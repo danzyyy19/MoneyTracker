@@ -346,8 +346,8 @@ class MoneyCalculatorTest {
         val paylater = CreditFacility("pl1", "SPayLater", CreditFacilityKind.PAYLATER, 5_000_000L, 25, 10, 0L, "Admin", 0L, 1)
 
         val personalPlan = CreditPlan("p1", "cc1", CreditPlanKind.CICILAN_BARANG, "Meja", 1_200_000L, 3, 0.0, 0L, AdminFeeMode.FIRST_BILL, "2026-11", 1L, "")
-        val parentPlan1 = CreditPlan("p2", "cc1", CreditPlanKind.CICILAN_BARANG, "Blender", 900_000L, 3, 0.0, 0L, AdminFeeMode.FIRST_BILL, "2026-11", 2L, "Ibu")
-        val parentPlan2 = CreditPlan("p3", "pl1", CreditPlanKind.CICILAN_BARANG, "Beras", 600_000L, 2, 0.0, 0L, AdminFeeMode.FIRST_BILL, "2026-12", 3L, "Ibu")
+        val parentPlan1 = CreditPlan("p2", "cc1", CreditPlanKind.CICILAN_BARANG, "Blender", 900_000L, 3, 0.0, 0L, AdminFeeMode.FIRST_BILL, "2026-11", 2L, "Suhendrik")
+        val parentPlan2 = CreditPlan("p3", "pl1", CreditPlanKind.CICILAN_BARANG, "Beras", 600_000L, 2, 0.0, 0L, AdminFeeMode.FIRST_BILL, "2026-12", 3L, "Suhendrik")
 
         val plans = listOf(personalPlan, parentPlan1, parentPlan2)
         // Pay SPayLater full bill in 2026-12 (300_000); leave Tokopedia Card unpaid (700_000)
@@ -359,14 +359,21 @@ class MoneyCalculatorTest {
 
         val summaries = CreditCalculator.computePersonCreditSummaries(plans, stmts, "2026-12")
         assertEquals(2, summaries.size)
-        assertEquals("Pribadi", summaries[0].personName)
+        assertEquals("Saya", summaries[0].personName)
+        assertEquals(true, summaries[0].isPersonal)
         assertEquals(400_000L, summaries[0].currentMonthDue)
         assertEquals(800_000L, summaries[0].totalRemainingObligation) // Dec (400k) + Jan (400k) since cc1 unpaid
 
-        assertEquals("Ibu", summaries[1].personName)
+        assertEquals("Suhendrik", summaries[1].personName)
+        assertEquals(false, summaries[1].isPersonal)
         assertEquals(600_000L, summaries[1].currentMonthDue) // Dec: 300k (cc1) + 300k (pl1)
-        // Remaining for Ibu: Blender Dec(300k)+Jan(300k)=600k (unpaid cc1), Beras Jan(300k) only (pl1 Dec already paid!) = 900k
+        // Remaining for Suhendrik: Blender Dec(300k)+Jan(300k)=600k (unpaid cc1), Beras Jan(300k) only (pl1 Dec already paid!) = 900k
         assertEquals(900_000L, summaries[1].totalRemainingObligation)
+
+        // Blank, "Saya", and legacy "Pribadi" all normalize to default "Saya"
+        assertEquals("Saya", personalPlan.copy(responsiblePerson = "Saya").ownerDisplayLabel)
+        assertEquals("Saya", personalPlan.copy(responsiblePerson = "Pribadi").ownerDisplayLabel)
+        assertEquals("Eneng", personalPlan.copy(responsiblePerson = " Eneng ").ownerDisplayLabel)
     }
 
     @Test

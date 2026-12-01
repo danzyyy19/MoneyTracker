@@ -85,7 +85,7 @@ data class OverlayNotification(
 )
 
 data class UpdateUiState(
-    val currentVersionName: String = "2.4.0",
+    val currentVersionName: String = "2.4.1",
     val isChecking: Boolean = false,
     val isDownloading: Boolean = false,
     val downloadProgressPct: Int = 0,
@@ -540,7 +540,11 @@ class MoneyTrackerViewModel(
     fun runStartupUpdateCheck(autoCheckEnabled: Boolean, autoDownloadEnabled: Boolean) {
         if (startupUpdateChecked || !autoCheckEnabled) return
         startupUpdateChecked = true
-        checkForUpdates(manual = false, autoDownload = autoDownloadEnabled)
+        viewModelScope.launch {
+            // Let first frames settle cleanly before starting background network check
+            delay(900L)
+            checkForUpdates(manual = false, autoDownload = autoDownloadEnabled)
+        }
     }
 
     fun checkForUpdates(manual: Boolean = true, autoDownload: Boolean = uiState.value.autoDownloadUpdates) {
@@ -566,7 +570,7 @@ class MoneyTrackerViewModel(
                 }
                 is UpdateCheckResult.Available -> {
                     val rel = res.release
-                    val cached = updateManager.getExistingCachedApk(rel.tagName)
+                    val cached = updateManager.getExistingCachedApkAsync(rel.tagName)
                     updateStateFlow.value = updateStateFlow.value.copy(
                         isChecking = false,
                         availableRelease = rel,
@@ -614,15 +618,16 @@ class MoneyTrackerViewModel(
             checkForUpdates(manual = true, autoDownload = true)
             return
         }
-        val cached = updateManager.getExistingCachedApk(release.tagName)
-        if (cached != null) {
-            updateStateFlow.value = updateStateFlow.value.copy(downloadedApkPath = cached.absolutePath)
-            triggerInstallDownloadedApk()
-            return
-        }
         if (updateStateFlow.value.isDownloading) return
 
         viewModelScope.launch {
+            val cached = updateManager.getExistingCachedApkAsync(release.tagName)
+            if (cached != null) {
+                updateStateFlow.value = updateStateFlow.value.copy(downloadedApkPath = cached.absolutePath)
+                triggerInstallDownloadedApk()
+                return@launch
+            }
+
             updateStateFlow.value = updateStateFlow.value.copy(
                 isDownloading = true,
                 downloadProgressPct = 0,
@@ -637,17 +642,21 @@ class MoneyTrackerViewModel(
             )
 
             when (val dl = updateManager.downloadReleaseApk(release) { pct ->
-                updateStateFlow.value = updateStateFlow.value.copy(
-                    downloadProgressPct = pct,
-                    statusText = "Mengunduh ${release.tagName} ($pct%)..."
-                )
-                postNotification(
-                    kind = NotifyKind.DOWNLOADING,
-                    title = "Mengunduh ${release.tagName}",
-                    message = "Kemajuan unduhan: $pct%",
-                    progressPct = pct,
-                    autoDismissMs = 0L
-                )
+                // Always dispatch UI & notification mutations back to Main via viewModelScope
+                viewModelScope.launch {
+                    if (!updateStateFlow.value.isDownloading) return@launch
+                    updateStateFlow.value = updateStateFlow.value.copy(
+                        downloadProgressPct = pct,
+                        statusText = "Mengunduh ${release.tagName} ($pct%)..."
+                    )
+                    postNotification(
+                        kind = NotifyKind.DOWNLOADING,
+                        title = "Mengunduh ${release.tagName}",
+                        message = "Kemajuan unduhan: $pct%",
+                        progressPct = pct,
+                        autoDismissMs = 0L
+                    )
+                }
             }) {
                 is ApkDownloadResult.Success -> {
                     val path = dl.apkFile.absolutePath
@@ -680,8 +689,12 @@ class MoneyTrackerViewModel(
     fun triggerInstallDownloadedApk() {
         viewModelScope.launch {
             val currentPath = updateStateFlow.value.downloadedApkPath
-            val resolvedFile = currentPath?.let(::File)?.takeIf { updateManager.isValidNewerMatchingApk(it) }
-                ?: updateManager.findValidCachedApkAsync()
+            val currentFile = currentPath?.let(::File)
+            val resolvedFile = if (currentFile != null && updateManager.isValidNewerMatchingApkAsync(currentFile)) {
+                currentFile
+            } else {
+                updateManager.findValidCachedApkAsync()
+            }
             if (resolvedFile == null) {
                 updateStateFlow.value = updateStateFlow.value.copy(downloadedApkPath = null)
                 postNotification(NotifyKind.ERROR, "File Tidak Ditemukan", "Unduhan belum tersedia atau versi sudah terpasang.")
@@ -1253,7 +1266,7 @@ class MoneyTrackerViewModel(
                     "Jika ada rilis baru, berkas APK akan otomatis diunduh dan siap dipasang."
                 )
                 val available = updateStateFlow.value.availableRelease
-                if (available != null && updateManager.getExistingCachedApk(available.tagName) == null) {
+                if (available != null && updateManager.getExistingCachedApkAsync(available.tagName) == null) {
                     startDownloadAndInstall(available)
                 }
             } else {

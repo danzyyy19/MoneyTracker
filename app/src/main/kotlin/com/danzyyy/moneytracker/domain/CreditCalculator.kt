@@ -297,7 +297,7 @@ object CreditCalculator {
                 totalRemaining += planRem
                 if (monthDue > 0L || planRem > 0L) activeCount++
             }
-            val isPersonal = ownerPlans.all { it.responsiblePerson.isBlank() }
+            val isPersonal = ownerPlans.all { it.ownerDisplayLabel == "Saya" }
             PersonCreditSummary(
                 personName = owner,
                 isPersonal = isPersonal,

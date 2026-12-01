@@ -133,7 +133,7 @@ private fun sampleGalleryState(
             adminFeeMode = AdminFeeMode.FIRST_BILL,
             startYearMonth = "2026-11",
             createdAtMillis = 4L,
-            responsiblePerson = "Orang Tua"
+            responsiblePerson = "Suhendrik"
         ),
         CreditPlan(
             id = "plan_5",
@@ -219,9 +219,9 @@ private fun sampleGalleryState(
         creditPersonSummaries = personSummaries,
         overlayNotification = overlay,
         updateState = UpdateUiState(
-            currentVersionName = "2.4.0",
-            statusText = "Aplikasi sudah versi terbaru v2.4.0",
-            availableRelease = AppReleaseInfo("v2.4.0", "MoneyTracker v2.4.0", "Overhaul UI Plus Jakarta Sans, grafik proporsional & navigasi adaptif", "", "https://example.com/app.apk", "MoneyTracker.apk", 2_400_000L)
+            currentVersionName = "2.4.1",
+            statusText = "Aplikasi sudah versi terbaru v2.4.1",
+            availableRelease = AppReleaseInfo("v2.4.1", "MoneyTracker v2.4.1", "Perbaikan auto-update lintas merk Android & atas nama cicilan kustom", "", "https://example.com/app.apk", "MoneyTracker.apk", 2_400_000L)
         )
     )
 }

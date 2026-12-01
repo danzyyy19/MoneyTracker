@@ -407,7 +407,7 @@ private fun PersonResponsibilitySection(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            text = "Penanggung Jawab Cicilan",
+            text = "Atas Nama Cicilan",
             style = MaterialTheme.typography.titleMedium,
             color = c.onSurface
         )
