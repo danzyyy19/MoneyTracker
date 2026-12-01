@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,9 +19,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.HorizontalDivider
@@ -36,7 +37,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.servvo.moneytracker.domain.MoneyCalculator
 import com.servvo.moneytracker.domain.TransactionRecord
 import com.servvo.moneytracker.ui.MoneyTrackerUiState
@@ -44,10 +44,11 @@ import com.servvo.moneytracker.ui.RiwayatTypeFilter
 import com.servvo.moneytracker.ui.components.ChevronVector
 import com.servvo.moneytracker.ui.components.CloseVector
 import com.servvo.moneytracker.ui.components.HeaderWatermark
+import com.servvo.moneytracker.ui.components.PrimaryActionButton
 import com.servvo.moneytracker.ui.components.SearchVector
 import com.servvo.moneytracker.ui.components.SecondaryActionButton
+import com.servvo.moneytracker.ui.components.SectionBand
 import com.servvo.moneytracker.ui.components.SegmentedToggleRow
-import com.servvo.moneytracker.ui.components.SurfaceCard
 import com.servvo.moneytracker.ui.components.TransactionRow
 import com.servvo.moneytracker.ui.theme.MoneyTheme
 
@@ -58,8 +59,10 @@ fun RiwayatScreen(
     onUpdateQuery: (String) -> Unit,
     onSelectType: (RiwayatTypeFilter) -> Unit,
     onSelectAccount: (String) -> Unit,
+    onSelectCategory: (String) -> Unit,
     onOpenTransaction: (TransactionRecord) -> Unit,
-    onAddTransaction: () -> Unit
+    onAddTransaction: () -> Unit,
+    onExportCsv: () -> Unit
 ) {
     val c = MoneyTheme.colors
     val sym = state.currencySymbol
@@ -67,37 +70,39 @@ fun RiwayatScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(c.surface),
-        contentPadding = PaddingValues(bottom = 16.dp)
+            .background(c.surfaceLowest),
+        contentPadding = PaddingValues(bottom = 18.dp)
     ) {
         item(key = "riwayat_header") {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Box(
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(c.headerBg)
+            ) {
+                HeaderWatermark(modifier = Modifier.matchParentSize())
+
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(c.headerBg)
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 12.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    HeaderWatermark(modifier = Modifier.matchParentSize())
-
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .padding(horizontal = 16.dp)
-                            .padding(top = 12.dp, bottom = 14.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Riwayat",
+                                text = "Riwayat Mutasi",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = c.headerFg,
-                                maxLines = 1
+                                color = c.headerFg
                             )
                             Text(
                                 text = state.activeCycle.rangeLabel,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = c.headerMuted
                             )
                         }
@@ -108,9 +113,10 @@ fun RiwayatScreen(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(9.dp))
                                     .background(c.headerChip)
+                                    .border(1.dp, c.headerBorder, RoundedCornerShape(9.dp))
                                     .clickable { onStepCycle(-1) },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -119,124 +125,124 @@ fun RiwayatScreen(
                             Text(
                                 text = state.activeCycle.titleLabel,
                                 style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
                                 color = c.headerFg,
                                 modifier = Modifier.padding(horizontal = 4.dp)
                             )
                             Box(
                                 modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(9.dp))
                                     .background(c.headerChip)
-                                    .clickable(enabled = state.cycleOffset < 0) { onStepCycle(1) },
+                                    .border(1.dp, c.headerBorder, RoundedCornerShape(9.dp))
+                                    .clickable(enabled = state.cycleOffset < 6) { onStepCycle(1) },
                                 contentAlignment = Alignment.Center
                             ) {
                                 ChevronVector(
-                                    color = if (state.cycleOffset < 0) c.headerFg else c.headerMuted.copy(alpha = 0.35f),
+                                    color = if (state.cycleOffset < 6) c.headerFg else c.headerMuted.copy(alpha = 0.35f),
                                     pointingLeft = false,
                                     sizeDp = 14.dp
                                 )
                             }
                         }
                     }
-                }
 
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    Box(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(26.dp)
-                            .background(c.headerBg)
-                    )
-
-                    SurfaceCard(
-                        modifier = Modifier.padding(horizontal = 14.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(c.headerChip)
+                            .border(1.dp, c.headerBorder, RoundedCornerShape(12.dp))
+                            .height(IntrinsicSize.Min)
+                            .padding(vertical = 12.dp, horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
+                        CycleKpiCol(
+                            label = "Pemasukan",
+                            value = MoneyCalculator.formatMoney(state.viewedCycleStats.totalIncome, sym, masked = state.hideAmounts),
+                            color = Color(0xFF6CE0B3),
+                            modifier = Modifier.weight(1f)
+                        )
+                        VerticalDivider(modifier = Modifier.fillMaxHeight(), color = c.headerBorder, thickness = 1.dp)
+                        CycleKpiCol(
+                            label = "Pengeluaran",
+                            value = MoneyCalculator.formatMoney(state.viewedCycleStats.totalExpense, sym, masked = state.hideAmounts),
+                            color = c.headerFg,
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .height(IntrinsicSize.Min)
-                                .padding(vertical = 12.dp, horizontal = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            CycleKpiCell(
-                                label = "MASUK",
-                                value = MoneyCalculator.formatMoney(state.viewedCycleStats.totalIncome, sym, masked = state.hideAmounts),
-                                color = c.income,
-                                modifier = Modifier.weight(1f)
-                            )
-                            VerticalDivider(
-                                modifier = Modifier.fillMaxHeight(),
-                                color = c.outlineVariant.copy(alpha = if (c.isDark) 1f else 0.7f),
-                                thickness = 1.dp
-                            )
-                            CycleKpiCell(
-                                label = "KELUAR",
-                                value = MoneyCalculator.formatMoney(state.viewedCycleStats.totalExpense, sym, masked = state.hideAmounts),
-                                color = c.error,
-                                modifier = Modifier.weight(1f)
-                            )
-                            VerticalDivider(
-                                modifier = Modifier.fillMaxHeight(),
-                                color = c.outlineVariant.copy(alpha = if (c.isDark) 1f else 0.7f),
-                                thickness = 1.dp
-                            )
-                            CycleKpiCell(
-                                label = "SELISIH",
-                                value = MoneyCalculator.formatMoney(state.viewedCycleStats.netCashflow, sym, signed = true, masked = state.hideAmounts),
-                                color = if (state.viewedCycleStats.netCashflow >= 0L) c.onSurface else c.error,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
+                                .weight(1f)
+                                .padding(horizontal = 8.dp)
+                        )
+                        VerticalDivider(modifier = Modifier.fillMaxHeight(), color = c.headerBorder, thickness = 1.dp)
+                        CycleKpiCol(
+                            label = "Selisih",
+                            value = MoneyCalculator.formatMoney(state.viewedCycleStats.netCashflow, sym, signed = true, masked = state.hideAmounts),
+                            color = c.headerArc,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(start = 8.dp)
+                        )
                     }
                 }
             }
         }
 
+        // Filter Bar
         item(key = "riwayat_filters") {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .background(c.surfaceLowest)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 44.dp)
-                        .clip(CircleShape)
-                        .background(c.surfaceLowest)
-                        .border(1.dp, c.outlineVariant.copy(alpha = if (c.isDark) 1f else 0.7f), CircleShape)
-                        .padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    SearchVector(color = c.onSurfaceVariant, modifier = Modifier.size(16.dp))
-                    Box(modifier = Modifier.weight(1f)) {
-                        if (state.riwayatQuery.isEmpty()) {
-                            Text(
-                                text = "Cari mutasi...",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = c.onSurfaceVariant
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 44.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(c.surfaceLow)
+                            .border(1.dp, c.outlineVariant, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SearchVector(color = c.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (state.riwayatQuery.isEmpty()) {
+                                Text(
+                                    text = "Cari mutasi atau kategori...",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = c.onSurfaceVariant
+                                )
+                            }
+                            BasicTextField(
+                                value = state.riwayatQuery,
+                                onValueChange = onUpdateQuery,
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = c.onSurface),
+                                cursorBrush = SolidColor(c.primary),
+                                modifier = Modifier.fillMaxWidth()
                             )
                         }
-                        BasicTextField(
-                            value = state.riwayatQuery,
-                            onValueChange = onUpdateQuery,
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = c.onSurface),
-                            cursorBrush = SolidColor(c.primary),
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        if (state.riwayatQuery.isNotEmpty()) {
+                            CloseVector(
+                                color = c.onSurfaceVariant,
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clickable { onUpdateQuery("") }
+                            )
+                        }
                     }
-                    if (state.riwayatQuery.isNotEmpty()) {
-                        CloseVector(
-                            color = c.onSurfaceVariant,
-                            modifier = Modifier
-                                .size(16.dp)
-                                .clickable { onUpdateQuery("") }
-                        )
-                    }
+
+                    SecondaryActionButton(
+                        text = "CSV",
+                        onClick = onExportCsv,
+                        modifier = Modifier.heightIn(min = 44.dp)
+                    )
                 }
 
                 SegmentedToggleRow(
@@ -246,52 +252,66 @@ fun RiwayatScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                if (state.accounts.isNotEmpty()) {
+                if (state.accounts.isNotEmpty() || state.categories.isNotEmpty()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        AccountFilterChip(
-                            label = "Semua",
+                        FilterTagChip(
+                            label = "Semua Rekening",
                             selected = state.riwayatAccountFilter == "semua",
                             onClick = { onSelectAccount("semua") }
                         )
                         state.accounts.forEach { acc ->
-                            AccountFilterChip(
+                            FilterTagChip(
                                 label = acc.shortName,
                                 selected = state.riwayatAccountFilter == acc.id,
                                 onClick = { onSelectAccount(acc.id) }
                             )
                         }
+                        if (state.categories.isNotEmpty()) {
+                            Spacer(Modifier.width(4.dp))
+                            FilterTagChip(
+                                label = "Semua Kategori",
+                                selected = state.riwayatCategoryFilter == "semua",
+                                onClick = { onSelectCategory("semua") }
+                            )
+                            state.categories.forEach { cat ->
+                                FilterTagChip(
+                                    label = cat.name,
+                                    selected = state.riwayatCategoryFilter == cat.id,
+                                    onClick = { onSelectCategory(cat.id) }
+                                )
+                            }
+                        }
                     }
                 }
             }
+            SectionBand()
         }
 
+        // Grouped Ledger List
         if (state.filteredRiwayatGroups.isEmpty()) {
             item(key = "riwayat_empty") {
-                Box(modifier = Modifier.padding(horizontal = 14.dp)) {
-                    SurfaceCard {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "Belum ada mutasi",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = c.onSurfaceVariant
-                            )
-                            SecondaryActionButton(
-                                text = "+ Catat",
-                                onClick = onAddTransaction
-                            )
-                        }
-                    }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(c.surfaceLowest)
+                        .padding(horizontal = 16.dp, vertical = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Tidak ada mutasi pada filter ini",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = c.onSurfaceVariant
+                    )
+                    PrimaryActionButton(
+                        text = "+ Catat",
+                        onClick = onAddTransaction
+                    )
                 }
             }
         } else {
@@ -299,39 +319,45 @@ fun RiwayatScreen(
                 item(key = "grp_$dateLabel") {
                     Column(
                         modifier = Modifier
-                            .padding(horizontal = 14.dp)
-                            .padding(bottom = 10.dp)
+                            .fillMaxWidth()
+                            .background(c.surfaceLowest)
                     ) {
-                        Text(
-                            text = dateLabel,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = c.onSurfaceVariant,
-                            modifier = Modifier.padding(bottom = 6.dp, start = 2.dp)
-                        )
-                        SurfaceCard {
-                            items.forEachIndexed { idx, tx ->
-                                if (idx > 0) {
-                                    HorizontalDivider(
-                                        color = c.outlineVariant.copy(alpha = if (c.isDark) 1f else 0.7f),
-                                        thickness = 1.dp
-                                    )
-                                }
-                                val accLabel = if (tx.toAccountId != null) {
-                                    val from = state.accountsById[tx.accountId]?.shortName ?: "?"
-                                    val to = state.accountsById[tx.toAccountId]?.shortName ?: "?"
-                                    "$from -> $to"
-                                } else {
-                                    state.accountsById[tx.accountId]?.shortName ?: "Rekening"
-                                }
-                                TransactionRow(
-                                    tx = tx,
-                                    accountLabel = accLabel,
-                                    currencySymbol = sym,
-                                    masked = state.hideAmounts,
-                                    onClick = { onOpenTransaction(tx) }
-                                )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(c.surfaceLow)
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = dateLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = c.onSurface
+                            )
+                            Text(
+                                text = "${items.size} mutasi",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = c.onSurfaceVariant
+                            )
+                        }
+                        items.forEachIndexed { idx, tx ->
+                            if (idx > 0) HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
+                            val accLabel = if (tx.toAccountId != null) {
+                                val from = state.accountsById[tx.accountId]?.shortName ?: "?"
+                                val to = state.accountsById[tx.toAccountId]?.shortName ?: "?"
+                                "$from ke $to"
+                            } else {
+                                state.accountsById[tx.accountId]?.shortName ?: "Rekening"
                             }
+                            TransactionRow(
+                                tx = tx,
+                                accountLabel = accLabel,
+                                currencySymbol = sym,
+                                masked = state.hideAmounts,
+                                onClick = { onOpenTransaction(tx) }
+                            )
                         }
                     }
                 }
@@ -341,7 +367,7 @@ fun RiwayatScreen(
 }
 
 @Composable
-private fun CycleKpiCell(
+private fun CycleKpiCol(
     label: String,
     value: String,
     color: Color,
@@ -349,20 +375,18 @@ private fun CycleKpiCell(
 ) {
     val c = MoneyTheme.colors
     Column(
-        modifier = modifier.padding(horizontal = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-            color = c.onSurfaceVariant,
+            style = MaterialTheme.typography.labelSmall,
+            color = c.headerMuted,
             maxLines = 1
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontSize = 12.sp,
+            style = MaterialTheme.typography.titleSmall.copy(
                 fontFeatureSettings = "tnum",
                 fontWeight = FontWeight.Bold
             ),
@@ -374,7 +398,7 @@ private fun CycleKpiCell(
 }
 
 @Composable
-private fun AccountFilterChip(
+private fun FilterTagChip(
     label: String,
     selected: Boolean,
     onClick: () -> Unit
@@ -382,18 +406,18 @@ private fun AccountFilterChip(
     val c = MoneyTheme.colors
     Box(
         modifier = Modifier
-            .heightIn(min = 34.dp)
-            .clip(CircleShape)
-            .background(if (selected) c.primary else c.surfaceLowest)
-            .border(1.dp, if (selected) c.primary else c.outlineVariant.copy(alpha = 0.7f), CircleShape)
+            .heightIn(min = 36.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(if (selected) c.primary else c.surfaceLow)
+            .border(1.dp, if (selected) c.primary else c.outlineVariant, RoundedCornerShape(9.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Medium,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             color = if (selected) c.onPrimary else c.onSurface,
             maxLines = 1
         )

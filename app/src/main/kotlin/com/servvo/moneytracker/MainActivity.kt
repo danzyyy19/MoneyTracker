@@ -5,14 +5,14 @@ import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -41,6 +40,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,14 +55,23 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.servvo.moneytracker.domain.Account
 import com.servvo.moneytracker.domain.AccountKind
+import com.servvo.moneytracker.domain.AdminFeeMode
 import com.servvo.moneytracker.domain.AppPalette
 import com.servvo.moneytracker.domain.CategoryIconKey
 import com.servvo.moneytracker.domain.CategoryItem
+import com.servvo.moneytracker.domain.CreditFacility
+import com.servvo.moneytracker.domain.CreditFacilityKind
+import com.servvo.moneytracker.domain.CreditPlan
+import com.servvo.moneytracker.domain.CreditPlanKind
 import com.servvo.moneytracker.domain.DebtRecord
+import com.servvo.moneytracker.domain.FacilityStatement
 import com.servvo.moneytracker.domain.MainTab
 import com.servvo.moneytracker.domain.MoneyCalculator
 import com.servvo.moneytracker.domain.QuickActionId
@@ -80,11 +89,11 @@ import com.servvo.moneytracker.ui.UiEvent
 import com.servvo.moneytracker.ui.components.BrandLogoMark
 import com.servvo.moneytracker.ui.components.MoneyBottomSheets
 import com.servvo.moneytracker.ui.components.NavTabVector
-import com.servvo.moneytracker.ui.components.PlusVector
 import com.servvo.moneytracker.ui.components.PrimaryActionButton
 import com.servvo.moneytracker.ui.screens.AkunScreen
 import com.servvo.moneytracker.ui.screens.BerandaScreen
 import com.servvo.moneytracker.ui.screens.CatatanScreen
+import com.servvo.moneytracker.ui.screens.CicilanScreen
 import com.servvo.moneytracker.ui.screens.RiwayatScreen
 import com.servvo.moneytracker.ui.theme.MoneyTheme
 import com.servvo.moneytracker.ui.theme.MoneyTrackerTheme
@@ -97,10 +106,12 @@ data class MoneyActions(
     val onTogglePrivacy: () -> Unit = {},
     val onQuickAction: (QuickActionId) -> Unit = {},
     val onOpenAddTransaction: (TxType) -> Unit = {},
+    val onOpenAddCreditPlan: (CreditPlanKind) -> Unit = {},
     val onStepCycle: (Int) -> Unit = {},
     val onUpdateQuery: (String) -> Unit = {},
     val onSelectRiwayatType: (RiwayatTypeFilter) -> Unit = {},
     val onSelectRiwayatAccount: (String) -> Unit = {},
+    val onSelectRiwayatCategory: (String) -> Unit = {},
     val onSelectChartMode: (ChartPeriodMode) -> Unit = {},
     val onSelectBar: (Int) -> Unit = {},
     val onOpenSheet: (ActiveSheet) -> Unit = {},
@@ -121,9 +132,15 @@ data class MoneyActions(
     val onPayBill: (RecurringBill, String?) -> Unit = { _, _ -> },
     val onResetAllBills: () -> Unit = {},
     val onDeleteBill: (RecurringBill) -> Unit = {},
-    val onSaveDebt: (String?, String, String, Boolean, Long) -> Unit = { _, _, _, _, _ -> },
+    val onSaveDebt: (String?, String, String, Boolean, Long, String) -> Unit = { _, _, _, _, _, _ -> },
+    val onPayDebtInstallment: (DebtRecord, Long) -> Unit = { _, _ -> },
     val onSettleDebt: (DebtRecord) -> Unit = {},
     val onDeleteDebt: (DebtRecord) -> Unit = {},
+    val onSaveFacility: (String?, String, CreditFacilityKind, Long, Int, Int, Long, String, Long) -> Unit = { _, _, _, _, _, _, _, _, _ -> },
+    val onDeleteFacility: (CreditFacility) -> Unit = {},
+    val onSaveCreditPlan: (String?, String, CreditPlanKind, String, Long, Int, Double, Long, AdminFeeMode, String, String?) -> Unit = { _, _, _, _, _, _, _, _, _, _, _ -> },
+    val onDeleteCreditPlan: (CreditPlan) -> Unit = {},
+    val onPayFacilityStatement: (FacilityStatement, Long, String) -> Unit = { _, _, _ -> },
     val onSaveProfile: (String, String) -> Unit = { _, _ -> },
     val onSaveCurrency: (String) -> Unit = {},
     val onSelectPalette: (AppPalette) -> Unit = {},
@@ -133,7 +150,9 @@ data class MoneyActions(
     val onToggleQuickActionsHome: (Boolean) -> Unit = {},
     val onToggleBudgetHome: (Boolean) -> Unit = {},
     val onResetAllData: () -> Unit = {},
-    val onShareCsv: () -> Unit = {}
+    val onShareCsv: (Boolean) -> Unit = {},
+    val onExportBackup: () -> Unit = {},
+    val onImportBackup: () -> Unit = {}
 )
 
 class MainActivity : FragmentActivity() {
@@ -150,6 +169,7 @@ class MainActivity : FragmentActivity() {
             )
             val state by vm.uiState.collectAsStateWithLifecycle()
             val snackbarHostState = remember { SnackbarHostState() }
+            val lifecycleOwner = LocalLifecycleOwner.current
 
             val systemDark = isSystemInDarkTheme()
             val isDarkTheme = when (state.themePreference) {
@@ -171,8 +191,56 @@ class MainActivity : FragmentActivity() {
 
             var isUnlocked by remember { mutableStateOf(false) }
             var lockEvaluated by remember { mutableStateOf(false) }
+            var suppressRelock by remember { mutableStateOf(false) }
+            var pendingBackupJson by remember { mutableStateOf<String?>(null) }
 
-            LaunchedEffect(state.isReady, state.biometricLockEnabled) {
+            val saveBackupLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.CreateDocument("application/json")
+            ) { uri ->
+                val json = pendingBackupJson
+                pendingBackupJson = null
+                if (uri != null && json != null) {
+                    runCatching {
+                        contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(json.toByteArray(Charsets.UTF_8))
+                        }
+                    }
+                }
+            }
+
+            val openBackupLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.OpenDocument()
+            ) { uri ->
+                if (uri != null) {
+                    val content = runCatching {
+                        contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    }.getOrNull()
+                    if (!content.isNullOrBlank()) {
+                        vm.restoreFromJsonContent(content)
+                    }
+                }
+            }
+
+            DisposableEffect(lifecycleOwner, state.biometricLockEnabled) {
+                val observer = LifecycleEventObserver { _, event ->
+                    when (event) {
+                        Lifecycle.Event.ON_STOP -> {
+                            if (state.biometricLockEnabled && !isChangingConfigurations && !suppressRelock) {
+                                isUnlocked = false
+                                lockEvaluated = false
+                            }
+                        }
+                        Lifecycle.Event.ON_RESUME -> {
+                            suppressRelock = false
+                        }
+                        else -> Unit
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
+
+            LaunchedEffect(state.isReady, state.biometricLockEnabled, lockEvaluated) {
                 if (state.isReady && !lockEvaluated) {
                     lockEvaluated = true
                     if (!state.biometricLockEnabled || !canAuthenticateWithBiometrics()) {
@@ -197,7 +265,20 @@ class MainActivity : FragmentActivity() {
                                 vm.restoreTransaction(event.undoTx)
                             }
                         }
-                        is UiEvent.ShareCsv -> shareCsvText(event.csvContent)
+                        is UiEvent.ShareCsv -> {
+                            suppressRelock = true
+                            shareCsvText(event.csvContent)
+                        }
+                        is UiEvent.SaveBackupFile -> {
+                            suppressRelock = true
+                            pendingBackupJson = event.jsonContent
+                            val fileName = "moneytracker-backup-${LocalDate.now()}.json"
+                            saveBackupLauncher.launch(fileName)
+                        }
+                        UiEvent.PickRestoreFile -> {
+                            suppressRelock = true
+                            openBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                        }
                     }
                 }
             }
@@ -212,18 +293,20 @@ class MainActivity : FragmentActivity() {
                             QuickActionId.KELUAR -> vm.openAddTransactionOrAccount(TxType.EXPENSE)
                             QuickActionId.MASUK -> vm.openAddTransactionOrAccount(TxType.INCOME)
                             QuickActionId.TRANSFER -> vm.openSheet(ActiveSheet.Transfer)
-                            QuickActionId.ANGGARAN -> vm.selectTab(MainTab.CATATAN)
+                            QuickActionId.CICILAN -> vm.selectTab(MainTab.CICILAN)
                             QuickActionId.TAGIHAN -> vm.openSheet(ActiveSheet.RecurringBills)
-                            QuickActionId.TARGET -> vm.selectTab(MainTab.AKUN)
+                            QuickActionId.TARGET -> vm.openSheet(ActiveSheet.AddOrEditGoal(null))
                             QuickActionId.HUTANG -> vm.openSheet(ActiveSheet.Debts)
-                            QuickActionId.EKSPOR -> vm.openSheet(ActiveSheet.CsvExport)
+                            QuickActionId.BACKUP -> vm.openSheet(ActiveSheet.BackupRestore)
                         }
                     },
                     onOpenAddTransaction = vm::openAddTransactionOrAccount,
+                    onOpenAddCreditPlan = vm::openAddCreditPlanOrFacility,
                     onStepCycle = vm::stepCycle,
                     onUpdateQuery = vm::updateRiwayatQuery,
                     onSelectRiwayatType = vm::selectRiwayatType,
                     onSelectRiwayatAccount = vm::selectRiwayatAccount,
+                    onSelectRiwayatCategory = vm::selectRiwayatCategory,
                     onSelectChartMode = vm::selectChartMode,
                     onSelectBar = vm::selectChartBar,
                     onOpenSheet = vm::openSheet,
@@ -245,8 +328,14 @@ class MainActivity : FragmentActivity() {
                     onResetAllBills = vm::resetAllBills,
                     onDeleteBill = vm::deleteBill,
                     onSaveDebt = vm::saveDebt,
+                    onPayDebtInstallment = vm::payDebtInstallment,
                     onSettleDebt = vm::settleDebt,
                     onDeleteDebt = vm::deleteDebt,
+                    onSaveFacility = vm::saveCreditFacility,
+                    onDeleteFacility = vm::deleteCreditFacility,
+                    onSaveCreditPlan = vm::saveCreditPlan,
+                    onDeleteCreditPlan = vm::deleteCreditPlan,
+                    onPayFacilityStatement = vm::payFacilityStatement,
                     onSaveProfile = vm::saveProfile,
                     onSaveCurrency = vm::saveCurrency,
                     onSelectPalette = vm::setPalette,
@@ -256,7 +345,9 @@ class MainActivity : FragmentActivity() {
                     onToggleQuickActionsHome = vm::setShowQuickActionsOnHome,
                     onToggleBudgetHome = vm::setShowBudgetOnHome,
                     onResetAllData = vm::resetAllData,
-                    onShareCsv = vm::shareCsv
+                    onShareCsv = vm::shareCsv,
+                    onExportBackup = vm::triggerExportBackup,
+                    onImportBackup = vm::triggerPickRestoreFile
                 )
             }
 
@@ -329,17 +420,17 @@ private fun BiometricLockGate(onUnlockClick: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        BrandLogoMark(modifier = Modifier.size(56.dp))
+        BrandLogoMark(modifier = Modifier.size(58.dp))
         Spacer(Modifier.height(16.dp))
         Text(
             text = "MoneyTracker Terkunci",
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleLarge,
             color = c.headerFg
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "Verifikasi sidik jari atau kunci perangkat",
-            style = MaterialTheme.typography.bodySmall,
+            text = "Verifikasi sidik jari atau PIN perangkat",
+            style = MaterialTheme.typography.bodyMedium,
             color = c.headerMuted
         )
         Spacer(Modifier.height(24.dp))
@@ -363,24 +454,24 @@ fun MoneyTrackerScaffold(
     }
 
     Scaffold(
-        containerColor = c.surface,
+        containerColor = c.surfaceLowest,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = {
             SnackbarHost(hostState = snackbarHostState) { data ->
                 Snackbar(
                     snackbarData = data,
                     containerColor = c.onSurface,
-                    contentColor = c.surface,
+                    contentColor = c.surfaceLowest,
                     actionColor = c.headerArc,
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(11.dp)
                 )
             }
         },
         bottomBar = {
             MoneyBottomNavBar(
                 activeTab = state.activeTab,
-                onSelectTab = actions.onSelectTab,
-                onAddClick = { actions.onOpenAddTransaction(TxType.EXPENSE) }
+                unpaidCreditCount = state.unpaidCreditStatementsCount,
+                onSelectTab = actions.onSelectTab
             )
         }
     ) { innerPadding ->
@@ -403,7 +494,10 @@ fun MoneyTrackerScaffold(
                     onEditBudget = { env -> actions.onOpenSheet(ActiveSheet.EditBudget(env)) },
                     onOpenCategories = { actions.onOpenSheet(ActiveSheet.ManageCategories) },
                     onOpenProfile = { actions.onOpenSheet(ActiveSheet.EditProfile) },
-                    onAddTransaction = { actions.onOpenAddTransaction(TxType.EXPENSE) }
+                    onAddExpense = { actions.onOpenAddTransaction(TxType.EXPENSE) },
+                    onAddIncome = { actions.onOpenAddTransaction(TxType.INCOME) },
+                    onPayFacility = { stmt -> actions.onOpenSheet(ActiveSheet.PayFacilityBill(stmt)) },
+                    onAddFacility = { actions.onOpenSheet(ActiveSheet.AddOrEditFacility(null, CreditFacilityKind.CREDIT_CARD)) }
                 )
                 MainTab.RIWAYAT -> RiwayatScreen(
                     state = state,
@@ -411,10 +505,32 @@ fun MoneyTrackerScaffold(
                     onUpdateQuery = actions.onUpdateQuery,
                     onSelectType = actions.onSelectRiwayatType,
                     onSelectAccount = actions.onSelectRiwayatAccount,
+                    onSelectCategory = actions.onSelectRiwayatCategory,
                     onOpenTransaction = { tx -> actions.onOpenSheet(ActiveSheet.TransactionDetail(tx)) },
-                    onAddTransaction = { actions.onOpenAddTransaction(TxType.EXPENSE) }
+                    onAddTransaction = { actions.onOpenAddTransaction(TxType.EXPENSE) },
+                    onExportCsv = { actions.onOpenSheet(ActiveSheet.CsvExport) }
                 )
-                MainTab.CATATAN -> CatatanScreen(
+                MainTab.CICILAN -> CicilanScreen(
+                    state = state,
+                    onStepCycle = actions.onStepCycle,
+                    onAddFacility = { kind -> actions.onOpenSheet(ActiveSheet.AddOrEditFacility(null, kind)) },
+                    onEditFacility = { fac -> actions.onOpenSheet(ActiveSheet.AddOrEditFacility(fac, fac.kind)) },
+                    onOpenFacilityDetail = { facId -> actions.onOpenSheet(ActiveSheet.FacilityDetail(facId)) },
+                    onAddPlan = { facId, kind ->
+                        if (facId != null) {
+                            actions.onOpenSheet(ActiveSheet.AddOrEditCreditPlan(defaultFacilityId = facId, defaultKind = kind))
+                        } else {
+                            actions.onOpenAddCreditPlan(kind)
+                        }
+                    },
+                    onEditPlan = { plan ->
+                        actions.onOpenSheet(ActiveSheet.AddOrEditCreditPlan(defaultFacilityId = plan.facilityId, defaultKind = plan.kind, editing = plan))
+                    },
+                    onPayStatement = { stmt -> actions.onOpenSheet(ActiveSheet.PayFacilityBill(stmt)) },
+                    onOpenRecurringBills = { actions.onOpenSheet(ActiveSheet.RecurringBills) },
+                    onOpenDebts = { actions.onOpenSheet(ActiveSheet.Debts) }
+                )
+                MainTab.ANALISIS -> CatatanScreen(
                     state = state,
                     onSelectChartMode = actions.onSelectChartMode,
                     onSelectBar = actions.onSelectBar,
@@ -425,9 +541,7 @@ fun MoneyTrackerScaffold(
                         actions.onOpenSheet(
                             ActiveSheet.AddOrEditCategory(editing = null, defaultIncome = false, returnToManage = false)
                         )
-                    },
-                    onOpenBills = { actions.onOpenSheet(ActiveSheet.RecurringBills) },
-                    onOpenDebts = { actions.onOpenSheet(ActiveSheet.Debts) }
+                    }
                 )
                 MainTab.AKUN -> AkunScreen(
                     state = state,
@@ -464,166 +578,107 @@ fun MoneyTrackerScaffold(
         onResetAllBills = actions.onResetAllBills,
         onDeleteBill = actions.onDeleteBill,
         onSaveDebt = actions.onSaveDebt,
+        onPayDebtInstallment = actions.onPayDebtInstallment,
         onSettleDebt = actions.onSettleDebt,
         onDeleteDebt = actions.onDeleteDebt,
+        onSaveFacility = actions.onSaveFacility,
+        onDeleteFacility = actions.onDeleteFacility,
+        onSaveCreditPlan = actions.onSaveCreditPlan,
+        onDeleteCreditPlan = actions.onDeleteCreditPlan,
+        onPayFacilityStatement = actions.onPayFacilityStatement,
         onSaveProfile = actions.onSaveProfile,
         onSaveCurrency = actions.onSaveCurrency,
         onSetCycleDay = actions.onSetCycleDay,
         onResetAllData = actions.onResetAllData,
-        onShareCsv = actions.onShareCsv
+        onShareCsv = actions.onShareCsv,
+        onExportBackup = actions.onExportBackup,
+        onImportBackup = actions.onImportBackup
     )
 }
 
 @Composable
 private fun MoneyBottomNavBar(
     activeTab: MainTab,
-    onSelectTab: (MainTab) -> Unit,
-    onAddClick: () -> Unit
+    unpaidCreditCount: Int,
+    onSelectTab: (MainTab) -> Unit
 ) {
     val c = MoneyTheme.colors
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
+            .background(c.surfaceLowest)
             .navigationBarsPadding()
-            .height(78.dp)
     ) {
-        // Base navigation strip anchored at bottom (leaves 14.dp overhang zone for circular dome)
-        Column(
+        HorizontalDivider(thickness = 1.dp, color = c.outlineVariant)
+        Row(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(64.dp)
-                .background(c.surfaceLowest)
+                .height(62.dp)
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            HorizontalDivider(thickness = 1.dp, color = c.outlineVariant.copy(alpha = if (c.isDark) 1f else 0.7f))
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                NavSlotItem(
-                    tab = MainTab.BERANDA,
-                    active = activeTab == MainTab.BERANDA,
-                    onClick = { onSelectTab(MainTab.BERANDA) },
-                    modifier = Modifier.weight(1f)
-                )
-                NavSlotItem(
-                    tab = MainTab.RIWAYAT,
-                    active = activeTab == MainTab.RIWAYAT,
-                    onClick = { onSelectTab(MainTab.RIWAYAT) },
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(modifier = Modifier.weight(1f))
-                NavSlotItem(
-                    tab = MainTab.CATATAN,
-                    active = activeTab == MainTab.CATATAN,
-                    onClick = { onSelectTab(MainTab.CATATAN) },
-                    modifier = Modifier.weight(1f)
-                )
-                NavSlotItem(
-                    tab = MainTab.AKUN,
-                    active = activeTab == MainTab.AKUN,
-                    onClick = { onSelectTab(MainTab.AKUN) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-
-        // Raised circular banking center action button (myBCA QRIS-style circular dock)
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxHeight()
-                .width(74.dp)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onAddClick
-                )
-        ) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .size(54.dp)
-                    .clip(CircleShape)
-                    .background(c.surfaceLowest)
-                    .border(1.dp, c.outlineVariant.copy(alpha = if (c.isDark) 1f else 0.7f), CircleShape)
-                    .padding(4.dp)
-            ) {
+            MainTab.entries.forEach { tab ->
+                val active = activeTab == tab
                 Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .clip(CircleShape)
-                        .background(c.primary),
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onSelectTab(tab) },
                     contentAlignment = Alignment.Center
                 ) {
-                    PlusVector(color = c.onPrimary, modifier = Modifier.size(21.dp))
+                    if (active) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .width(28.dp)
+                                .height(3.dp)
+                                .clip(RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 3.dp))
+                                .background(c.primary)
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 10.dp)
+                    ) {
+                        NavTabVector(
+                            tab = tab,
+                            active = active,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        if (tab == MainTab.CICILAN && unpaidCreditCount > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(c.error)
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = tab.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        color = if (active) c.primary else c.onSurfaceVariant,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 8.dp)
+                    )
                 }
             }
-            Text(
-                text = "Catat",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = c.primary,
-                maxLines = 1,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 8.dp)
-            )
         }
-    }
-}
-
-@Composable
-private fun NavSlotItem(
-    tab: MainTab,
-    active: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val c = MoneyTheme.colors
-    Box(
-        modifier = modifier
-            .fillMaxHeight()
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        if (active) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .width(26.dp)
-                    .height(2.5.dp)
-                    .background(c.primary)
-            )
-        }
-        NavTabVector(
-            tab = tab,
-            active = active,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 12.dp)
-                .size(20.dp)
-        )
-        Text(
-            text = tab.label,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (active) c.primary else c.onSurfaceVariant,
-            maxLines = 1,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 8.dp)
-        )
     }
 }
 
 @Preview(showBackground = true, widthDp = 396, heightDp = 860)
 @Composable
 private fun MoneyTrackerEmptyPreview() {
-    val today = LocalDate.of(2026, 11, 30)
+    val today = LocalDate.of(2026, 12, 1)
     val cycle = MoneyCalculator.computeCyclePeriod(today, 1, 0)
     val stats = MoneyCalculator.computeCycleStats(emptyList(), emptyList(), cycle, today)
     val state = MoneyTrackerUiState(

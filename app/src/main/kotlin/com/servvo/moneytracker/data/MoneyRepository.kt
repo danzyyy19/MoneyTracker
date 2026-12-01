@@ -4,6 +4,9 @@ import androidx.room.withTransaction
 import com.servvo.moneytracker.data.local.AccountEntity
 import com.servvo.moneytracker.data.local.AppPreferences
 import com.servvo.moneytracker.data.local.CategoryEntity
+import com.servvo.moneytracker.data.local.CreditFacilityEntity
+import com.servvo.moneytracker.data.local.CreditPaymentEntity
+import com.servvo.moneytracker.data.local.CreditPlanEntity
 import com.servvo.moneytracker.data.local.DebtRecordEntity
 import com.servvo.moneytracker.data.local.MoneyTrackerDatabase
 import com.servvo.moneytracker.data.local.RecurringBillEntity
@@ -12,9 +15,18 @@ import com.servvo.moneytracker.data.local.TransactionEntity
 import com.servvo.moneytracker.data.local.UserPrefs
 import com.servvo.moneytracker.domain.Account
 import com.servvo.moneytracker.domain.AccountKind
+import com.servvo.moneytracker.domain.AdminFeeMode
 import com.servvo.moneytracker.domain.AppPalette
+import com.servvo.moneytracker.domain.BackupPayload
+import com.servvo.moneytracker.domain.BackupSerializer
 import com.servvo.moneytracker.domain.CategoryIconKey
 import com.servvo.moneytracker.domain.CategoryItem
+import com.servvo.moneytracker.domain.CreditCalculator
+import com.servvo.moneytracker.domain.CreditFacility
+import com.servvo.moneytracker.domain.CreditFacilityKind
+import com.servvo.moneytracker.domain.CreditPaymentRecord
+import com.servvo.moneytracker.domain.CreditPlan
+import com.servvo.moneytracker.domain.CreditPlanKind
 import com.servvo.moneytracker.domain.DebtRecord
 import com.servvo.moneytracker.domain.RecurringBill
 import com.servvo.moneytracker.domain.SavingsGoal
@@ -22,6 +34,7 @@ import com.servvo.moneytracker.domain.ThemePreference
 import com.servvo.moneytracker.domain.TransactionRecord
 import com.servvo.moneytracker.domain.TxType
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.util.UUID
 
@@ -55,6 +68,18 @@ class MoneyRepository(
     }
 
     val debts: Flow<List<DebtRecord>> = db.debtDao().observeAll().map { list ->
+        list.map { it.toDomain() }
+    }
+
+    val creditFacilities: Flow<List<CreditFacility>> = db.creditFacilityDao().observeAll().map { list ->
+        list.map { it.toDomain() }
+    }
+
+    val creditPlans: Flow<List<CreditPlan>> = db.creditPlanDao().observeAll().map { list ->
+        list.map { it.toDomain() }
+    }
+
+    val creditPayments: Flow<List<CreditPaymentRecord>> = db.creditPaymentDao().observeAll().map { list ->
         list.map { it.toDomain() }
     }
 
@@ -139,9 +164,11 @@ class MoneyRepository(
             val starters = listOf(
                 CategoryEntity("cat_makan", "Makan & Minum", false, CategoryIconKey.MAKAN.name, 0L, existingCount),
                 CategoryEntity("cat_transport", "Transportasi", false, CategoryIconKey.TRANSPORT.name, 0L, existingCount + 1),
-                CategoryEntity("cat_tagihan", "Tagihan", false, CategoryIconKey.TAGIHAN.name, 0L, existingCount + 2),
-                CategoryEntity("cat_belanja", "Belanja", false, CategoryIconKey.BELANJA.name, 0L, existingCount + 3),
-                CategoryEntity("cat_gaji", "Gaji / Pemasukan", true, CategoryIconKey.GAJI.name, 0L, existingCount + 4)
+                CategoryEntity("cat_tagihan", "Tagihan Rutin", false, CategoryIconKey.TAGIHAN.name, 0L, existingCount + 2),
+                CategoryEntity("cat_cicilan", "Cicilan & Kartu", false, CategoryIconKey.CICILAN.name, 0L, existingCount + 3),
+                CategoryEntity("cat_belanja", "Belanja", false, CategoryIconKey.BELANJA.name, 0L, existingCount + 4),
+                CategoryEntity("cat_gaji", "Gaji / Pemasukan", true, CategoryIconKey.GAJI.name, 0L, existingCount + 5),
+                CategoryEntity("cat_loan", "Pencairan Loan", true, CategoryIconKey.PINJAMAN.name, 0L, existingCount + 6)
             )
             db.categoryDao().upsertAll(starters)
         }
@@ -177,7 +204,8 @@ class MoneyRepository(
                     accountId = acc.id,
                     toAccountId = null,
                     title = cleanTitle,
-                    occurredAtMillis = occurredAtMillis
+                    occurredAtMillis = occurredAtMillis,
+                    isCreditPayment = false
                 )
             )
             ActionResult.Success
@@ -197,19 +225,22 @@ class MoneyRepository(
         if (original.type == TxType.TRANSFER) {
             return ActionResult.Failure("Transaksi transfer tidak bisa diubah jenisnya.")
         }
+        val newAcc = db.accountDao().getById(newAccountId)
+            ?: return ActionResult.Failure("Pilih rekening aktif yang valid.")
+
         val catId = newCategory?.id ?: original.categoryId
         val catName = newCategory?.name ?: original.categoryName
         val iconKey = newCategory?.iconKey ?: original.iconKey
         val cleanTitle = newTitle.trim().ifEmpty { catName }
 
         return db.withTransaction {
-            // Reverse original balance impact
-            val oldDelta = if (original.type == TxType.EXPENSE) original.amount else -original.amount
-            db.accountDao().adjustBalance(original.accountId, oldDelta)
+            if (db.accountDao().getById(original.accountId) != null) {
+                val oldDelta = if (original.type == TxType.EXPENSE) original.amount else -original.amount
+                db.accountDao().adjustBalance(original.accountId, oldDelta)
+            }
 
-            // Apply new balance impact
             val newDelta = if (newType == TxType.EXPENSE) -newAmount else newAmount
-            db.accountDao().adjustBalance(newAccountId, newDelta)
+            db.accountDao().adjustBalance(newAcc.id, newDelta)
 
             db.transactionDao().insert(
                 TransactionEntity(
@@ -219,10 +250,11 @@ class MoneyRepository(
                     categoryId = catId,
                     categoryName = catName,
                     iconKey = iconKey.name,
-                    accountId = newAccountId,
+                    accountId = newAcc.id,
                     toAccountId = null,
                     title = cleanTitle,
-                    occurredAtMillis = newOccurredAtMillis
+                    occurredAtMillis = newOccurredAtMillis,
+                    isCreditPayment = original.isCreditPayment
                 )
             )
             ActionResult.Success
@@ -258,7 +290,7 @@ class MoneyRepository(
                     iconKey = CategoryIconKey.TRANSFER.name,
                     accountId = fromAccountId,
                     toAccountId = toAccountId,
-                    title = "Transfer ${src.shortName} → ${dst.shortName}",
+                    title = "Transfer ${src.shortName} ke ${dst.shortName}",
                     occurredAtMillis = occurredAtMillis
                 )
             )
@@ -275,6 +307,9 @@ class MoneyRepository(
                     db.accountDao().adjustBalance(tx.accountId, tx.amount)
                     tx.toAccountId?.let { db.accountDao().adjustBalance(it, -tx.amount) }
                 }
+            }
+            if (tx.isCreditPayment) {
+                db.creditPaymentDao().deleteByTransactionId(tx.id)
             }
             db.transactionDao().deleteById(tx.id)
         }
@@ -301,7 +336,8 @@ class MoneyRepository(
                     accountId = tx.accountId,
                     toAccountId = tx.toAccountId,
                     title = tx.title,
-                    occurredAtMillis = tx.occurredAtMillis
+                    occurredAtMillis = tx.occurredAtMillis,
+                    isCreditPayment = tx.isCreditPayment
                 )
             )
         }
@@ -326,7 +362,7 @@ class MoneyRepository(
                 name = cleanName,
                 savedAmount = savedAmount.coerceAtLeast(0L),
                 targetAmount = targetAmount,
-                etaLabel = etaLabel.trim().ifEmpty { "Tanpa tenggat" }
+                etaLabel = etaLabel.trim()
             )
         )
         return ActionResult.Success
@@ -335,13 +371,31 @@ class MoneyRepository(
     suspend fun topUpGoal(goalId: String, fromAccountId: String, amount: Long): ActionResult {
         if (amount <= 0L) return ActionResult.Failure("Nominal setor harus lebih dari 0.")
         return db.withTransaction {
+            val goal = db.goalDao().getById(goalId)
+                ?: return@withTransaction ActionResult.Failure("Target tabungan tidak ditemukan.")
             val acc = db.accountDao().getById(fromAccountId)
                 ?: return@withTransaction ActionResult.Failure("Rekening sumber tidak ditemukan.")
             if (acc.balance < amount) {
                 return@withTransaction ActionResult.Failure("Saldo ${acc.shortName} tidak mencukupi.")
             }
+            val matchedCat = db.categoryDao().getAll().firstOrNull {
+                !it.isIncome && (it.iconKey == CategoryIconKey.INVESTASI.name || it.name.contains("tabung", ignoreCase = true))
+            }
             db.accountDao().adjustBalance(fromAccountId, -amount)
             db.goalDao().addSaved(goalId, amount)
+            db.transactionDao().insert(
+                TransactionEntity(
+                    type = TxType.EXPENSE.name,
+                    amount = amount,
+                    categoryId = matchedCat?.id ?: "cat_goal",
+                    categoryName = matchedCat?.name ?: "Target Tabungan",
+                    iconKey = matchedCat?.iconKey ?: CategoryIconKey.INVESTASI.name,
+                    accountId = acc.id,
+                    toAccountId = null,
+                    title = "Tabungan: ${goal.name}",
+                    occurredAtMillis = System.currentTimeMillis()
+                )
+            )
             ActionResult.Success
         }
     }
@@ -389,15 +443,19 @@ class MoneyRepository(
                 return@withTransaction ActionResult.Failure("Saldo ${acc.shortName} tidak mencukupi.")
             }
 
+            val matchedCat = db.categoryDao().getAll().firstOrNull {
+                !it.isIncome && (it.iconKey == CategoryIconKey.TAGIHAN.name || it.name.contains("tagih", ignoreCase = true))
+            }
+
             db.recurringBillDao().setPaid(billId, true)
             db.accountDao().adjustBalance(acc.id, -bill.amount)
             db.transactionDao().insert(
                 TransactionEntity(
                     type = TxType.EXPENSE.name,
                     amount = bill.amount,
-                    categoryId = "cat_tagihan",
-                    categoryName = "Tagihan",
-                    iconKey = CategoryIconKey.TAGIHAN.name,
+                    categoryId = matchedCat?.id ?: "cat_tagihan",
+                    categoryName = matchedCat?.name ?: "Tagihan",
+                    iconKey = matchedCat?.iconKey ?: CategoryIconKey.TAGIHAN.name,
                     accountId = acc.id,
                     toAccountId = null,
                     title = bill.title,
@@ -416,19 +474,29 @@ class MoneyRepository(
         db.recurringBillDao().deleteById(billId)
     }
 
-    // ---------- DEBTS CRUD ----------
+    // ---------- DEBTS CRUD & INSTALLMENTS ----------
     suspend fun saveDebt(
         existingId: String?,
         personName: String,
         note: String,
         isReceivable: Boolean,
-        amount: Long
+        amount: Long,
+        dueDateLabel: String = ""
     ): ActionResult {
         val cleanName = personName.trim()
         if (cleanName.isEmpty()) return ActionResult.Failure("Nama pihak tidak boleh kosong.")
         if (amount <= 0L) return ActionResult.Failure("Nominal harus lebih dari 0.")
 
+        val existing = existingId?.let { db.debtDao().getById(it) }
         val id = existingId ?: "debt_${UUID.randomUUID().toString().take(8)}"
+        val preservedPaid = (existing?.paidAmount ?: 0L).coerceAtMost(amount)
+        val isSettled = if (existing?.settled == true && preservedPaid == 0L) {
+            true
+        } else {
+            preservedPaid >= amount
+        }
+        val finalPaid = if (isSettled) amount else preservedPaid
+
         db.debtDao().upsert(
             DebtRecordEntity(
                 id = id,
@@ -436,18 +504,331 @@ class MoneyRepository(
                 note = note.trim(),
                 isReceivable = isReceivable,
                 amount = amount,
-                settled = false
+                paidAmount = finalPaid,
+                dueDateLabel = dueDateLabel.trim(),
+                settled = isSettled
             )
         )
         return ActionResult.Success
     }
 
+    suspend fun payDebtInstallment(debtId: String, paymentDelta: Long): ActionResult {
+        if (paymentDelta <= 0L) return ActionResult.Failure("Nominal cicilan harus lebih dari 0.")
+        val existing = db.debtDao().getById(debtId)
+            ?: return ActionResult.Failure("Catatan tidak ditemukan.")
+        val nextPaid = (existing.paidAmount + paymentDelta).coerceAtMost(existing.amount)
+        val nextSettled = nextPaid >= existing.amount
+        db.debtDao().updatePaymentState(debtId, nextPaid, nextSettled)
+        return ActionResult.Success
+    }
+
     suspend fun settleDebt(debtId: String, settled: Boolean) {
-        db.debtDao().setSettled(debtId, settled)
+        val existing = db.debtDao().getById(debtId) ?: return
+        val nextPaid = if (settled) existing.amount else 0L
+        db.debtDao().updatePaymentState(debtId, nextPaid, settled)
     }
 
     suspend fun deleteDebt(debtId: String) {
         db.debtDao().deleteById(debtId)
+    }
+
+    // ---------- CREDIT CARDS, PAYLATER & LOAN ON APP ----------
+    suspend fun saveCreditFacility(
+        existingId: String?,
+        name: String,
+        kind: CreditFacilityKind,
+        creditLimit: Long,
+        statementDay: Int,
+        dueDaysAfterStatement: Int,
+        monthlyFee: Long,
+        feeLabel: String,
+        initialCarryBalance: Long
+    ): ActionResult {
+        val cleanName = name.trim()
+        if (cleanName.isEmpty()) return ActionResult.Failure("Nama kartu atau PayLater tidak boleh kosong.")
+        val cleanFeeLabel = feeLabel.trim().ifEmpty {
+            if (kind == CreditFacilityKind.CREDIT_CARD) "Biaya Materai / Tagihan" else "Biaya Layanan"
+        }
+
+        db.withTransaction {
+            val id = existingId ?: "cf_${UUID.randomUUID().toString().take(8)}"
+            val sortOrder = existingId?.let { db.creditFacilityDao().getById(it)?.sortOrder }
+                ?: db.creditFacilityDao().count()
+            db.creditFacilityDao().upsert(
+                CreditFacilityEntity(
+                    id = id,
+                    name = cleanName,
+                    kind = kind.name,
+                    creditLimit = creditLimit.coerceAtLeast(0L),
+                    statementDay = statementDay.coerceIn(1, 28),
+                    dueDaysAfterStatement = dueDaysAfterStatement.coerceIn(1, 60),
+                    monthlyFee = monthlyFee.coerceAtLeast(0L),
+                    feeLabel = cleanFeeLabel,
+                    initialCarryBalance = initialCarryBalance,
+                    sortOrder = sortOrder
+                )
+            )
+        }
+        return ActionResult.Success
+    }
+
+    suspend fun deleteCreditFacility(facilityId: String) {
+        db.withTransaction {
+            db.creditPlanDao().deleteByFacilityId(facilityId)
+            db.creditPaymentDao().deleteByFacilityId(facilityId)
+            db.creditFacilityDao().deleteById(facilityId)
+        }
+    }
+
+    suspend fun saveCreditPlan(
+        existingId: String?,
+        facilityId: String,
+        kind: CreditPlanKind,
+        title: String,
+        principalAmount: Long,
+        tenorMonths: Int,
+        interestRateMonthlyPct: Double,
+        adminFee: Long,
+        adminFeeMode: AdminFeeMode,
+        startYearMonth: String,
+        disburseToAccountId: String? = null
+    ): ActionResult {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isEmpty()) return ActionResult.Failure("Nama barang atau pinjaman wajib diisi.")
+        if (principalAmount <= 0L) return ActionResult.Failure("Nominal pokok harus lebih dari 0.")
+        if (tenorMonths !in 1..120) return ActionResult.Failure("Tenor harus antara 1 sampai 120 bulan.")
+        val facility = db.creditFacilityDao().getById(facilityId)
+            ?: return ActionResult.Failure("Pilih kartu kredit atau PayLater terlebih dahulu.")
+
+        return db.withTransaction {
+            val existing = existingId?.let { db.creditPlanDao().getById(it) }
+            val id = existingId ?: "plan_${UUID.randomUUID().toString().take(8)}"
+            val now = System.currentTimeMillis()
+
+            db.creditPlanDao().upsert(
+                CreditPlanEntity(
+                    id = id,
+                    facilityId = facility.id,
+                    kind = kind.name,
+                    title = cleanTitle,
+                    principalAmount = principalAmount,
+                    tenorMonths = tenorMonths,
+                    interestRateMonthlyPct = interestRateMonthlyPct.coerceAtLeast(0.0),
+                    adminFee = adminFee.coerceAtLeast(0L),
+                    adminFeeMode = adminFeeMode.name,
+                    startYearMonth = startYearMonth.trim(),
+                    createdAtMillis = existing?.createdAtMillis ?: now
+                )
+            )
+
+            // When creating a new Loan on App and a target bank account is selected, disburse cash immediately
+            if (existing == null && kind == CreditPlanKind.LOAN_ON_APP && !disburseToAccountId.isNullOrBlank()) {
+                val targetAcc = db.accountDao().getById(disburseToAccountId)
+                if (targetAcc != null) {
+                    val netCash = if (adminFeeMode == AdminFeeMode.DEDUCT_DISBURSEMENT) {
+                        (principalAmount - adminFee.coerceAtLeast(0L)).coerceAtLeast(0L)
+                    } else {
+                        principalAmount
+                    }
+                    if (netCash > 0L) {
+                        val loanCat = db.categoryDao().getAll().firstOrNull {
+                            it.isIncome && (it.iconKey == CategoryIconKey.PINJAMAN.name || it.name.contains("loan", ignoreCase = true))
+                        }
+                        db.accountDao().adjustBalance(targetAcc.id, netCash)
+                        db.transactionDao().insert(
+                            TransactionEntity(
+                                type = TxType.INCOME.name,
+                                amount = netCash,
+                                categoryId = loanCat?.id ?: "cat_loan_in",
+                                categoryName = loanCat?.name ?: "Loan on App",
+                                iconKey = loanCat?.iconKey ?: CategoryIconKey.PINJAMAN.name,
+                                accountId = targetAcc.id,
+                                toAccountId = null,
+                                title = "Cair Loan (${facility.name}): $cleanTitle",
+                                occurredAtMillis = now
+                            )
+                        )
+                    }
+                }
+            }
+            ActionResult.Success
+        }
+    }
+
+    suspend fun deleteCreditPlan(planId: String) {
+        db.creditPlanDao().deleteById(planId)
+    }
+
+    suspend fun payFacilityStatement(
+        facilityId: String,
+        cycleYearMonth: String,
+        amount: Long,
+        fromAccountId: String
+    ): ActionResult {
+        if (amount <= 0L) return ActionResult.Failure("Nominal pembayaran harus lebih dari 0.")
+        return db.withTransaction {
+            val facility = db.creditFacilityDao().getById(facilityId)
+                ?: return@withTransaction ActionResult.Failure("Kartu atau PayLater tidak ditemukan.")
+            val acc = db.accountDao().getById(fromAccountId)
+                ?: return@withTransaction ActionResult.Failure("Pilih rekening pembayar terlebih dahulu.")
+            if (acc.balance < amount) {
+                return@withTransaction ActionResult.Failure("Saldo ${acc.shortName} tidak mencukupi.")
+            }
+
+            val cicilanCat = db.categoryDao().getAll().firstOrNull {
+                !it.isIncome && (it.iconKey == CategoryIconKey.CICILAN.name || it.name.contains("cicil", ignoreCase = true))
+            }
+
+            val now = System.currentTimeMillis()
+            db.accountDao().adjustBalance(acc.id, -amount)
+            val txId = db.transactionDao().insert(
+                TransactionEntity(
+                    type = TxType.EXPENSE.name,
+                    amount = amount,
+                    categoryId = cicilanCat?.id ?: "cat_cicilan",
+                    categoryName = cicilanCat?.name ?: "Cicilan & Kartu",
+                    iconKey = cicilanCat?.iconKey ?: CategoryIconKey.CICILAN.name,
+                    accountId = acc.id,
+                    toAccountId = null,
+                    title = "Bayar ${facility.name} · ${CreditCalculator.formatYearMonthLabel(cycleYearMonth)}",
+                    occurredAtMillis = now,
+                    isCreditPayment = true
+                )
+            )
+            db.creditPaymentDao().insert(
+                CreditPaymentEntity(
+                    facilityId = facility.id,
+                    cycleYearMonth = cycleYearMonth,
+                    amount = amount,
+                    fromAccountId = acc.id,
+                    transactionId = txId,
+                    paidAtMillis = now
+                )
+            )
+            ActionResult.Success
+        }
+    }
+
+    // ---------- JSON BACKUP & RESTORE ----------
+    suspend fun exportBackupJson(): String {
+        val prefs = userPrefs.first()
+        val payload = db.withTransaction {
+            BackupPayload(
+                exportedAtMillis = System.currentTimeMillis(),
+                displayName = prefs.displayName,
+                ledgerSubtitle = prefs.ledgerSubtitle,
+                currencySymbol = prefs.currencySymbol,
+                cycleStartDay = prefs.cycleStartDay,
+                accounts = db.accountDao().getAll().map { it.toDomain() },
+                categories = db.categoryDao().getAll().map { it.toDomain() },
+                transactions = db.transactionDao().getAll().map { it.toDomain() },
+                goals = db.goalDao().getAll().map { it.toDomain() },
+                bills = db.recurringBillDao().getAll().map { it.toDomain() },
+                debts = db.debtDao().getAll().map { it.toDomain() },
+                facilities = db.creditFacilityDao().getAll().map { it.toDomain() },
+                creditPlans = db.creditPlanDao().getAll().map { it.toDomain() },
+                creditPayments = db.creditPaymentDao().getAll().map { it.toDomain() }
+            )
+        }
+        return BackupSerializer.encode(payload)
+    }
+
+    suspend fun restoreBackupJson(jsonText: String): ActionResult {
+        val payload = try {
+            BackupSerializer.decode(jsonText)
+        } catch (e: Exception) {
+            return ActionResult.Failure("File backup rusak atau tidak sesuai: ${e.message}")
+        }
+
+        db.withTransaction {
+            db.creditPaymentDao().deleteAll()
+            db.creditPlanDao().deleteAll()
+            db.creditFacilityDao().deleteAll()
+            db.transactionDao().deleteAll()
+            db.accountDao().deleteAll()
+            db.categoryDao().deleteAll()
+            db.goalDao().deleteAll()
+            db.recurringBillDao().deleteAll()
+            db.debtDao().deleteAll()
+
+            db.accountDao().upsertAll(
+                payload.accounts.map {
+                    AccountEntity(it.id, it.name, it.shortName, it.hint, it.kind.name, it.balance, it.sortOrder)
+                }
+            )
+            db.categoryDao().upsertAll(
+                payload.categories.map {
+                    CategoryEntity(it.id, it.name, it.isIncome, it.iconKey.name, it.budgetCap, it.sortOrder)
+                }
+            )
+            db.transactionDao().insertAll(
+                payload.transactions.map {
+                    TransactionEntity(
+                        id = it.id,
+                        type = it.type.name,
+                        amount = it.amount,
+                        categoryId = it.categoryId,
+                        categoryName = it.categoryName,
+                        iconKey = it.iconKey.name,
+                        accountId = it.accountId,
+                        toAccountId = it.toAccountId,
+                        title = it.title,
+                        occurredAtMillis = it.occurredAtMillis,
+                        isCreditPayment = it.isCreditPayment
+                    )
+                }
+            )
+            db.goalDao().upsertAll(
+                payload.goals.map {
+                    SavingsGoalEntity(it.id, it.name, it.savedAmount, it.targetAmount, it.etaLabel)
+                }
+            )
+            db.recurringBillDao().upsertAll(
+                payload.bills.map {
+                    RecurringBillEntity(it.id, it.title, it.dueLabel, it.amount, it.accountId, it.paid)
+                }
+            )
+            db.debtDao().upsertAll(
+                payload.debts.map {
+                    DebtRecordEntity(
+                        it.id, it.personName, it.note, it.isReceivable,
+                        it.amount, it.paidAmount, it.dueDateLabel, it.settled
+                    )
+                }
+            )
+            db.creditFacilityDao().upsertAll(
+                payload.facilities.map {
+                    CreditFacilityEntity(
+                        it.id, it.name, it.kind.name, it.creditLimit,
+                        it.statementDay, it.dueDaysAfterStatement,
+                        it.monthlyFee, it.feeLabel, it.initialCarryBalance, it.sortOrder
+                    )
+                }
+            )
+            db.creditPlanDao().upsertAll(
+                payload.creditPlans.map {
+                    CreditPlanEntity(
+                        it.id, it.facilityId, it.kind.name, it.title,
+                        it.principalAmount, it.tenorMonths, it.interestRateMonthlyPct,
+                        it.adminFee, it.adminFeeMode.name, it.startYearMonth, it.createdAtMillis
+                    )
+                }
+            )
+            db.creditPaymentDao().insertAll(
+                payload.creditPayments.map {
+                    CreditPaymentEntity(
+                        id = it.id, facilityId = it.facilityId, cycleYearMonth = it.cycleYearMonth,
+                        amount = it.amount, fromAccountId = it.fromAccountId,
+                        transactionId = it.transactionId, paidAtMillis = it.paidAtMillis
+                    )
+                }
+            )
+        }
+
+        preferences.setProfile(payload.displayName, payload.ledgerSubtitle)
+        preferences.setCurrencySymbol(payload.currencySymbol)
+        preferences.setCycleStartDay(payload.cycleStartDay)
+        return ActionResult.Success
     }
 
     // ---------- PREFERENCES & RESET ----------
@@ -465,6 +846,9 @@ class MoneyRepository(
 
     suspend fun resetAllData() {
         db.withTransaction {
+            db.creditPaymentDao().deleteAll()
+            db.creditPlanDao().deleteAll()
+            db.creditFacilityDao().deleteAll()
             db.transactionDao().deleteAll()
             db.accountDao().deleteAll()
             db.categoryDao().deleteAll()

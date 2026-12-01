@@ -85,6 +85,11 @@ object MoneyCalculator {
         }
     }
 
+    fun formatFullDate(date: LocalDate): String {
+        val month = shortMonths[date.monthValue - 1]
+        return "${date.dayOfMonth} $month ${date.year}"
+    }
+
     fun computeCyclePeriod(
         referenceDate: LocalDate,
         cycleStartDay: Int,
@@ -140,6 +145,7 @@ object MoneyCalculator {
 
         var income = 0L
         var expense = 0L
+        var installmentExpense = 0L
         val byCategory = mutableMapOf<String, Long>()
 
         for (tx in cycleTxs) {
@@ -147,6 +153,9 @@ object MoneyCalculator {
                 TxType.INCOME -> income += tx.amount
                 TxType.EXPENSE -> {
                     expense += tx.amount
+                    if (tx.isCreditPayment || tx.iconKey == CategoryIconKey.CICILAN || tx.iconKey == CategoryIconKey.PINJAMAN) {
+                        installmentExpense += tx.amount
+                    }
                     byCategory[tx.categoryId] = (byCategory[tx.categoryId] ?: 0L) + tx.amount
                 }
                 TxType.TRANSFER -> Unit
@@ -175,6 +184,7 @@ object MoneyCalculator {
             cycleTransactions = cycleTxs,
             totalIncome = income,
             totalExpense = expense,
+            installmentExpense = installmentExpense,
             totalBudgetCap = totalCap,
             remainingBudget = remaining,
             daysRemaining = daysRemaining,

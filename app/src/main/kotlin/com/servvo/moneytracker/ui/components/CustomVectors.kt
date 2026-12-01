@@ -16,13 +16,15 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.servvo.moneytracker.domain.AccountKind
 import com.servvo.moneytracker.domain.CategoryIconKey
+import com.servvo.moneytracker.domain.CreditFacilityKind
 import com.servvo.moneytracker.domain.MainTab
 import com.servvo.moneytracker.domain.QuickActionId
 import com.servvo.moneytracker.ui.theme.MoneyTheme
 
 @Composable
-fun BrandLogoMark(modifier: Modifier = Modifier.size(32.dp)) {
+fun BrandLogoMark(modifier: Modifier = Modifier.size(34.dp)) {
     val c = MoneyTheme.colors
     Canvas(modifier = modifier) {
         val s = size.width / 32f
@@ -30,13 +32,13 @@ fun BrandLogoMark(modifier: Modifier = Modifier.size(32.dp)) {
             color = c.headerChip,
             topLeft = Offset(1.5f * s, 1.5f * s),
             size = Size(29f * s, 29f * s),
-            cornerRadius = CornerRadius(8f * s, 8f * s)
+            cornerRadius = CornerRadius(9f * s, 9f * s)
         )
         drawRoundRect(
             color = c.headerBorder,
             topLeft = Offset(1.5f * s, 1.5f * s),
             size = Size(29f * s, 29f * s),
-            cornerRadius = CornerRadius(8f * s, 8f * s),
+            cornerRadius = CornerRadius(9f * s, 9f * s),
             style = Stroke(width = 1.2f * s)
         )
         val flowPath = Path().apply {
@@ -49,7 +51,7 @@ fun BrandLogoMark(modifier: Modifier = Modifier.size(32.dp)) {
         drawPath(
             path = flowPath,
             color = Color.White,
-            style = Stroke(width = 2.1f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            style = Stroke(width = 2.2f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
         )
         drawCircle(
             color = c.headerArc,
@@ -70,25 +72,86 @@ fun BrandLogoMark(modifier: Modifier = Modifier.size(32.dp)) {
 fun HeaderWatermark(modifier: Modifier = Modifier) {
     val c = MoneyTheme.colors
     Canvas(modifier = modifier) {
-        val center = Offset(size.width * 0.90f, size.height * 0.16f)
+        val center = Offset(size.width * 0.92f, size.height * 0.12f)
         drawCircle(
-            color = c.headerArc.copy(alpha = 0.16f),
-            radius = 44.dp.toPx(),
+            color = c.headerArc.copy(alpha = 0.14f),
+            radius = 48.dp.toPx(),
             center = center,
             style = Stroke(width = 1.2.dp.toPx())
         )
         drawCircle(
-            color = Color.White.copy(alpha = 0.08f),
-            radius = 74.dp.toPx(),
+            color = Color.White.copy(alpha = 0.06f),
+            radius = 84.dp.toPx(),
             center = center,
             style = Stroke(width = 1.dp.toPx())
         )
-        drawCircle(
-            color = Color.White.copy(alpha = 0.05f),
-            radius = 104.dp.toPx(),
-            center = center,
-            style = Stroke(width = 1.dp.toPx())
-        )
+    }
+}
+
+@Composable
+fun AccountKindVector(kind: AccountKind, modifier: Modifier = Modifier.size(21.dp)) {
+    val c = MoneyTheme.colors
+    Canvas(modifier = modifier) {
+        val s = size.width / 24f
+        val stroke = Stroke(width = 1.85f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        when (kind) {
+            AccountKind.BANK -> {
+                val roof = Path().apply {
+                    moveTo(3f * s, 9.5f * s); lineTo(12f * s, 4f * s); lineTo(21f * s, 9.5f * s); close()
+                }
+                drawPath(roof, c.goldSoft)
+                drawPath(roof, c.icoFg, style = stroke)
+                drawLine(c.icoFg, Offset(6f * s, 10f * s), Offset(6f * s, 17.5f * s), strokeWidth = 1.8f * s)
+                drawLine(c.icoFg, Offset(12f * s, 10f * s), Offset(12f * s, 17.5f * s), strokeWidth = 1.8f * s)
+                drawLine(c.icoFg, Offset(18f * s, 10f * s), Offset(18f * s, 17.5f * s), strokeWidth = 1.8f * s)
+                drawLine(c.gold, Offset(3.5f * s, 19.5f * s), Offset(20.5f * s, 19.5f * s), strokeWidth = 2.1f * s, cap = StrokeCap.Round)
+            }
+            AccountKind.EWALLET -> {
+                drawRoundRect(c.incomeContainer, Offset(3.5f * s, 6f * s), Size(17f * s, 13f * s), CornerRadius(3f * s, 3f * s))
+                drawRoundRect(c.icoFg, Offset(3.5f * s, 6f * s), Size(17f * s, 13f * s), CornerRadius(3f * s, 3f * s), style = stroke)
+                drawRoundRect(c.icoFg, Offset(14.5f * s, 10.5f * s), Size(6f * s, 4f * s), CornerRadius(1.5f * s, 1.5f * s), style = stroke)
+                drawCircle(c.gold, 1.2f * s, Offset(16.7f * s, 12.5f * s))
+            }
+            AccountKind.CASH -> {
+                drawRoundRect(c.goldSoft, Offset(3f * s, 6.5f * s), Size(18f * s, 11f * s), CornerRadius(2.5f * s, 2.5f * s))
+                drawRoundRect(c.icoFg, Offset(3f * s, 6.5f * s), Size(18f * s, 11f * s), CornerRadius(2.5f * s, 2.5f * s), style = stroke)
+                drawCircle(c.gold, 2.6f * s, Offset(12f * s, 12f * s))
+                drawCircle(c.icoFg, 2.6f * s, Offset(12f * s, 12f * s), style = Stroke(1.5f * s))
+            }
+        }
+    }
+}
+
+@Composable
+fun CreditFacilityVector(kind: CreditFacilityKind, modifier: Modifier = Modifier.size(22.dp)) {
+    val c = MoneyTheme.colors
+    Canvas(modifier = modifier) {
+        val s = size.width / 24f
+        val stroke = Stroke(width = 1.85f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        when (kind) {
+            CreditFacilityKind.CREDIT_CARD -> {
+                drawRoundRect(c.goldSoft, Offset(2.5f * s, 5f * s), Size(19f * s, 14f * s), CornerRadius(3f * s, 3f * s))
+                drawRoundRect(c.icoFg, Offset(2.5f * s, 5f * s), Size(19f * s, 14f * s), CornerRadius(3f * s, 3f * s), style = stroke)
+                drawLine(c.icoFg, Offset(2.5f * s, 9.5f * s), Offset(21.5f * s, 9.5f * s), strokeWidth = 2f * s)
+                drawRoundRect(c.gold, Offset(5.5f * s, 12.5f * s), Size(4.2f * s, 3.2f * s), CornerRadius(1f * s, 1f * s))
+                drawLine(c.icoFg, Offset(13f * s, 14.5f * s), Offset(18.5f * s, 14.5f * s), strokeWidth = 1.6f * s, cap = StrokeCap.Round)
+            }
+            CreditFacilityKind.PAYLATER -> {
+                drawRoundRect(c.incomeContainer, Offset(3.5f * s, 4.5f * s), Size(17f * s, 15f * s), CornerRadius(3.5f * s, 3.5f * s))
+                drawRoundRect(c.icoFg, Offset(3.5f * s, 4.5f * s), Size(17f * s, 15f * s), CornerRadius(3.5f * s, 3.5f * s), style = stroke)
+                val bolt = Path().apply {
+                    moveTo(13f * s, 7f * s)
+                    lineTo(9.5f * s, 12.2f * s)
+                    lineTo(12.5f * s, 12.2f * s)
+                    lineTo(11f * s, 17f * s)
+                    lineTo(14.8f * s, 11.5f * s)
+                    lineTo(11.8f * s, 11.5f * s)
+                    close()
+                }
+                drawPath(bolt, c.gold)
+                drawPath(bolt, c.icoFg, style = Stroke(width = 1.3f * s, join = StrokeJoin.Round))
+            }
+        }
     }
 }
 
@@ -97,7 +160,7 @@ fun QuickActionVector(action: QuickActionId, modifier: Modifier = Modifier.size(
     val c = MoneyTheme.colors
     Canvas(modifier = modifier) {
         val s = size.width / 24f
-        val stroke = Stroke(width = 1.8f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val stroke = Stroke(width = 1.85f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
         when (action) {
             QuickActionId.KELUAR -> {
                 drawRoundRect(c.goldSoft, Offset(3f * s, 7f * s), Size(14f * s, 13f * s), CornerRadius(2.5f * s, 2.5f * s))
@@ -128,11 +191,12 @@ fun QuickActionVector(action: QuickActionId, modifier: Modifier = Modifier.size(
                 drawPath(top, c.icoFg, style = Stroke(1.9f * s, cap = StrokeCap.Round, join = StrokeJoin.Round))
                 drawPath(bot, c.gold, style = Stroke(1.9f * s, cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
-            QuickActionId.ANGGARAN -> {
-                drawRoundRect(c.icoFg, Offset(3.5f * s, 4f * s), Size(17f * s, 16f * s), CornerRadius(2.5f * s, 2.5f * s), style = stroke)
-                drawRoundRect(c.icoFg, Offset(6.5f * s, 7.5f * s), Size(11f * s, 2.2f * s), CornerRadius(1f * s, 1f * s))
-                drawRoundRect(c.gold, Offset(6.5f * s, 11f * s), Size(7.5f * s, 2.2f * s), CornerRadius(1f * s, 1f * s))
-                drawRoundRect(c.income, Offset(6.5f * s, 14.5f * s), Size(5f * s, 2.2f * s), CornerRadius(1f * s, 1f * s))
+            QuickActionId.CICILAN -> {
+                drawRoundRect(c.goldSoft, Offset(2.5f * s, 5f * s), Size(19f * s, 14f * s), CornerRadius(3f * s, 3f * s))
+                drawRoundRect(c.icoFg, Offset(2.5f * s, 5f * s), Size(19f * s, 14f * s), CornerRadius(3f * s, 3f * s), style = stroke)
+                drawLine(c.icoFg, Offset(2.5f * s, 9.5f * s), Offset(21.5f * s, 9.5f * s), strokeWidth = 1.8f * s)
+                drawRoundRect(c.gold, Offset(5.5f * s, 12.5f * s), Size(4f * s, 3f * s), CornerRadius(0.8f * s, 0.8f * s))
+                drawLine(c.icoFg, Offset(12.5f * s, 14f * s), Offset(18.5f * s, 14f * s), strokeWidth = 1.6f * s, cap = StrokeCap.Round)
             }
             QuickActionId.TAGIHAN -> {
                 val receipt = receiptPath(5.5f * s, 3.5f * s, 13f * s, 17f * s)
@@ -156,18 +220,14 @@ fun QuickActionVector(action: QuickActionId, modifier: Modifier = Modifier.size(
                 drawPath(panL, c.goldSoft); drawPath(panL, c.gold, style = Stroke(1.5f * s, join = StrokeJoin.Round))
                 drawPath(panR, c.goldSoft); drawPath(panR, c.gold, style = Stroke(1.5f * s, join = StrokeJoin.Round))
             }
-            QuickActionId.EKSPOR -> {
-                val doc = Path().apply {
-                    moveTo(14f * s, 3.5f * s); lineTo(7f * s, 3.5f * s)
-                    quadraticTo(5f * s, 3.5f * s, 5f * s, 5.5f * s); lineTo(5f * s, 18.5f * s)
-                    quadraticTo(5f * s, 20.5f * s, 7f * s, 20.5f * s); lineTo(17f * s, 20.5f * s)
-                    quadraticTo(19f * s, 20.5f * s, 19f * s, 18.5f * s); lineTo(19f * s, 8.5f * s); close()
+            QuickActionId.BACKUP -> {
+                drawRoundRect(c.goldSoft, Offset(4f * s, 4f * s), Size(16f * s, 16f * s), CornerRadius(3f * s, 3f * s))
+                drawRoundRect(c.icoFg, Offset(4f * s, 4f * s), Size(16f * s, 16f * s), CornerRadius(3f * s, 3f * s), style = stroke)
+                val sync = Path().apply {
+                    moveTo(12f * s, 8f * s); lineTo(12f * s, 15.5f * s)
+                    moveTo(9f * s, 12.5f * s); lineTo(12f * s, 15.5f * s); lineTo(15f * s, 12.5f * s)
                 }
-                drawPath(doc, c.icoFg, style = stroke)
-                drawLine(c.icoFg, Offset(14f * s, 3.5f * s), Offset(14f * s, 8.5f * s), strokeWidth = 1.6f * s)
-                drawLine(c.icoFg, Offset(14f * s, 8.5f * s), Offset(19f * s, 8.5f * s), strokeWidth = 1.6f * s)
-                val dl = Path().apply { moveTo(12f * s, 11.5f * s); lineTo(12f * s, 17f * s); moveTo(9.5f * s, 14.5f * s); lineTo(12f * s, 17f * s); lineTo(14.5f * s, 14.5f * s) }
-                drawPath(dl, c.gold, style = Stroke(1.9f * s, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawPath(sync, c.gold, style = Stroke(2f * s, cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
         }
     }
@@ -196,6 +256,23 @@ fun CategoryVector(iconKey: CategoryIconKey, modifier: Modifier = Modifier.size(
                 drawPath(receipt, c.goldSoft); drawPath(receipt, c.icoFg, style = stroke)
                 drawLine(c.icoFg, Offset(9f * s, 8.5f * s), Offset(15f * s, 8.5f * s), strokeWidth = 1.7f * s, cap = StrokeCap.Round)
                 drawLine(c.icoFg, Offset(9f * s, 12f * s), Offset(13f * s, 12f * s), strokeWidth = 1.7f * s, cap = StrokeCap.Round)
+            }
+            CategoryIconKey.CICILAN -> {
+                drawRoundRect(c.goldSoft, Offset(2.5f * s, 5f * s), Size(19f * s, 14f * s), CornerRadius(2.8f * s, 2.8f * s))
+                drawRoundRect(c.icoFg, Offset(2.5f * s, 5f * s), Size(19f * s, 14f * s), CornerRadius(2.8f * s, 2.8f * s), style = stroke)
+                drawLine(c.icoFg, Offset(2.5f * s, 9.5f * s), Offset(21.5f * s, 9.5f * s), strokeWidth = 1.8f * s)
+                drawRoundRect(c.gold, Offset(5.5f * s, 12.5f * s), Size(4f * s, 3f * s), CornerRadius(0.8f * s, 0.8f * s))
+                drawLine(c.icoFg, Offset(12.5f * s, 14f * s), Offset(18f * s, 14f * s), strokeWidth = 1.6f * s, cap = StrokeCap.Round)
+            }
+            CategoryIconKey.PINJAMAN -> {
+                drawRoundRect(c.incomeContainer, Offset(3f * s, 4.5f * s), Size(18f * s, 11f * s), CornerRadius(2.5f * s, 2.5f * s))
+                drawRoundRect(c.icoFg, Offset(3f * s, 4.5f * s), Size(18f * s, 11f * s), CornerRadius(2.5f * s, 2.5f * s), style = stroke)
+                drawCircle(c.gold, 2.2f * s, Offset(12f * s, 10f * s))
+                val out = Path().apply {
+                    moveTo(12f * s, 15.5f * s); lineTo(12f * s, 21f * s)
+                    moveTo(9f * s, 18.5f * s); lineTo(12f * s, 21f * s); lineTo(15f * s, 18.5f * s)
+                }
+                drawPath(out, c.income, style = Stroke(1.9f * s, cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
             CategoryIconKey.TRANSPORT -> {
                 drawRoundRect(c.icoFg, Offset(4.5f * s, 4f * s), Size(15f * s, 13.5f * s), CornerRadius(3f * s, 3f * s), style = stroke)
@@ -292,7 +369,7 @@ fun NavTabVector(tab: MainTab, active: Boolean, modifier: Modifier = Modifier.si
     val fill = if (active) c.primaryContainer else Color.Transparent
     Canvas(modifier = modifier) {
         val s = size.width / 24f
-        val stroke = Stroke(width = 1.9f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val stroke = Stroke(width = 1.95f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
         when (tab) {
             MainTab.BERANDA -> {
                 val home = Path().apply {
@@ -312,7 +389,13 @@ fun NavTabVector(tab: MainTab, active: Boolean, modifier: Modifier = Modifier.si
                 drawLine(fg, Offset(8f * s, 12.5f * s), Offset(16f * s, 12.5f * s), strokeWidth = 1.8f * s, cap = StrokeCap.Round)
                 drawLine(fg, Offset(8f * s, 16f * s), Offset(13f * s, 16f * s), strokeWidth = 1.8f * s, cap = StrokeCap.Round)
             }
-            MainTab.CATATAN -> {
+            MainTab.CICILAN -> {
+                if (active) drawRoundRect(fill, Offset(2.5f * s, 5.5f * s), Size(19f * s, 13f * s), CornerRadius(2.8f * s, 2.8f * s))
+                drawRoundRect(fg, Offset(2.5f * s, 5.5f * s), Size(19f * s, 13f * s), CornerRadius(2.8f * s, 2.8f * s), style = stroke)
+                drawLine(fg, Offset(2.5f * s, 9.8f * s), Offset(21.5f * s, 9.8f * s), strokeWidth = 1.9f * s)
+                drawRoundRect(fg, Offset(5.8f * s, 13f * s), Size(3.6f * s, 2.6f * s), CornerRadius(0.6f * s, 0.6f * s))
+            }
+            MainTab.ANALISIS -> {
                 if (active) {
                     drawRoundRect(fill, Offset(4.5f * s, 12f * s), Size(3.8f * s, 8f * s), CornerRadius(1f * s, 1f * s))
                     drawRoundRect(fill, Offset(10.1f * s, 5.5f * s), Size(3.8f * s, 14.5f * s), CornerRadius(1f * s, 1f * s))

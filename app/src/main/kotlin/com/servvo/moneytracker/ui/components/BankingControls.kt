@@ -49,20 +49,20 @@ fun PrimaryActionButton(
     Button(
         onClick = onClick,
         enabled = enabled,
-        shape = CircleShape,
+        shape = RoundedCornerShape(11.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = c.primary,
             contentColor = c.onPrimary,
             disabledContainerColor = c.surfaceContainer,
             disabledContentColor = c.onSurfaceVariant
         ),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
-        modifier = modifier.heightIn(min = 44.dp)
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 11.dp),
+        modifier = modifier.heightIn(min = 46.dp)
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -79,13 +79,13 @@ fun SecondaryActionButton(
     val c = MoneyTheme.colors
     Button(
         onClick = onClick,
-        shape = CircleShape,
+        shape = RoundedCornerShape(10.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = c.icoBg,
+            containerColor = c.surfaceContainer,
             contentColor = c.onSurface
         ),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-        modifier = modifier.heightIn(min = 36.dp)
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp),
+        modifier = modifier.heightIn(min = 38.dp)
     ) {
         Text(
             text = text,
@@ -96,7 +96,7 @@ fun SecondaryActionButton(
         )
         if (showTrailingChevron) {
             Spacer(Modifier.width(3.dp))
-            ChevronVector(color = c.onSurfaceVariant, pointingLeft = false, sizeDp = 12.dp)
+            ChevronVector(color = c.onSurfaceVariant, pointingLeft = false, sizeDp = 13.dp)
         }
     }
 }
@@ -112,35 +112,46 @@ fun PocketTabStrip(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(c.surfaceLowest)
+            .background(c.headerBg)
             .horizontalScroll(scrollState)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         tabs.forEach { (id, label) ->
             val selected = id == selectedId
+            val isAdd = id == "__add__"
             Box(
                 modifier = Modifier
-                    .heightIn(min = 38.dp)
+                    .heightIn(min = 36.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(
+                        when {
+                            selected -> c.headerArc
+                            isAdd -> Color.Transparent
+                            else -> c.headerChip
+                        }
+                    )
+                    .border(
+                        width = 1.dp,
+                        color = if (selected) c.headerArc else c.headerBorder,
+                        shape = RoundedCornerShape(9.dp)
+                    )
                     .clickable { onSelect(id) }
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (selected) c.primary else c.onSurfaceVariant,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                    color = when {
+                        selected -> Color(0xFF171307)
+                        isAdd -> c.headerArc
+                        else -> c.headerFg
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (selected) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .width(28.dp)
-                            .height(2.5.dp)
-                            .background(c.primary)
-                    )
-                }
             }
         }
     }
@@ -156,27 +167,27 @@ fun SegmentedToggleRow(
     val c = MoneyTheme.colors
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(9.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(c.surfaceContainer)
-            .border(1.dp, c.outlineVariant, RoundedCornerShape(9.dp))
-            .padding(2.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp)
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         options.forEachIndexed { idx, label ->
             val selected = idx == selectedIndex
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 34.dp)
-                    .clip(RoundedCornerShape(7.dp))
+                    .heightIn(min = 36.dp)
+                    .clip(RoundedCornerShape(8.dp))
                     .background(if (selected) c.surfaceLowest else Color.Transparent)
-                    .clickable { onSelect(idx) },
+                    .clickable { onSelect(idx) }
+                    .padding(horizontal = 6.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     color = if (selected) c.onSurface else c.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -209,43 +220,66 @@ fun TransactionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = if (compact) 54.dp else 60.dp)
+            .heightIn(min = if (compact) 58.dp else 62.dp)
             .clickable(onClick = onClick)
-            .padding(horizontal = if (compact) 12.dp else 14.dp, vertical = if (compact) 8.dp else 10.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(if (compact) 36.dp else 40.dp)
-                .clip(CircleShape)
+                .size(42.dp)
+                .clip(RoundedCornerShape(11.dp))
                 .background(c.icoBg),
             contentAlignment = Alignment.Center
         ) {
-            CategoryVector(iconKey = tx.iconKey, modifier = Modifier.size(18.dp))
+            CategoryVector(iconKey = tx.iconKey, modifier = Modifier.size(20.dp))
         }
 
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
             Text(
                 text = tx.title,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
+                style = MaterialTheme.typography.titleSmall,
                 color = c.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Text(
-                text = "$accountLabel · ${MoneyCalculator.formatTime(tx.occurredAtMillis)}",
-                style = MaterialTheme.typography.bodySmall,
-                color = c.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(c.surfaceLow)
+                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                ) {
+                    Text(
+                        text = accountLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = c.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(
+                    text = MoneyCalculator.formatTime(tx.occurredAtMillis),
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                    color = c.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
         }
 
         Text(
             text = signedText,
-            style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+            style = MaterialTheme.typography.titleSmall.copy(
+                fontFeatureSettings = "tnum",
+                fontWeight = FontWeight.Bold
+            ),
             color = amountColor,
             maxLines = 1
         )
@@ -262,18 +296,29 @@ fun FlatProgressTrack(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(6.dp)
-            .clip(RoundedCornerShape(3.dp))
+            .height(7.dp)
+            .clip(CircleShape)
             .background(c.barTrack)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth(progress.coerceIn(0f, 1f))
                 .fillMaxHeight()
-                .clip(RoundedCornerShape(3.dp))
+                .clip(CircleShape)
                 .background(fillColor)
         )
     }
+}
+
+@Composable
+fun SectionBand() {
+    val c = MoneyTheme.colors
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(7.dp)
+            .background(c.surface)
+    )
 }
 
 @Composable
@@ -285,9 +330,9 @@ fun SurfaceCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(c.surfaceLowest)
-            .border(1.dp, c.outlineVariant.copy(alpha = if (c.isDark) 1f else 0.7f), RoundedCornerShape(16.dp))
+            .border(1.dp, c.outlineVariant, RoundedCornerShape(14.dp))
     ) {
         content()
     }
@@ -297,30 +342,24 @@ fun SurfaceCard(
 fun SectionHeader(
     title: String,
     actionLabel: String? = null,
-    onAction: (() -> Unit)? = null
+    onAction: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
 ) {
     val c = MoneyTheme.colors
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.titleMedium,
             color = c.onSurface
         )
         if (!actionLabel.isNullOrBlank() && onAction != null) {
-            Text(
+            SecondaryActionButton(
                 text = actionLabel,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = c.primary,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable(onClick = onAction)
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                onClick = onAction
             )
         }
     }

@@ -8,14 +8,22 @@ import com.servvo.moneytracker.data.MoneyRepository
 import com.servvo.moneytracker.data.local.UserPrefs
 import com.servvo.moneytracker.domain.Account
 import com.servvo.moneytracker.domain.AccountKind
+import com.servvo.moneytracker.domain.AdminFeeMode
 import com.servvo.moneytracker.domain.AppPalette
 import com.servvo.moneytracker.domain.BudgetEnvelope
 import com.servvo.moneytracker.domain.CategoryIconKey
 import com.servvo.moneytracker.domain.CategoryItem
 import com.servvo.moneytracker.domain.ChartPoint
+import com.servvo.moneytracker.domain.CreditCalculator
+import com.servvo.moneytracker.domain.CreditFacility
+import com.servvo.moneytracker.domain.CreditFacilityKind
+import com.servvo.moneytracker.domain.CreditPaymentRecord
+import com.servvo.moneytracker.domain.CreditPlan
+import com.servvo.moneytracker.domain.CreditPlanKind
 import com.servvo.moneytracker.domain.CyclePeriod
 import com.servvo.moneytracker.domain.CycleStats
 import com.servvo.moneytracker.domain.DebtRecord
+import com.servvo.moneytracker.domain.FacilityStatement
 import com.servvo.moneytracker.domain.MainTab
 import com.servvo.moneytracker.domain.MoneyCalculator
 import com.servvo.moneytracker.domain.RecurringBill
@@ -32,16 +40,19 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.YearMonth
 
 enum class RiwayatTypeFilter(val label: String) {
     SEMUA("Semua"),
     KELUAR("Keluar"),
-    MASUK("Masuk")
+    MASUK("Masuk"),
+    CICILAN("Cicilan"),
+    TRANSFER("Transfer")
 }
 
 enum class ChartPeriodMode(val label: String) {
-    SEVEN_DAYS("7H"),
-    SIX_CYCLES("6B")
+    SEVEN_DAYS("7 Hari"),
+    SIX_CYCLES("6 Siklus")
 }
 
 sealed interface ActiveSheet {
@@ -66,16 +77,36 @@ sealed interface ActiveSheet {
     data class AddOrEditBill(val editing: RecurringBill? = null) : ActiveSheet
     data object Debts : ActiveSheet
     data class AddOrEditDebt(val editing: DebtRecord? = null) : ActiveSheet
+    data class PayDebtInstallment(val debt: DebtRecord) : ActiveSheet
+
+    // Kartu Kredit, PayLater & Loan on App Sheets
+    data class AddOrEditFacility(
+        val editing: CreditFacility? = null,
+        val defaultKind: CreditFacilityKind = CreditFacilityKind.CREDIT_CARD
+    ) : ActiveSheet
+    data class FacilityDetail(val facilityId: String) : ActiveSheet
+    data class AddOrEditCreditPlan(
+        val defaultFacilityId: String? = null,
+        val defaultKind: CreditPlanKind = CreditPlanKind.CICILAN_BARANG,
+        val editing: CreditPlan? = null
+    ) : ActiveSheet
+    data class PayFacilityBill(val statement: FacilityStatement) : ActiveSheet
+
+    // Settings, Backup & App Info
     data object EditProfile : ActiveSheet
     data object PickCycleDay : ActiveSheet
     data object EditCurrency : ActiveSheet
+    data object BackupRestore : ActiveSheet
     data object ConfirmResetData : ActiveSheet
     data object CsvExport : ActiveSheet
+    data object AboutApp : ActiveSheet
 }
 
 sealed interface UiEvent {
     data class ShowMessage(val message: String, val undoTx: TransactionRecord? = null) : UiEvent
     data class ShareCsv(val csvContent: String) : UiEvent
+    data class SaveBackupFile(val jsonContent: String) : UiEvent
+    data object PickRestoreFile : UiEvent
 }
 
 data class MoneyTrackerUiState(
@@ -95,26 +126,37 @@ data class MoneyTrackerUiState(
     val categories: List<CategoryItem> = emptyList(),
     val selectedPocketId: String = "semua",
     val activeCycle: CyclePeriod = MoneyCalculator.computeCyclePeriod(LocalDate.now(), 1, 0),
-    val currentCycleStats: CycleStats = CycleStats(emptyList(), 0L, 0L, 0L, 0L, 1, 0L, emptyList()),
-    val viewedCycleStats: CycleStats = CycleStats(emptyList(), 0L, 0L, 0L, 0L, 1, 0L, emptyList()),
+    val currentCycleStats: CycleStats = CycleStats(emptyList(), 0L, 0L, 0L, 0L, 0L, 1, 0L, emptyList()),
+    val viewedCycleStats: CycleStats = CycleStats(emptyList(), 0L, 0L, 0L, 0L, 0L, 1, 0L, emptyList()),
     val cycleOffset: Int = 0,
     val allTransactions: List<TransactionRecord> = emptyList(),
     val filteredRiwayatGroups: List<Pair<String, List<TransactionRecord>>> = emptyList(),
     val riwayatQuery: String = "",
     val riwayatTypeFilter: RiwayatTypeFilter = RiwayatTypeFilter.SEMUA,
     val riwayatAccountFilter: String = "semua",
+    val riwayatCategoryFilter: String = "semua",
     val chartPeriodMode: ChartPeriodMode = ChartPeriodMode.SEVEN_DAYS,
     val chartSeries: List<ChartPoint> = emptyList(),
     val selectedChartIndex: Int = 6,
     val goals: List<SavingsGoal> = emptyList(),
     val recurringBills: List<RecurringBill> = emptyList(),
     val debts: List<DebtRecord> = emptyList(),
+    val facilities: List<CreditFacility> = emptyList(),
+    val creditPlans: List<CreditPlan> = emptyList(),
+    val currentFacilityStatements: List<FacilityStatement> = emptyList(),
+    val viewedFacilityStatements: List<FacilityStatement> = emptyList(),
     val activeSheet: ActiveSheet? = null
 ) {
     val totalCashBalance: Long get() = accounts.sumOf { it.balance }
     val unpaidBillsCount: Int get() = recurringBills.count { !it.paid }
+    val unpaidCreditStatementsCount: Int get() = currentFacilityStatements.count { it.remainingToPay > 0L }
+    val totalAlertCount: Int get() = unpaidBillsCount + unpaidCreditStatementsCount
+    val totalUnpaidCreditThisCycle: Long get() = currentFacilityStatements.sumOf { it.remainingToPay }
+    val totalViewedCreditRemaining: Long get() = viewedFacilityStatements.sumOf { it.remainingToPay }
+    val totalViewedCreditGross: Long get() = viewedFacilityStatements.sumOf { it.grossBill.coerceAtLeast(0L) }
     val accountsById: Map<String, Account> get() = accounts.associateBy { it.id }
     val categoriesById: Map<String, CategoryItem> get() = categories.associateBy { it.id }
+    val facilitiesById: Map<String, CreditFacility> get() = facilities.associateBy { it.id }
 }
 
 private data class LocalNavState(
@@ -124,6 +166,7 @@ private data class LocalNavState(
     val riwayatQuery: String = "",
     val riwayatTypeFilter: RiwayatTypeFilter = RiwayatTypeFilter.SEMUA,
     val riwayatAccountFilter: String = "semua",
+    val riwayatCategoryFilter: String = "semua",
     val chartPeriodMode: ChartPeriodMode = ChartPeriodMode.SEVEN_DAYS,
     val selectedChartIndex: Int = 6,
     val activeSheet: ActiveSheet? = null
@@ -135,7 +178,10 @@ private data class DbSnapshot(
     val transactions: List<TransactionRecord>,
     val goals: List<SavingsGoal>,
     val bills: List<RecurringBill>,
-    val debts: List<DebtRecord>
+    val debts: List<DebtRecord>,
+    val facilities: List<CreditFacility>,
+    val creditPlans: List<CreditPlan>,
+    val creditPayments: List<CreditPaymentRecord>
 )
 
 class MoneyTrackerViewModel(
@@ -146,16 +192,39 @@ class MoneyTrackerViewModel(
     private val _events = Channel<UiEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
 
-    private val dbSnapshotFlow = combine(
+    private val coreDbFlow = combine(
         repository.accounts,
         repository.categories,
         repository.transactions,
         repository.goals,
         repository.recurringBills
     ) { accounts, categories, txs, goals, bills ->
-        DbSnapshot(accounts, categories, txs, goals, bills, emptyList())
-    }.combine(repository.debts) { snap, debts ->
-        snap.copy(debts = debts)
+        DbSnapshot(accounts, categories, txs, goals, bills, emptyList(), emptyList(), emptyList(), emptyList())
+    }
+
+    private val creditDbFlow = combine(
+        repository.debts,
+        repository.creditFacilities,
+        repository.creditPlans,
+        repository.creditPayments
+    ) { debts, facilities, plans, payments ->
+        Quad(debts, facilities, plans, payments)
+    }
+
+    private data class Quad(
+        val debts: List<DebtRecord>,
+        val facilities: List<CreditFacility>,
+        val plans: List<CreditPlan>,
+        val payments: List<CreditPaymentRecord>
+    )
+
+    private val dbSnapshotFlow = combine(coreDbFlow, creditDbFlow) { snap, q ->
+        snap.copy(
+            debts = q.debts,
+            facilities = q.facilities,
+            creditPlans = q.plans,
+            creditPayments = q.payments
+        )
     }
 
     val uiState: StateFlow<MoneyTrackerUiState> = combine(
@@ -180,26 +249,59 @@ class MoneyTrackerViewModel(
             today = today
         )
 
+        val currentYmKey = YearMonth.from(today).toString()
+        val viewedYmKey = YearMonth.from(today).plusMonths(local.cycleOffset.toLong()).toString()
+
+        val currentStatements = db.facilities.map { fac ->
+            CreditCalculator.buildStatementForFacility(
+                facility = fac,
+                allPlans = db.creditPlans,
+                allPayments = db.creditPayments,
+                targetYearMonth = currentYmKey
+            )
+        }
+        val viewedStatements = db.facilities.map { fac ->
+            CreditCalculator.buildStatementForFacility(
+                facility = fac,
+                allPlans = db.creditPlans,
+                allPayments = db.creditPayments,
+                targetYearMonth = viewedYmKey
+            )
+        }
+
         val validPocket = if (local.selectedPocketId == "semua" || db.accounts.any { it.id == local.selectedPocketId }) {
             local.selectedPocketId
+        } else {
+            "semua"
+        }
+        val validRiwayatAccount = if (local.riwayatAccountFilter == "semua" || db.accounts.any { it.id == local.riwayatAccountFilter }) {
+            local.riwayatAccountFilter
+        } else {
+            "semua"
+        }
+        val validRiwayatCategory = if (local.riwayatCategoryFilter == "semua" || db.categories.any { it.id == local.riwayatCategoryFilter }) {
+            local.riwayatCategoryFilter
         } else {
             "semua"
         }
 
         val query = local.riwayatQuery.trim().lowercase()
         val filteredRiwayat = viewedStats.cycleTransactions.filter { tx ->
-            val matchAccount = local.riwayatAccountFilter == "semua" ||
-                tx.accountId == local.riwayatAccountFilter ||
-                tx.toAccountId == local.riwayatAccountFilter
+            val matchAccount = validRiwayatAccount == "semua" ||
+                tx.accountId == validRiwayatAccount ||
+                tx.toAccountId == validRiwayatAccount
+            val matchCategory = validRiwayatCategory == "semua" || tx.categoryId == validRiwayatCategory
             val matchType = when (local.riwayatTypeFilter) {
                 RiwayatTypeFilter.SEMUA -> true
                 RiwayatTypeFilter.KELUAR -> tx.type == TxType.EXPENSE
                 RiwayatTypeFilter.MASUK -> tx.type == TxType.INCOME
+                RiwayatTypeFilter.CICILAN -> tx.isCreditPayment || tx.iconKey == CategoryIconKey.CICILAN || tx.iconKey == CategoryIconKey.PINJAMAN
+                RiwayatTypeFilter.TRANSFER -> tx.type == TxType.TRANSFER
             }
             val matchQuery = query.isEmpty() ||
                 tx.title.lowercase().contains(query) ||
                 tx.categoryName.lowercase().contains(query)
-            matchAccount && matchType && matchQuery
+            matchAccount && matchCategory && matchType && matchQuery
         }
 
         val grouped = filteredRiwayat
@@ -240,13 +342,18 @@ class MoneyTrackerViewModel(
             filteredRiwayatGroups = grouped,
             riwayatQuery = local.riwayatQuery,
             riwayatTypeFilter = local.riwayatTypeFilter,
-            riwayatAccountFilter = local.riwayatAccountFilter,
+            riwayatAccountFilter = validRiwayatAccount,
+            riwayatCategoryFilter = validRiwayatCategory,
             chartPeriodMode = local.chartPeriodMode,
             chartSeries = chartSeries,
             selectedChartIndex = safeBarIdx,
             goals = db.goals,
             recurringBills = db.bills,
             debts = db.debts,
+            facilities = db.facilities,
+            creditPlans = db.creditPlans,
+            currentFacilityStatements = currentStatements,
+            viewedFacilityStatements = viewedStatements,
             activeSheet = local.activeSheet
         )
     }.stateIn(
@@ -258,12 +365,14 @@ class MoneyTrackerViewModel(
     fun selectTab(tab: MainTab) { localState.value = localState.value.copy(activeTab = tab) }
     fun selectPocket(pocketId: String) { localState.value = localState.value.copy(selectedPocketId = pocketId) }
     fun stepCycle(delta: Int) {
-        val next = (localState.value.cycleOffset + delta).coerceIn(-11, 0)
+        val next = (localState.value.cycleOffset + delta).coerceIn(-12, 6)
         localState.value = localState.value.copy(cycleOffset = next)
     }
+    fun resetCycleToCurrent() { localState.value = localState.value.copy(cycleOffset = 0) }
     fun updateRiwayatQuery(query: String) { localState.value = localState.value.copy(riwayatQuery = query) }
     fun selectRiwayatType(filter: RiwayatTypeFilter) { localState.value = localState.value.copy(riwayatTypeFilter = filter) }
     fun selectRiwayatAccount(accountId: String) { localState.value = localState.value.copy(riwayatAccountFilter = accountId) }
+    fun selectRiwayatCategory(categoryId: String) { localState.value = localState.value.copy(riwayatCategoryFilter = categoryId) }
     fun selectChartMode(mode: ChartPeriodMode) {
         localState.value = localState.value.copy(
             chartPeriodMode = mode,
@@ -278,9 +387,19 @@ class MoneyTrackerViewModel(
     fun openAddTransactionOrAccount(type: TxType = TxType.EXPENSE) {
         if (uiState.value.accounts.isEmpty()) {
             openSheet(ActiveSheet.AddOrEditAccount(null))
-            viewModelScope.launch { _events.send(UiEvent.ShowMessage("Buat rekening atau dompet pertama Anda dahulu.")) }
+            viewModelScope.launch { _events.send(UiEvent.ShowMessage("Tambahkan rekening atau dompet pertama Anda.")) }
         } else {
             openSheet(ActiveSheet.AddOrEditTransaction(initialType = type))
+        }
+    }
+
+    fun openAddCreditPlanOrFacility(kind: CreditPlanKind = CreditPlanKind.CICILAN_BARANG) {
+        val facs = uiState.value.facilities
+        if (facs.isEmpty()) {
+            openSheet(ActiveSheet.AddOrEditFacility(null, CreditFacilityKind.CREDIT_CARD))
+            viewModelScope.launch { _events.send(UiEvent.ShowMessage("Tambahkan Kartu Kredit atau PayLater dahulu.")) }
+        } else {
+            openSheet(ActiveSheet.AddOrEditCreditPlan(defaultFacilityId = facs.first().id, defaultKind = kind))
         }
     }
 
@@ -328,7 +447,7 @@ class MoneyTrackerViewModel(
     fun addBasicCategories() {
         viewModelScope.launch {
             repository.addBasicCategories()
-            _events.send(UiEvent.ShowMessage("5 kategori dasar ditambahkan."))
+            _events.send(UiEvent.ShowMessage("Kategori dasar berhasil ditambahkan."))
         }
     }
 
@@ -388,7 +507,7 @@ class MoneyTrackerViewModel(
         viewModelScope.launch {
             repository.deleteTransaction(tx)
             closeSheet()
-            _events.send(UiEvent.ShowMessage("\"${tx.title}\" dihapus.", undoTx = tx))
+            _events.send(UiEvent.ShowMessage("\"${tx.title}\" dihapus.", undoTx = if (!tx.isCreditPayment) tx else null))
         }
     }
 
@@ -458,7 +577,7 @@ class MoneyTrackerViewModel(
     fun resetAllBills() {
         viewModelScope.launch {
             repository.resetAllBillsPaid()
-            _events.send(UiEvent.ShowMessage("Status seluruh tagihan direset untuk siklus baru."))
+            _events.send(UiEvent.ShowMessage("Status tagihan direset untuk siklus baru."))
         }
     }
 
@@ -470,12 +589,25 @@ class MoneyTrackerViewModel(
     }
 
     // ---------- DEBTS ----------
-    fun saveDebt(existingId: String?, personName: String, note: String, isReceivable: Boolean, amount: Long) {
+    fun saveDebt(existingId: String?, personName: String, note: String, isReceivable: Boolean, amount: Long, dueDateLabel: String) {
         viewModelScope.launch {
-            when (val res = repository.saveDebt(existingId, personName, note, isReceivable, amount)) {
+            when (val res = repository.saveDebt(existingId, personName, note, isReceivable, amount, dueDateLabel)) {
                 is ActionResult.Success -> {
                     openSheet(ActiveSheet.Debts)
                     _events.send(UiEvent.ShowMessage("Catatan \"$personName\" disimpan."))
+                }
+                is ActionResult.Failure -> _events.send(UiEvent.ShowMessage(res.message))
+            }
+        }
+    }
+
+    fun payDebtInstallment(debt: DebtRecord, paymentDelta: Long) {
+        viewModelScope.launch {
+            when (val res = repository.payDebtInstallment(debt.id, paymentDelta)) {
+                is ActionResult.Success -> {
+                    openSheet(ActiveSheet.Debts)
+                    val sym = uiState.value.currencySymbol
+                    _events.send(UiEvent.ShowMessage("Cicilan ${MoneyCalculator.formatMoney(paymentDelta, sym)} dicatat."))
                 }
                 is ActionResult.Failure -> _events.send(UiEvent.ShowMessage(res.message))
             }
@@ -496,7 +628,95 @@ class MoneyTrackerViewModel(
         }
     }
 
-    // ---------- PREFERENCES & DATA ----------
+    // ---------- CREDIT CARDS, PAYLATER & LOAN ON APP ----------
+    fun saveCreditFacility(
+        existingId: String?,
+        name: String,
+        kind: CreditFacilityKind,
+        creditLimit: Long,
+        statementDay: Int,
+        dueDaysAfterStatement: Int,
+        monthlyFee: Long,
+        feeLabel: String,
+        initialCarryBalance: Long
+    ) {
+        viewModelScope.launch {
+            when (val res = repository.saveCreditFacility(
+                existingId, name, kind, creditLimit, statementDay,
+                dueDaysAfterStatement, monthlyFee, feeLabel, initialCarryBalance
+            )) {
+                is ActionResult.Success -> {
+                    closeSheet()
+                    _events.send(UiEvent.ShowMessage("${kind.label} \"$name\" disimpan."))
+                }
+                is ActionResult.Failure -> _events.send(UiEvent.ShowMessage(res.message))
+            }
+        }
+    }
+
+    fun deleteCreditFacility(facility: CreditFacility) {
+        viewModelScope.launch {
+            repository.deleteCreditFacility(facility.id)
+            closeSheet()
+            _events.send(UiEvent.ShowMessage("\"${facility.name}\" beserta daftar cicilannya dihapus."))
+        }
+    }
+
+    fun saveCreditPlan(
+        existingId: String?,
+        facilityId: String,
+        kind: CreditPlanKind,
+        title: String,
+        principalAmount: Long,
+        tenorMonths: Int,
+        interestRateMonthlyPct: Double,
+        adminFee: Long,
+        adminFeeMode: AdminFeeMode,
+        startYearMonth: String,
+        disburseToAccountId: String?
+    ) {
+        viewModelScope.launch {
+            when (val res = repository.saveCreditPlan(
+                existingId, facilityId, kind, title, principalAmount,
+                tenorMonths, interestRateMonthlyPct, adminFee, adminFeeMode,
+                startYearMonth, disburseToAccountId
+            )) {
+                is ActionResult.Success -> {
+                    closeSheet()
+                    _events.send(UiEvent.ShowMessage("${kind.label} \"$title\" disimpan."))
+                }
+                is ActionResult.Failure -> _events.send(UiEvent.ShowMessage(res.message))
+            }
+        }
+    }
+
+    fun deleteCreditPlan(plan: CreditPlan) {
+        viewModelScope.launch {
+            repository.deleteCreditPlan(plan.id)
+            _events.send(UiEvent.ShowMessage("Cicilan \"${plan.title}\" dihapus."))
+        }
+    }
+
+    fun payFacilityStatement(statement: FacilityStatement, amount: Long, fromAccountId: String) {
+        viewModelScope.launch {
+            when (val res = repository.payFacilityStatement(statement.facility.id, statement.cycleYearMonth, amount, fromAccountId)) {
+                is ActionResult.Success -> {
+                    closeSheet()
+                    val sym = uiState.value.currencySymbol
+                    val diff = statement.remainingToPay - amount
+                    val extraNote = when {
+                        diff < 0L -> " (Lebih bayar ${MoneyCalculator.formatMoney(-diff, sym)} otomatis memotong bulan depan)"
+                        diff > 0L -> " (Sisa ${MoneyCalculator.formatMoney(diff, sym)} lanjut ke tagihan berikutnya)"
+                        else -> " (Tagihan bulan ini lunas)"
+                    }
+                    _events.send(UiEvent.ShowMessage("Pembayaran ${statement.facility.name} berhasil$extraNote."))
+                }
+                is ActionResult.Failure -> _events.send(UiEvent.ShowMessage(res.message))
+            }
+        }
+    }
+
+    // ---------- PREFERENCES, CSV & JSON BACKUP ----------
     fun saveProfile(displayName: String, ledgerSubtitle: String) {
         viewModelScope.launch {
             repository.setProfile(displayName, ledgerSubtitle)
@@ -525,7 +745,7 @@ class MoneyTrackerViewModel(
             repository.setCycleStartDay(day)
             localState.value = localState.value.copy(cycleOffset = 0)
             closeSheet()
-            _events.send(UiEvent.ShowMessage("Siklus gajian diatur mulai tanggal $day."))
+            _events.send(UiEvent.ShowMessage("Siklus diatur mulai tanggal $day."))
         }
     }
     fun setBiometricLock(enabled: Boolean) {
@@ -545,12 +765,37 @@ class MoneyTrackerViewModel(
         }
     }
 
-    fun shareCsv() {
+    fun shareCsv(onlyActiveCycle: Boolean = false) {
         val state = uiState.value
-        val csv = MoneyCalculator.buildCsvReport(state.allTransactions, state.accountsById)
+        val list = if (onlyActiveCycle) state.viewedCycleStats.cycleTransactions else state.allTransactions
+        val csv = MoneyCalculator.buildCsvReport(list, state.accountsById)
         viewModelScope.launch {
             closeSheet()
             _events.send(UiEvent.ShareCsv(csv))
+        }
+    }
+
+    fun triggerExportBackup() {
+        viewModelScope.launch {
+            val json = repository.exportBackupJson()
+            closeSheet()
+            _events.send(UiEvent.SaveBackupFile(json))
+        }
+    }
+
+    fun triggerPickRestoreFile() {
+        viewModelScope.launch {
+            closeSheet()
+            _events.send(UiEvent.PickRestoreFile)
+        }
+    }
+
+    fun restoreFromJsonContent(jsonText: String) {
+        viewModelScope.launch {
+            when (val res = repository.restoreBackupJson(jsonText)) {
+                is ActionResult.Success -> _events.send(UiEvent.ShowMessage("Data berhasil dipulihkan dari file backup."))
+                is ActionResult.Failure -> _events.send(UiEvent.ShowMessage(res.message))
+            }
         }
     }
 

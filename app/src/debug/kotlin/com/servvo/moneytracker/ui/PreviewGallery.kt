@@ -8,9 +8,16 @@ import com.servvo.moneytracker.MoneyActions
 import com.servvo.moneytracker.MoneyTrackerScaffold
 import com.servvo.moneytracker.domain.Account
 import com.servvo.moneytracker.domain.AccountKind
+import com.servvo.moneytracker.domain.AdminFeeMode
 import com.servvo.moneytracker.domain.AppPalette
 import com.servvo.moneytracker.domain.CategoryIconKey
 import com.servvo.moneytracker.domain.CategoryItem
+import com.servvo.moneytracker.domain.CreditCalculator
+import com.servvo.moneytracker.domain.CreditFacility
+import com.servvo.moneytracker.domain.CreditFacilityKind
+import com.servvo.moneytracker.domain.CreditPaymentRecord
+import com.servvo.moneytracker.domain.CreditPlan
+import com.servvo.moneytracker.domain.CreditPlanKind
 import com.servvo.moneytracker.domain.DebtRecord
 import com.servvo.moneytracker.domain.MainTab
 import com.servvo.moneytracker.domain.MoneyCalculator
@@ -29,28 +36,122 @@ private fun sampleGalleryState(
     theme: ThemePreference = ThemePreference.LIGHT
 ): MoneyTrackerUiState {
     val zone = ZoneId.of("Asia/Jakarta")
-    val today = LocalDate.of(2026, 11, 30)
+    val today = LocalDate.of(2026, 12, 1)
     val cycle = MoneyCalculator.computeCyclePeriod(today, 25, 0)
 
     val accounts = listOf(
-        Account("acc_1", "Bank Mandiri", "Mandiri", "4821", AccountKind.BANK, 5_240_000L, 0),
-        Account("acc_2", "GoPay", "GoPay", "0812-89", AccountKind.EWALLET, 645_000L, 1),
-        Account("acc_3", "Dompet Tunai", "Tunai", "Kas", AccountKind.CASH, 315_000L, 2)
+        Account("acc_1", "BCA Utama", "BCA", "8821", AccountKind.BANK, 8_450_000L, 0),
+        Account("acc_2", "Bank Mandiri", "Mandiri", "4821", AccountKind.BANK, 4_200_000L, 1),
+        Account("acc_3", "GoPay", "GoPay", "0812-89", AccountKind.EWALLET, 685_000L, 2),
+        Account("acc_4", "Kas Tunai", "Tunai", "Dompet", AccountKind.CASH, 350_000L, 3)
     )
     val cats = listOf(
-        CategoryItem("cat_makan", "Makan & Minum", false, CategoryIconKey.MAKAN, 1_500_000L, 0),
-        CategoryItem("cat_transport", "Transportasi", false, CategoryIconKey.TRANSPORT, 600_000L, 1),
-        CategoryItem("cat_tagihan", "Tagihan", false, CategoryIconKey.TAGIHAN, 900_000L, 2),
-        CategoryItem("cat_kopi", "Kopi & Santai", false, CategoryIconKey.HIBURAN, 400_000L, 3),
-        CategoryItem("cat_gaji", "Gaji / Pemasukan", true, CategoryIconKey.GAJI, 0L, 4)
+        CategoryItem("cat_makan", "Makan & Minum", false, CategoryIconKey.MAKAN, 1_800_000L, 0),
+        CategoryItem("cat_cicilan", "Cicilan & Kartu", false, CategoryIconKey.CICILAN, 2_500_000L, 1),
+        CategoryItem("cat_transport", "Transportasi", false, CategoryIconKey.TRANSPORT, 700_000L, 2),
+        CategoryItem("cat_tagihan", "Tagihan Rutin", false, CategoryIconKey.TAGIHAN, 950_000L, 3),
+        CategoryItem("cat_gaji", "Gaji Bulanan", true, CategoryIconKey.GAJI, 0L, 4)
     )
+
+    val facilities = listOf(
+        CreditFacility(
+            id = "fac_tokped",
+            name = "Tokopedia Card",
+            kind = CreditFacilityKind.CREDIT_CARD,
+            creditLimit = 15_000_000L,
+            statementDay = 18,
+            dueDaysAfterStatement = 15,
+            monthlyFee = 5_000L,
+            feeLabel = "Biaya Materai",
+            initialCarryBalance = 0L,
+            sortOrder = 0
+        ),
+        CreditFacility(
+            id = "fac_spay",
+            name = "SPayLater",
+            kind = CreditFacilityKind.PAYLATER,
+            creditLimit = 6_000_000L,
+            statementDay = 25,
+            dueDaysAfterStatement = 10,
+            monthlyFee = 0L,
+            feeLabel = "Biaya Layanan",
+            initialCarryBalance = -45_000L,
+            sortOrder = 1
+        )
+    )
+
+    val plans = listOf(
+        CreditPlan(
+            id = "plan_1",
+            facilityId = "fac_tokped",
+            kind = CreditPlanKind.CICILAN_BARANG,
+            title = "Monitor LG 27\" 4K (Tokopedia)",
+            principalAmount = 4_800_000L,
+            tenorMonths = 6,
+            interestRateMonthlyPct = 0.0,
+            adminFee = 25_000L,
+            adminFeeMode = AdminFeeMode.FIRST_BILL,
+            startYearMonth = "2026-10",
+            createdAtMillis = 1L
+        ),
+        CreditPlan(
+            id = "plan_2",
+            facilityId = "fac_tokped",
+            kind = CreditPlanKind.CICILAN_BARANG,
+            title = "Kursi Kerja Ergonomis",
+            principalAmount = 2_400_000L,
+            tenorMonths = 12,
+            interestRateMonthlyPct = 0.0,
+            adminFee = 0L,
+            adminFeeMode = AdminFeeMode.FIRST_BILL,
+            startYearMonth = "2026-11",
+            createdAtMillis = 2L
+        ),
+        CreditPlan(
+            id = "plan_3",
+            facilityId = "fac_tokped",
+            kind = CreditPlanKind.LOAN_ON_APP,
+            title = "Tarik Dana Loan on App",
+            principalAmount = 3_000_000L,
+            tenorMonths = 6,
+            interestRateMonthlyPct = 0.99,
+            adminFee = 30_000L,
+            adminFeeMode = AdminFeeMode.SPLIT_MONTHLY,
+            startYearMonth = "2026-11",
+            createdAtMillis = 3L
+        ),
+        CreditPlan(
+            id = "plan_4",
+            facilityId = "fac_spay",
+            kind = CreditPlanKind.CICILAN_BARANG,
+            title = "SSD NVMe 2TB Shopee Mall",
+            principalAmount = 1_800_000L,
+            tenorMonths = 3,
+            interestRateMonthlyPct = 1.5,
+            adminFee = 0L,
+            adminFeeMode = AdminFeeMode.FIRST_BILL,
+            startYearMonth = "2026-11",
+            createdAtMillis = 4L
+        )
+    )
+
+    val payments = listOf(
+        CreditPaymentRecord(1L, "fac_tokped", "2026-10", 830_000L, "acc_1", null, 1L),
+        CreditPaymentRecord(2L, "fac_tokped", "2026-11", 1_539_700L, "acc_1", null, 2L),
+        CreditPaymentRecord(3L, "fac_spay", "2026-11", 627_000L, "acc_2", null, 3L)
+    )
+
+    val statements = facilities.map { fac ->
+        CreditCalculator.buildStatementForFacility(fac, plans, payments, "2026-12")
+    }
+
     val txs = listOf(
-        TransactionRecord(1L, TxType.EXPENSE, 38_000L, "cat_makan", "Makan & Minum", CategoryIconKey.MAKAN, "acc_3", null, "Makan siang", MoneyCalculator.epochMillisFor(today, 12, 35, zone)),
-        TransactionRecord(2L, TxType.EXPENSE, 24_000L, "cat_kopi", "Kopi & Santai", CategoryIconKey.HIBURAN, "acc_2", null, "Kopi hitam", MoneyCalculator.epochMillisFor(today, 9, 15, zone)),
-        TransactionRecord(3L, TxType.TRANSFER, 300_000L, "transfer", "Transfer", CategoryIconKey.TRANSFER, "acc_1", "acc_2", "Isi saldo GoPay", MoneyCalculator.epochMillisFor(today.minusDays(1), 19, 10, zone)),
-        TransactionRecord(4L, TxType.EXPENSE, 420_000L, "cat_tagihan", "Tagihan", CategoryIconKey.TAGIHAN, "acc_1", null, "Tagihan internet", MoneyCalculator.epochMillisFor(today.minusDays(1), 14, 0, zone)),
-        TransactionRecord(5L, TxType.EXPENSE, 145_000L, "cat_transport", "Transportasi", CategoryIconKey.TRANSPORT, "acc_2", null, "Transportasi mingguan", MoneyCalculator.epochMillisFor(today.minusDays(2), 18, 20, zone)),
-        TransactionRecord(6L, TxType.INCOME, 6_500_000L, "cat_gaji", "Gaji / Pemasukan", CategoryIconKey.GAJI, "acc_1", null, "Pemasukan bulanan", MoneyCalculator.epochMillisFor(today.minusDays(4), 8, 30, zone))
+        TransactionRecord(1L, TxType.EXPENSE, 42_000L, "cat_makan", "Makan & Minum", CategoryIconKey.MAKAN, "acc_3", null, "Makan siang kantor", MoneyCalculator.epochMillisFor(today, 12, 35, zone)),
+        TransactionRecord(2L, TxType.EXPENSE, 627_000L, "cat_cicilan", "Cicilan & Kartu", CategoryIconKey.CICILAN, "acc_2", null, "Bayar SPayLater", MoneyCalculator.epochMillisFor(today.minusDays(1), 19, 40, zone), isCreditPayment = true),
+        TransactionRecord(3L, TxType.TRANSFER, 500_000L, "transfer", "Transfer", CategoryIconKey.TRANSFER, "acc_1", "acc_3", "Top up GoPay", MoneyCalculator.epochMillisFor(today.minusDays(1), 15, 10, zone)),
+        TransactionRecord(4L, TxType.EXPENSE, 420_000L, "cat_tagihan", "Tagihan Rutin", CategoryIconKey.TAGIHAN, "acc_1", null, "Internet Fiber Rumah", MoneyCalculator.epochMillisFor(today.minusDays(2), 14, 0, zone)),
+        TransactionRecord(5L, TxType.EXPENSE, 165_000L, "cat_transport", "Transportasi", CategoryIconKey.TRANSPORT, "acc_3", null, "BBM & Parkir", MoneyCalculator.epochMillisFor(today.minusDays(3), 18, 20, zone)),
+        TransactionRecord(6L, TxType.INCOME, 11_500_000L, "cat_gaji", "Gaji Bulanan", CategoryIconKey.GAJI, "acc_1", null, "Gaji & Tunjangan", MoneyCalculator.epochMillisFor(today.minusDays(5), 8, 30, zone))
     )
 
     val stats = MoneyCalculator.computeCycleStats(txs, cats, cycle, today, zone)
@@ -61,22 +162,22 @@ private fun sampleGalleryState(
         .map { (d, list) -> MoneyCalculator.formatDateGroupLabel(d, today) to list }
 
     val goals = listOf(
-        SavingsGoal("goal_1", "Dana Darurat", 4_500_000L, 10_000_000L, "Target Q3"),
-        SavingsGoal("goal_2", "Perangkat Kerja", 2_250_000L, 5_000_000L, "Des 2026")
+        SavingsGoal("goal_1", "Dana Darurat", 6_500_000L, 12_000_000L, "Target Q3"),
+        SavingsGoal("goal_2", "Liburan Keluarga", 3_200_000L, 6_000_000L, "Des 2026")
     )
     val bills = listOf(
-        RecurringBill("bill_1", "Listrik Pascabayar", "Tgl 20", 350_000L, "acc_1", false),
-        RecurringBill("bill_2", "Internet Rumah", "Tgl 15", 420_000L, "acc_1", true)
+        RecurringBill("bill_1", "Listrik PLN Pascabayar", "Tgl 20", 380_000L, "acc_1", false),
+        RecurringBill("bill_2", "Internet Fiber Rumah", "Tgl 15", 420_000L, "acc_1", true)
     )
     val debts = listOf(
-        DebtRecord("debt_1", "Budi", "Pinjaman darurat", true, 250_000L, false)
+        DebtRecord("debt_1", "Budi Santoso", "Pinjaman talangan", true, 600_000L, paidAmount = 250_000L, dueDateLabel = "25 Des", settled = false)
     )
 
     return MoneyTrackerUiState(
         isReady = true,
         activeTab = tab,
-        displayName = "Buku Kas",
-        ledgerSubtitle = "Keuangan Pribadi",
+        displayName = "Buku Kas Utama",
+        ledgerSubtitle = "Kas & Kartu Kredit",
         currencySymbol = "Rp",
         palette = palette,
         themePreference = theme,
@@ -92,14 +193,18 @@ private fun sampleGalleryState(
         selectedChartIndex = 6,
         goals = goals,
         recurringBills = bills,
-        debts = debts
+        debts = debts,
+        facilities = facilities,
+        creditPlans = plans,
+        currentFacilityStatements = statements,
+        viewedFacilityStatements = statements
     )
 }
 
 @Preview(showBackground = true, widthDp = 396, heightDp = 860)
 @Composable
 fun Gallery01BerandaAwal() {
-    val today = LocalDate.of(2026, 11, 30)
+    val today = LocalDate.of(2026, 12, 1)
     val cycle = MoneyCalculator.computeCyclePeriod(today, 1, 0)
     val stats = MoneyCalculator.computeCycleStats(emptyList(), emptyList(), cycle, today)
     MoneyTrackerTheme(palette = AppPalette.ONYX, themePreference = ThemePreference.LIGHT) {
@@ -116,7 +221,7 @@ fun Gallery01BerandaAwal() {
     }
 }
 
-@Preview(showBackground = true, widthDp = 396, heightDp = 860)
+@Preview(showBackground = true, widthDp = 396, heightDp = 960)
 @Composable
 fun Gallery02BerandaAktif() {
     val state = sampleGalleryState(tab = MainTab.BERANDA, palette = AppPalette.ONYX, theme = ThemePreference.LIGHT)
@@ -129,36 +234,10 @@ fun Gallery02BerandaAktif() {
     }
 }
 
-@Preview(showBackground = true, widthDp = 396, heightDp = 860)
-@Composable
-fun Gallery03Riwayat() {
-    val state = sampleGalleryState(tab = MainTab.RIWAYAT, palette = AppPalette.ZAMRUD, theme = ThemePreference.LIGHT)
-    MoneyTrackerTheme(palette = AppPalette.ZAMRUD, themePreference = ThemePreference.LIGHT) {
-        MoneyTrackerScaffold(
-            state = state,
-            snackbarHostState = remember { SnackbarHostState() },
-            actions = MoneyActions()
-        )
-    }
-}
-
-@Preview(showBackground = true, widthDp = 396, heightDp = 860)
-@Composable
-fun Gallery04Catatan() {
-    val state = sampleGalleryState(tab = MainTab.CATATAN, palette = AppPalette.MARUN, theme = ThemePreference.LIGHT)
-    MoneyTrackerTheme(palette = AppPalette.MARUN, themePreference = ThemePreference.LIGHT) {
-        MoneyTrackerScaffold(
-            state = state,
-            snackbarHostState = remember { SnackbarHostState() },
-            actions = MoneyActions()
-        )
-    }
-}
-
 @Preview(showBackground = true, widthDp = 396, heightDp = 980)
 @Composable
-fun Gallery05Akun() {
-    val state = sampleGalleryState(tab = MainTab.AKUN, palette = AppPalette.ONYX, theme = ThemePreference.LIGHT)
+fun Gallery03CicilanKartu() {
+    val state = sampleGalleryState(tab = MainTab.CICILAN, palette = AppPalette.ONYX, theme = ThemePreference.LIGHT)
     MoneyTrackerTheme(palette = AppPalette.ONYX, themePreference = ThemePreference.LIGHT) {
         MoneyTrackerScaffold(
             state = state,
@@ -170,8 +249,47 @@ fun Gallery05Akun() {
 
 @Preview(showBackground = true, widthDp = 396, heightDp = 860)
 @Composable
-fun Gallery06TemaGelapKopi() {
-    val state = sampleGalleryState(tab = MainTab.BERANDA, palette = AppPalette.ESPRESSO, theme = ThemePreference.DARK)
+fun Gallery04Riwayat() {
+    val state = sampleGalleryState(tab = MainTab.RIWAYAT, palette = AppPalette.ZAMRUD, theme = ThemePreference.LIGHT)
+    MoneyTrackerTheme(palette = AppPalette.ZAMRUD, themePreference = ThemePreference.LIGHT) {
+        MoneyTrackerScaffold(
+            state = state,
+            snackbarHostState = remember { SnackbarHostState() },
+            actions = MoneyActions()
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 396, heightDp = 920)
+@Composable
+fun Gallery05Analisis() {
+    val state = sampleGalleryState(tab = MainTab.ANALISIS, palette = AppPalette.MARUN, theme = ThemePreference.LIGHT)
+    MoneyTrackerTheme(palette = AppPalette.MARUN, themePreference = ThemePreference.LIGHT) {
+        MoneyTrackerScaffold(
+            state = state,
+            snackbarHostState = remember { SnackbarHostState() },
+            actions = MoneyActions()
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 396, heightDp = 1040)
+@Composable
+fun Gallery06Akun() {
+    val state = sampleGalleryState(tab = MainTab.AKUN, palette = AppPalette.ONYX, theme = ThemePreference.LIGHT)
+    MoneyTrackerTheme(palette = AppPalette.ONYX, themePreference = ThemePreference.LIGHT) {
+        MoneyTrackerScaffold(
+            state = state,
+            snackbarHostState = remember { SnackbarHostState() },
+            actions = MoneyActions()
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 396, heightDp = 980)
+@Composable
+fun Gallery07TemaGelapKopi() {
+    val state = sampleGalleryState(tab = MainTab.CICILAN, palette = AppPalette.ESPRESSO, theme = ThemePreference.DARK)
     MoneyTrackerTheme(palette = AppPalette.ESPRESSO, themePreference = ThemePreference.DARK) {
         MoneyTrackerScaffold(
             state = state,

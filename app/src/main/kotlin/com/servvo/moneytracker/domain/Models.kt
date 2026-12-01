@@ -18,7 +18,8 @@ enum class ThemePreference(val label: String) {
 enum class MainTab(val label: String) {
     BERANDA("Beranda"),
     RIWAYAT("Riwayat"),
-    CATATAN("Catatan"),
+    CICILAN("Cicilan"),
+    ANALISIS("Analisis"),
     AKUN("Akun")
 }
 
@@ -34,12 +35,30 @@ enum class AccountKind(val label: String) {
     CASH("Tunai")
 }
 
+enum class CreditFacilityKind(val label: String) {
+    CREDIT_CARD("Kartu Kredit"),
+    PAYLATER("PayLater")
+}
+
+enum class CreditPlanKind(val label: String) {
+    CICILAN_BARANG("Cicilan Barang"),
+    LOAN_ON_APP("Loan on App")
+}
+
+enum class AdminFeeMode(val label: String) {
+    FIRST_BILL("Tagihan Ke-1"),
+    SPLIT_MONTHLY("Bagi per Bulan"),
+    DEDUCT_DISBURSEMENT("Potong Pencairan")
+}
+
 enum class CategoryIconKey(val label: String) {
     MAKAN("Makan"),
     TAGIHAN("Tagihan"),
+    CICILAN("Cicilan"),
+    PINJAMAN("Loan"),
     TRANSPORT("Transport"),
     BELANJA("Belanja"),
-    HIBURAN("Kopi/Santai"),
+    HIBURAN("Santai"),
     KESEHATAN("Kesehatan"),
     PENDIDIKAN("Edukasi"),
     INVESTASI("Investasi"),
@@ -51,7 +70,7 @@ enum class CategoryIconKey(val label: String) {
 
     companion object {
         val selectable: List<CategoryIconKey> = listOf(
-            MAKAN, TAGIHAN, TRANSPORT, BELANJA, HIBURAN,
+            MAKAN, TAGIHAN, CICILAN, PINJAMAN, TRANSPORT, BELANJA, HIBURAN,
             KESEHATAN, PENDIDIKAN, INVESTASI, HADIAH, GAJI, PROYEK, LAINNYA
         )
     }
@@ -61,11 +80,11 @@ enum class QuickActionId(val label: String) {
     KELUAR("Keluar"),
     MASUK("Masuk"),
     TRANSFER("Transfer"),
-    ANGGARAN("Anggaran"),
+    CICILAN("Cicilan"),
     TAGIHAN("Tagihan"),
     TARGET("Target"),
     HUTANG("Hutang"),
-    EKSPOR("Ekspor")
+    BACKUP("Backup")
 }
 
 data class Account(
@@ -97,7 +116,8 @@ data class TransactionRecord(
     val accountId: String,
     val toAccountId: String? = null,
     val title: String,
-    val occurredAtMillis: Long
+    val occurredAtMillis: Long,
+    val isCreditPayment: Boolean = false
 ) {
     val signedAmount: Long
         get() = when (type) {
@@ -149,8 +169,85 @@ data class DebtRecord(
     val note: String,
     val isReceivable: Boolean,
     val amount: Long,
+    val paidAmount: Long = 0L,
+    val dueDateLabel: String = "",
     val settled: Boolean
+) {
+    val remainingAmount: Long get() = (amount - paidAmount).coerceAtLeast(0L)
+    val progressRatio: Float
+        get() = if (amount <= 0L) 0f else (paidAmount.toFloat() / amount.toFloat()).coerceIn(0f, 1f)
+}
+
+data class CreditFacility(
+    val id: String,
+    val name: String,
+    val kind: CreditFacilityKind,
+    val creditLimit: Long,
+    val statementDay: Int,
+    val dueDaysAfterStatement: Int,
+    val monthlyFee: Long,
+    val feeLabel: String,
+    val initialCarryBalance: Long,
+    val sortOrder: Int
 )
+
+data class CreditPlan(
+    val id: String,
+    val facilityId: String,
+    val kind: CreditPlanKind,
+    val title: String,
+    val principalAmount: Long,
+    val tenorMonths: Int,
+    val interestRateMonthlyPct: Double,
+    val adminFee: Long,
+    val adminFeeMode: AdminFeeMode,
+    val startYearMonth: String,
+    val createdAtMillis: Long
+)
+
+data class CreditPaymentRecord(
+    val id: Long = 0L,
+    val facilityId: String,
+    val cycleYearMonth: String,
+    val amount: Long,
+    val fromAccountId: String,
+    val transactionId: Long?,
+    val paidAtMillis: Long
+)
+
+data class PlanInstallmentDue(
+    val plan: CreditPlan,
+    val installmentNumber: Int,
+    val tenorMonths: Int,
+    val principalPart: Long,
+    val interestPart: Long,
+    val adminPart: Long
+) {
+    val totalDue: Long get() = principalPart + interestPart + adminPart
+}
+
+data class FacilityStatement(
+    val facility: CreditFacility,
+    val cycleYearMonth: String,
+    val statementDate: LocalDate,
+    val dueDate: LocalDate,
+    val activeDues: List<PlanInstallmentDue>,
+    val allFacilityPlans: List<CreditPlan>,
+    val previousCarry: Long,
+    val installmentsSubtotal: Long,
+    val statementFee: Long,
+    val grossBill: Long,
+    val paidThisCycle: Long,
+    val closingBalance: Long,
+    val usedPrincipalLimit: Long
+) {
+    val remainingToPay: Long get() = closingBalance.coerceAtLeast(0L)
+    val overpaymentCredit: Long get() = if (closingBalance < 0L) -closingBalance else 0L
+    val isSettledThisCycle: Boolean get() = grossBill <= 0L || closingBalance <= 0L
+    val availableLimit: Long get() = (facility.creditLimit - usedPrincipalLimit).coerceAtLeast(0L)
+    val limitUsageRatio: Float
+        get() = if (facility.creditLimit <= 0L) 0f else (usedPrincipalLimit.toFloat() / facility.creditLimit.toFloat()).coerceIn(0f, 1f)
+}
 
 data class ChartPoint(
     val shortLabel: String,
@@ -165,12 +262,16 @@ data class CyclePeriod(
     val rangeLabel: String,
     val startDate: LocalDate,
     val endDate: LocalDate
-)
+) {
+    val yearMonthKey: String
+        get() = "%04d-%02d".format(endDate.year, endDate.monthValue)
+}
 
 data class CycleStats(
     val cycleTransactions: List<TransactionRecord>,
     val totalIncome: Long,
     val totalExpense: Long,
+    val installmentExpense: Long,
     val totalBudgetCap: Long,
     val remainingBudget: Long,
     val daysRemaining: Int,

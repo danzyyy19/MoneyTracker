@@ -45,19 +45,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.servvo.moneytracker.domain.Account
 import com.servvo.moneytracker.domain.AccountKind
+import com.servvo.moneytracker.domain.AdminFeeMode
 import com.servvo.moneytracker.domain.BudgetEnvelope
 import com.servvo.moneytracker.domain.CategoryIconKey
 import com.servvo.moneytracker.domain.CategoryItem
+import com.servvo.moneytracker.domain.CreditFacility
+import com.servvo.moneytracker.domain.CreditFacilityKind
+import com.servvo.moneytracker.domain.CreditPlan
+import com.servvo.moneytracker.domain.CreditPlanKind
 import com.servvo.moneytracker.domain.DebtRecord
+import com.servvo.moneytracker.domain.FacilityStatement
 import com.servvo.moneytracker.domain.MoneyCalculator
 import com.servvo.moneytracker.domain.RecurringBill
 import com.servvo.moneytracker.domain.SavingsGoal
@@ -67,7 +70,6 @@ import com.servvo.moneytracker.ui.ActiveSheet
 import com.servvo.moneytracker.ui.MoneyTrackerUiState
 import com.servvo.moneytracker.ui.theme.MoneyTheme
 import java.time.Instant
-import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -94,14 +96,22 @@ fun MoneyBottomSheets(
     onPayBill: (RecurringBill, String?) -> Unit,
     onResetAllBills: () -> Unit,
     onDeleteBill: (RecurringBill) -> Unit,
-    onSaveDebt: (String?, String, String, Boolean, Long) -> Unit,
+    onSaveDebt: (String?, String, String, Boolean, Long, String) -> Unit,
+    onPayDebtInstallment: (DebtRecord, Long) -> Unit,
     onSettleDebt: (DebtRecord) -> Unit,
     onDeleteDebt: (DebtRecord) -> Unit,
+    onSaveFacility: (String?, String, CreditFacilityKind, Long, Int, Int, Long, String, Long) -> Unit,
+    onDeleteFacility: (CreditFacility) -> Unit,
+    onSaveCreditPlan: (String?, String, CreditPlanKind, String, Long, Int, Double, Long, AdminFeeMode, String, String?) -> Unit,
+    onDeleteCreditPlan: (CreditPlan) -> Unit,
+    onPayFacilityStatement: (FacilityStatement, Long, String) -> Unit,
     onSaveProfile: (String, String) -> Unit,
     onSaveCurrency: (String) -> Unit,
     onSetCycleDay: (Int) -> Unit,
     onResetAllData: () -> Unit,
-    onShareCsv: () -> Unit
+    onShareCsv: (Boolean) -> Unit,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit
 ) {
     val active = state.activeSheet ?: return
     val c = MoneyTheme.colors
@@ -121,7 +131,7 @@ fun MoneyBottomSheets(
                 .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
-                .padding(bottom = 18.dp)
+                .padding(bottom = 20.dp)
         ) {
             when (active) {
                 is ActiveSheet.AddOrEditTransaction -> AddOrEditTransactionSheet(
@@ -237,6 +247,7 @@ fun MoneyBottomSheets(
                     state = state,
                     onAddDebt = { onOpenSheet(ActiveSheet.AddOrEditDebt(null)) },
                     onEditDebt = { debt -> onOpenSheet(ActiveSheet.AddOrEditDebt(debt)) },
+                    onInstallmentDebt = { debt -> onOpenSheet(ActiveSheet.PayDebtInstallment(debt)) },
                     onSettleDebt = onSettleDebt,
                     onDeleteDebt = onDeleteDebt,
                     onClose = onDismiss
@@ -244,14 +255,64 @@ fun MoneyBottomSheets(
                 is ActiveSheet.AddOrEditDebt -> AddOrEditDebtSheet(
                     editing = active.editing,
                     currencySymbol = state.currencySymbol,
-                    onSave = { person, note, isRec, amt ->
-                        onSaveDebt(active.editing?.id, person, note, isRec, amt)
+                    onSave = { person, note, isRec, amt, dueLabel ->
+                        onSaveDebt(active.editing?.id, person, note, isRec, amt, dueLabel)
                     },
                     onDelete = {
                         active.editing?.let(onDeleteDebt)
                         onOpenSheet(ActiveSheet.Debts)
                     },
                     onClose = { onOpenSheet(ActiveSheet.Debts) }
+                )
+                is ActiveSheet.PayDebtInstallment -> PayDebtInstallmentSheet(
+                    debt = active.debt,
+                    currencySymbol = state.currencySymbol,
+                    onPay = { amt -> onPayDebtInstallment(active.debt, amt) },
+                    onClose = { onOpenSheet(ActiveSheet.Debts) }
+                )
+                is ActiveSheet.AddOrEditFacility -> AddOrEditFacilitySheet(
+                    editing = active.editing,
+                    defaultKind = active.defaultKind,
+                    currencySymbol = state.currencySymbol,
+                    onSave = { name, kind, limit, stmtDay, dueDays, fee, feeLabel, carry ->
+                        onSaveFacility(active.editing?.id, name, kind, limit, stmtDay, dueDays, fee, feeLabel, carry)
+                    },
+                    onDelete = { active.editing?.let(onDeleteFacility) },
+                    onClose = onDismiss
+                )
+                is ActiveSheet.FacilityDetail -> FacilityDetailSheet(
+                    facilityId = active.facilityId,
+                    state = state,
+                    onOpenSheet = onOpenSheet,
+                    onDeleteFacility = onDeleteFacility,
+                    onClose = onDismiss
+                )
+                is ActiveSheet.AddOrEditCreditPlan -> AddOrEditCreditPlanSheet(
+                    sheet = active,
+                    state = state,
+                    onSave = { facId, kind, title, principal, tenor, rate, admin, mode, startYm, disburseAcc ->
+                        onSaveCreditPlan(
+                            active.editing?.id, facId, kind, title, principal,
+                            tenor, rate, admin, mode, startYm, disburseAcc
+                        )
+                    },
+                    onDelete = {
+                        active.editing?.let {
+                            onDeleteCreditPlan(it)
+                            onDismiss()
+                        }
+                    },
+                    onAddFacility = {
+                        onOpenSheet(ActiveSheet.AddOrEditFacility(null, CreditFacilityKind.CREDIT_CARD))
+                    },
+                    onClose = onDismiss
+                )
+                is ActiveSheet.PayFacilityBill -> PayFacilityBillSheet(
+                    statement = active.statement,
+                    state = state,
+                    onPay = { amt, fromAcc -> onPayFacilityStatement(active.statement, amt, fromAcc) },
+                    onAddAccount = { onOpenSheet(ActiveSheet.AddOrEditAccount(null)) },
+                    onClose = onDismiss
                 )
                 ActiveSheet.EditProfile -> EditProfileSheet(
                     currentName = state.displayName,
@@ -269,6 +330,12 @@ fun MoneyBottomSheets(
                     onSave = onSaveCurrency,
                     onClose = onDismiss
                 )
+                ActiveSheet.BackupRestore -> BackupRestoreSheet(
+                    state = state,
+                    onExportBackup = onExportBackup,
+                    onImportBackup = onImportBackup,
+                    onClose = onDismiss
+                )
                 ActiveSheet.ConfirmResetData -> ConfirmResetDataSheet(
                     onConfirm = onResetAllData,
                     onClose = onDismiss
@@ -278,13 +345,20 @@ fun MoneyBottomSheets(
                     onShare = onShareCsv,
                     onClose = onDismiss
                 )
+                ActiveSheet.AboutApp -> AboutAppSheet(
+                    onClose = onDismiss
+                )
             }
         }
     }
 }
 
+// ============================================================================
+// SHARED SHEET BUILDING BLOCKS
+// ============================================================================
+
 @Composable
-private fun SheetHeader(
+internal fun SheetHeader(
     title: String,
     subtitle: String? = null,
     onClose: () -> Unit
@@ -293,14 +367,13 @@ private fun SheetHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 12.dp),
+            .padding(bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleLarge,
                 color = c.onSurface
             )
             if (!subtitle.isNullOrBlank()) {
@@ -314,16 +387,130 @@ private fun SheetHeader(
         }
         Box(
             modifier = Modifier
-                .size(38.dp)
+                .size(36.dp)
                 .clip(CircleShape)
-                .background(c.icoBg)
+                .background(c.surfaceContainer)
                 .clickable(onClick = onClose),
             contentAlignment = Alignment.Center
         ) {
-            CloseVector(color = c.onSurfaceVariant, modifier = Modifier.size(16.dp))
+            CloseVector(color = c.onSurface, modifier = Modifier.size(16.dp))
         }
     }
 }
+
+@Composable
+internal fun SheetFieldLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = MoneyTheme.colors.onSurfaceVariant
+    )
+}
+
+@Composable
+internal fun SelectableChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    leadingIcon: (@Composable () -> Unit)? = null
+) {
+    val c = MoneyTheme.colors
+    Row(
+        modifier = Modifier
+            .heightIn(min = 38.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (selected) c.primaryContainer else c.surfaceLow)
+            .border(
+                width = if (selected) 1.5.dp else 1.dp,
+                color = if (selected) c.primary else c.outlineVariant,
+                shape = RoundedCornerShape(10.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        if (leadingIcon != null) {
+            leadingIcon()
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) c.onPrimaryContainer else c.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+internal fun CleanTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    placeholder: String = "",
+    keyboardType: KeyboardType = KeyboardType.Text,
+    modifier: Modifier = Modifier.fillMaxWidth()
+) {
+    val c = MoneyTheme.colors
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        placeholder = if (placeholder.isNotBlank()) ({ Text(placeholder) }) else null,
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+        shape = RoundedCornerShape(11.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = c.primary,
+            unfocusedBorderColor = c.outlineVariant,
+            focusedContainerColor = c.surfaceLowest,
+            unfocusedContainerColor = c.surfaceLowest
+        ),
+        modifier = modifier
+    )
+}
+
+@Composable
+internal fun AmountTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    currencySymbol: String,
+    modifier: Modifier = Modifier.fillMaxWidth()
+) {
+    val c = MoneyTheme.colors
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        prefix = {
+            Text(
+                text = "$currencySymbol ",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = c.onSurfaceVariant
+            )
+        },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        textStyle = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+        shape = RoundedCornerShape(11.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = c.primary,
+            unfocusedBorderColor = c.outlineVariant,
+            focusedContainerColor = c.surfaceLowest,
+            unfocusedContainerColor = c.surfaceLowest
+        ),
+        modifier = modifier
+    )
+}
+
+// ============================================================================
+// TRANSACTIONS & TRANSFER SHEETS
+// ============================================================================
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -336,180 +523,125 @@ private fun AddOrEditTransactionSheet(
     onClose: () -> Unit
 ) {
     val c = MoneyTheme.colors
-    val sym = state.currencySymbol
     val editing = sheet.editing
-    val initialIncome = (editing?.type ?: sheet.initialType) == TxType.INCOME
-    var isIncome by remember(sheet) { mutableStateOf(initialIncome) }
-    var rawDigits by remember(sheet) { mutableStateOf(editing?.amount?.toString() ?: "") }
-    val matchingCategories = remember(state.categories, isIncome) {
-        state.categories.filter { it.isIncome == isIncome }
+    var txType by remember(editing, sheet.initialType) {
+        mutableStateOf(
+            when (editing?.type ?: sheet.initialType) {
+                TxType.INCOME -> TxType.INCOME
+                else -> TxType.EXPENSE
+            }
+        )
     }
-    var selectedCategoryId by remember(sheet, isIncome, matchingCategories) {
-        val current = editing?.categoryId?.takeIf { id -> matchingCategories.any { it.id == id } }
-        mutableStateOf(current ?: matchingCategories.firstOrNull()?.id)
+    var amountInput by remember(editing) { mutableStateOf(editing?.amount?.toString() ?: "") }
+    var titleInput by remember(editing) { mutableStateOf(editing?.title ?: "") }
+    var selectedAccountId by remember(editing, state.accounts, state.selectedPocketId) {
+        mutableStateOf(
+            editing?.accountId
+                ?: state.accounts.firstOrNull { it.id == state.selectedPocketId }?.id
+                ?: state.accounts.firstOrNull()?.id.orEmpty()
+        )
     }
-    var selectedAccountId by remember(sheet, state.accounts) {
-        val preferred = editing?.accountId?.takeIf { id -> state.accounts.any { it.id == id } }
-            ?: state.selectedPocketId.takeIf { id -> state.accounts.any { it.id == id } }
-            ?: state.accounts.firstOrNull()?.id.orEmpty()
-        mutableStateOf(preferred)
-    }
-    var note by remember(sheet) { mutableStateOf(editing?.title ?: "") }
 
-    val zone = ZoneId.systemDefault()
-    val today = LocalDate.now(zone)
-    var selectedDate by remember(sheet) {
-        mutableStateOf(editing?.let { MoneyCalculator.toLocalDate(it.occurredAtMillis, zone) } ?: today)
+    val matchingCategories = remember(state.categories, txType) {
+        state.categories.filter { it.isIncome == (txType == TxType.INCOME) }
     }
-    val selectedTime = remember(sheet) {
-        editing?.let { Instant.ofEpochMilli(it.occurredAtMillis).atZone(zone).toLocalTime() } ?: LocalTime.now(zone)
+    var selectedCategoryId by remember(editing, matchingCategories) {
+        mutableStateOf(editing?.categoryId ?: matchingCategories.firstOrNull()?.id.orEmpty())
+    }
+    var occurredMillis by remember(editing) {
+        mutableLongStateOf(editing?.occurredAtMillis ?: System.currentTimeMillis())
     }
     var showDatePicker by remember { mutableStateOf(false) }
 
-    val numericAmount = rawDigits.toLongOrNull() ?: 0L
-    val selectedCategory = matchingCategories.firstOrNull { it.id == selectedCategoryId }
-
     SheetHeader(
         title = if (editing == null) "Catat Transaksi" else "Ubah Transaksi",
-        subtitle = state.ledgerSubtitle,
+        subtitle = "Saldo rekening diperbarui secara otomatis",
         onClose = onClose
     )
 
     if (state.accounts.isEmpty()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(c.surfaceLow)
-                .border(1.dp, c.outlineVariant, RoundedCornerShape(12.dp))
-                .padding(14.dp)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Belum ada rekening atau dompet",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = c.onSurface
-                )
-                Text(
-                    text = "Tambahkan rekening bank, e-wallet, atau kas tunai terlebih dahulu sebelum mencatat mutasi.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = c.onSurfaceVariant
-                )
-                PrimaryActionButton(
-                    text = "Tambah Rekening Pertama",
-                    onClick = onAddAccount,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        }
+        Text(
+            text = "Buat minimal satu rekening atau dompet sebelum mencatat transaksi.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = c.onSurfaceVariant
+        )
+        Spacer(Modifier.height(12.dp))
+        PrimaryActionButton(
+            text = "+ Tambah Rekening Pertama",
+            onClick = onAddAccount,
+            modifier = Modifier.fillMaxWidth()
+        )
         return
     }
 
     SegmentedToggleRow(
         options = listOf("Pengeluaran", "Pemasukan"),
-        selectedIndex = if (isIncome) 1 else 0,
-        onSelect = { isIncome = (it == 1) },
+        selectedIndex = if (txType == TxType.EXPENSE) 0 else 1,
+        onSelect = { idx ->
+            txType = if (idx == 0) TxType.EXPENSE else TxType.INCOME
+        },
         modifier = Modifier.fillMaxWidth()
     )
+
+    Spacer(Modifier.height(12.dp))
+    AmountTextField(
+        value = amountInput,
+        onValueChange = { amountInput = it.filter(Char::isDigit) },
+        label = "Nominal (${state.currencySymbol})",
+        currencySymbol = state.currencySymbol
+    )
+
     Spacer(Modifier.height(10.dp))
+    CleanTextField(
+        value = titleInput,
+        onValueChange = { titleInput = it },
+        label = "Catatan / Judul Transaksi",
+        placeholder = if (txType == TxType.EXPENSE) "Contoh: Makan siang" else "Contoh: Gaji bulanan"
+    )
 
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(c.surfaceLow)
-            .border(1.dp, c.outlineVariant, RoundedCornerShape(12.dp))
-            .padding(horizontal = 14.dp, vertical = 12.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (isIncome) "NOMINAL MASUK" else "NOMINAL KELUAR",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = c.onSurfaceVariant
-                )
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    text = MoneyCalculator.formatMoney(numericAmount, sym),
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        fontFeatureSettings = "tnum",
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = if (isIncome) c.income else c.onSurface
-                )
-            }
-            if (rawDigits.isNotEmpty()) {
-                Text(
-                    text = "Hapus",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = c.error,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable { rawDigits = "" }
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
-                )
-            }
-        }
-    }
-
-    Spacer(Modifier.height(8.dp))
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        val presets = listOf(10_000L, 25_000L, 50_000L, 100_000L, 250_000L, 500_000L)
-        presets.forEach { preset ->
-            SelectableChip(
-                label = "+${MoneyCalculator.formatCompact(preset)}",
-                selected = false,
-                onClick = {
-                    val next = (numericAmount + preset).coerceAtMost(999_999_999_999L)
-                    rawDigits = next.toString()
-                }
-            )
-        }
-    }
-
-    Spacer(Modifier.height(8.dp))
+    Spacer(Modifier.height(12.dp))
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        SelectableChip(
-            label = "Hari ini",
-            selected = selectedDate == today,
-            onClick = { selectedDate = today }
+        SheetFieldLabel("Kategori")
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .clickable { onAddCategory(txType == TxType.INCOME) }
+                .padding(horizontal = 6.dp, vertical = 2.dp)
+        ) {
+            Text("+ Kategori", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = c.primary)
+        }
+    }
+    Spacer(Modifier.height(6.dp))
+
+    if (matchingCategories.isEmpty()) {
+        SecondaryActionButton(
+            text = "+ Buat Kategori ${if (txType == TxType.INCOME) "Pemasukan" else "Pengeluaran"}",
+            onClick = { onAddCategory(txType == TxType.INCOME) }
         )
-        SelectableChip(
-            label = "Kemarin",
-            selected = selectedDate == today.minusDays(1),
-            onClick = { selectedDate = today.minusDays(1) }
-        )
-        SelectableChip(
-            label = if (selectedDate != today && selectedDate != today.minusDays(1)) {
-                MoneyCalculator.formatDateGroupLabel(selectedDate, today)
-            } else {
-                "Pilih Tanggal"
-            },
-            selected = selectedDate != today && selectedDate != today.minusDays(1),
-            onClick = { showDatePicker = true }
-        )
+    } else {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            matchingCategories.forEach { cat ->
+                SelectableChip(
+                    label = cat.name,
+                    selected = cat.id == selectedCategoryId,
+                    onClick = { selectedCategoryId = cat.id },
+                    leadingIcon = {
+                        CategoryVector(iconKey = cat.iconKey, modifier = Modifier.size(16.dp))
+                    }
+                )
+            }
+        }
     }
 
-    Spacer(Modifier.height(10.dp))
-    Text(
-        text = "REKENING / DOMPET",
-        style = MaterialTheme.typography.labelSmall,
-        color = c.onSurfaceVariant
-    )
+    Spacer(Modifier.height(12.dp))
+    SheetFieldLabel("Rekening / Dompet")
     Spacer(Modifier.height(6.dp))
     Row(
         modifier = Modifier
@@ -519,163 +651,71 @@ private fun AddOrEditTransactionSheet(
     ) {
         state.accounts.forEach { acc ->
             SelectableChip(
-                label = "${acc.shortName} · ${MoneyCalculator.formatCompact(acc.balance)}",
+                label = acc.name,
                 selected = acc.id == selectedAccountId,
                 onClick = { selectedAccountId = acc.id }
             )
         }
-        SelectableChip(
-            label = "+ Rekening",
-            selected = false,
-            onClick = onAddAccount
-        )
     }
-
-    Spacer(Modifier.height(10.dp))
-    Text(
-        text = "KATEGORI",
-        style = MaterialTheme.typography.labelSmall,
-        color = c.onSurfaceVariant
-    )
-    Spacer(Modifier.height(6.dp))
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        matchingCategories.forEach { cat ->
-            val selected = cat.id == selectedCategoryId
-            Row(
-                modifier = Modifier
-                    .heightIn(min = 36.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (selected) c.primary else c.surfaceLow)
-                    .border(1.dp, if (selected) c.primary else c.outlineVariant, RoundedCornerShape(8.dp))
-                    .clickable { selectedCategoryId = cat.id }
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                CategoryVector(iconKey = cat.iconKey, modifier = Modifier.size(16.dp))
-                Text(
-                    text = cat.name,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = if (selected) c.onPrimary else c.onSurface
-                )
-            }
-        }
-        SelectableChip(
-            label = "+ Buat Kategori",
-            selected = false,
-            onClick = { onAddCategory(isIncome) }
-        )
-    }
-
-    Spacer(Modifier.height(10.dp))
-    OutlinedTextField(
-        value = note,
-        onValueChange = { if (it.length <= 48) note = it },
-        label = { Text("Catatan transaksi (opsional)") },
-        singleLine = true,
-        shape = RoundedCornerShape(10.dp),
-        colors = outlinedFieldColors(),
-        modifier = Modifier.fillMaxWidth()
-    )
-
-    Spacer(Modifier.height(10.dp))
-    CompactKeypad(
-        onKey = { key ->
-            rawDigits = when (key) {
-                "⌫" -> rawDigits.dropLast(1)
-                "000" -> if (rawDigits.isEmpty()) "" else (rawDigits + "000").take(11)
-                else -> if (rawDigits.isEmpty() && key == "0") "" else (rawDigits + key).take(11)
-            }
-        }
-    )
 
     Spacer(Modifier.height(12.dp))
-    PrimaryActionButton(
-        text = if (editing == null) "Simpan Catatan" else "Simpan Perubahan",
-        enabled = numericAmount > 0L && selectedAccountId.isNotEmpty(),
-        onClick = {
-            val timestamp = selectedDate.atTime(selectedTime).atZone(zone).toInstant().toEpochMilli()
-            onSave(
-                if (isIncome) TxType.INCOME else TxType.EXPENSE,
-                numericAmount,
-                selectedCategory,
-                selectedAccountId,
-                note,
-                timestamp
-            )
-        },
-        modifier = Modifier.fillMaxWidth()
-    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(c.surfaceLow)
+            .clickable { showDatePicker = true }
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("Tanggal Transaksi", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+        Text(
+            text = MoneyCalculator.formatFullDate(MoneyCalculator.toLocalDate(occurredMillis)),
+            style = MaterialTheme.typography.titleSmall,
+            color = c.onSurface
+        )
+    }
 
     if (showDatePicker) {
-        val pickerState = rememberDatePickerState(
-            initialSelectedDateMillis = selectedDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-        )
+        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = occurredMillis)
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        pickerState.selectedDateMillis?.let { utcMillis ->
-                            selectedDate = Instant.ofEpochMilli(utcMillis).atZone(ZoneOffset.UTC).toLocalDate()
-                        }
-                        showDatePicker = false
+                TextButton(onClick = {
+                    datePickerState.selectedDateMillis?.let { utcMillis ->
+                        val pickedDate = Instant.ofEpochMilli(utcMillis).atZone(ZoneOffset.UTC).toLocalDate()
+                        occurredMillis = pickedDate.atTime(LocalTime.now()).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
                     }
-                ) { Text("Pilih") }
+                    showDatePicker = false
+                }) {
+                    Text("Pilih")
+                }
             },
             dismissButton = {
                 TextButton(onClick = { showDatePicker = false }) { Text("Batal") }
             }
         ) {
-            DatePicker(state = pickerState)
+            DatePicker(state = datePickerState)
         }
     }
-}
 
-@Composable
-private fun CompactKeypad(onKey: (String) -> Unit) {
-    val c = MoneyTheme.colors
-    val rows = listOf(
-        listOf("1", "2", "3"),
-        listOf("4", "5", "6"),
-        listOf("7", "8", "9"),
-        listOf("000", "0", "⌫")
+    Spacer(Modifier.height(16.dp))
+    PrimaryActionButton(
+        text = if (editing == null) "Simpan Transaksi" else "Perbarui Transaksi",
+        onClick = {
+            val chosenCat = matchingCategories.firstOrNull { it.id == selectedCategoryId }
+            onSave(
+                txType,
+                amountInput.toLongOrNull() ?: 0L,
+                chosenCat,
+                selectedAccountId,
+                titleInput,
+                occurredMillis
+            )
+        },
+        modifier = Modifier.fillMaxWidth()
     )
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        rows.forEach { row ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                row.forEach { key ->
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(40.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(c.surfaceLow)
-                            .border(1.dp, c.outlineVariant, RoundedCornerShape(8.dp))
-                            .clickable { onKey(key) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = key,
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontFeatureSettings = "tnum",
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                            color = c.onSurface
-                        )
-                    }
-                }
-            }
-        }
-    }
 }
 
 @Composable
@@ -688,95 +728,73 @@ private fun TransactionDetailSheet(
 ) {
     val c = MoneyTheme.colors
     val sym = state.currencySymbol
-    val fromAcc = state.accountsById[tx.accountId]?.name ?: "Rekening terhapus"
-    val toAcc = tx.toAccountId?.let { state.accountsById[it]?.name ?: "Rekening terhapus" }
-    val date = MoneyCalculator.toLocalDate(tx.occurredAtMillis)
-    val signedText = when (tx.type) {
-        TxType.TRANSFER -> MoneyCalculator.formatMoney(tx.amount, sym)
-        else -> MoneyCalculator.formatMoney(tx.signedAmount, sym, signed = true)
-    }
+    val accName = state.accountsById[tx.accountId]?.name ?: "Rekening"
+    val dstName = tx.toAccountId?.let { state.accountsById[it]?.name ?: "Tujuan" }
 
-    SheetHeader(title = "Rincian Transaksi", onClose = onClose)
+    SheetHeader(
+        title = tx.title,
+        subtitle = MoneyCalculator.formatFullDate(MoneyCalculator.toLocalDate(tx.occurredAtMillis)) + " • " + MoneyCalculator.formatTime(tx.occurredAtMillis),
+        onClose = onClose
+    )
 
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(c.surfaceLow)
-            .border(1.dp, c.outlineVariant, RoundedCornerShape(12.dp))
             .padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(c.icoBg)
-                .border(1.dp, c.outlineVariant, RoundedCornerShape(10.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            CategoryVector(iconKey = tx.iconKey, modifier = Modifier.size(22.dp))
+        Text(
+            text = when (tx.type) {
+                TxType.TRANSFER -> MoneyCalculator.formatMoney(tx.amount, sym)
+                else -> MoneyCalculator.formatMoney(tx.signedAmount, sym, signed = true)
+            },
+            style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
+            color = when (tx.type) {
+                TxType.INCOME -> c.income
+                TxType.EXPENSE -> c.onSurface
+                TxType.TRANSFER -> c.onSurface
+            }
+        )
+        HorizontalDivider(color = c.outlineVariant)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Kategori", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+            Text(tx.categoryName, style = MaterialTheme.typography.titleSmall, color = c.onSurface)
         }
-        Column(modifier = Modifier.weight(1f)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Rekening", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
             Text(
-                text = tx.title,
+                text = if (dstName != null) "$accName -> $dstName" else accName,
                 style = MaterialTheme.typography.titleSmall,
-                color = c.onSurface,
-                fontWeight = FontWeight.SemiBold
+                color = c.onSurface
             )
+        }
+        if (tx.isCreditPayment) {
             Text(
-                text = signedText,
-                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                fontWeight = FontWeight.Bold,
-                color = when (tx.type) {
-                    TxType.INCOME -> c.income
-                    TxType.EXPENSE -> c.error
-                    TxType.TRANSFER -> c.onSurface
-                }
+                text = "Transaksi pembayaran tagihan Kartu Kredit / PayLater",
+                style = MaterialTheme.typography.labelSmall,
+                color = c.primary
             )
         }
     }
 
-    Spacer(Modifier.height(10.dp))
-    DetailRow(
-        label = "Jenis",
-        value = when (tx.type) {
-            TxType.EXPENSE -> "Pengeluaran"
-            TxType.INCOME -> "Pemasukan"
-            TxType.TRANSFER -> "Pindah Saldo"
-        }
-    )
-    DetailRow(label = "Kategori", value = tx.categoryName)
-    DetailRow(label = if (toAcc != null) "Dari Rekening" else "Rekening", value = fromAcc)
-    if (toAcc != null) {
-        DetailRow(label = "Ke Rekening", value = toAcc)
-    }
-    DetailRow(
-        label = "Waktu",
-        value = "${MoneyCalculator.formatDateGroupLabel(date, LocalDate.now())}, ${MoneyCalculator.formatTime(tx.occurredAtMillis)}"
-    )
-
-    Spacer(Modifier.height(16.dp))
+    Spacer(Modifier.height(14.dp))
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        if (tx.type != TxType.TRANSFER) {
+        if (tx.type != TxType.TRANSFER && !tx.isCreditPayment) {
             SecondaryActionButton(
-                text = "Ubah Catatan",
+                text = "Ubah Data",
                 onClick = onEdit,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 46.dp)
+                modifier = Modifier.weight(1f)
             )
         }
-        DangerButton(
-            text = "Hapus Catatan",
+        PrimaryActionButton(
+            text = "Hapus Transaksi",
             onClick = onDelete,
-            modifier = Modifier
-                .weight(1f)
-                .heightIn(min = 46.dp)
+            modifier = Modifier.weight(1f)
         )
     }
 }
@@ -789,116 +807,67 @@ private fun TransferSheet(
     onClose: () -> Unit
 ) {
     val c = MoneyTheme.colors
-    val sym = state.currencySymbol
-
     SheetHeader(
-        title = "Pindah Saldo Antar Rekening",
-        subtitle = "Pemindahan saldo tidak dihitung sebagai pengeluaran",
+        title = "Transfer Antar Rekening",
+        subtitle = "Pindahkan saldo antar Bank, E-Wallet, atau Tunai",
         onClose = onClose
     )
 
     if (state.accounts.size < 2) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(c.surfaceLow)
-                .border(1.dp, c.outlineVariant, RoundedCornerShape(12.dp))
-                .padding(14.dp)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Minimal 2 rekening diperlukan",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = c.onSurface
-                )
-                Text(
-                    text = "Anda saat ini memiliki ${state.accounts.size} rekening. Tambahkan rekening tujuan agar bisa memindahkan saldo.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = c.onSurfaceVariant
-                )
-                PrimaryActionButton(
-                    text = "Tambah Rekening Baru",
-                    onClick = onAddAccount,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        }
+        Text(
+            text = "Dibutuhkan minimal 2 rekening untuk melakukan transfer saldo.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = c.onSurfaceVariant
+        )
+        Spacer(Modifier.height(12.dp))
+        PrimaryActionButton(
+            text = "+ Tambah Rekening",
+            onClick = onAddAccount,
+            modifier = Modifier.fillMaxWidth()
+        )
         return
     }
 
-    var fromId by remember(state.accounts) { mutableStateOf(state.accounts.first().id) }
-    var toId by remember(state.accounts) { mutableStateOf(state.accounts.getOrElse(1) { state.accounts.first() }.id) }
-    var digits by remember { mutableStateOf("") }
-    val amount = digits.toLongOrNull() ?: 0L
+    var fromId by remember(state.accounts) { mutableStateOf(state.accounts[0].id) }
+    var toId by remember(state.accounts) { mutableStateOf(state.accounts[1].id) }
+    var amountInput by remember { mutableStateOf("") }
 
-    Text(text = "DARI REKENING", style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant)
+    SheetFieldLabel("Dari Rekening Asal")
     Spacer(Modifier.height(6.dp))
-    Row(
-        modifier = Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         state.accounts.forEach { acc ->
-            SelectableChip(
-                label = "${acc.shortName} · ${MoneyCalculator.formatMoney(acc.balance, sym)}",
-                selected = acc.id == fromId,
-                onClick = {
-                    fromId = acc.id
-                    if (toId == fromId) {
-                        toId = state.accounts.firstOrNull { it.id != fromId }?.id ?: toId
-                    }
-                }
-            )
-        }
-    }
-
-    Spacer(Modifier.height(10.dp))
-    Text(text = "KE REKENING", style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant)
-    Spacer(Modifier.height(6.dp))
-    Row(
-        modifier = Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        state.accounts.forEach { acc ->
-            SelectableChip(
-                label = "${acc.shortName} · ${MoneyCalculator.formatMoney(acc.balance, sym)}",
-                selected = acc.id == toId,
-                onClick = {
-                    toId = acc.id
-                    if (fromId == toId) {
-                        fromId = state.accounts.firstOrNull { it.id != toId }?.id ?: fromId
-                    }
-                }
-            )
+            SelectableChip(label = acc.name, selected = acc.id == fromId, onClick = { fromId = acc.id })
         }
     }
 
     Spacer(Modifier.height(12.dp))
-    MoneyAmountField(
-        label = "Nominal Transfer",
-        digits = digits,
-        onDigitsChange = { digits = it },
-        currencySymbol = sym
-    )
-    Spacer(Modifier.height(8.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf(100_000L, 250_000L, 500_000L, 1_000_000L).forEach { preset ->
-            SelectableChip(
-                label = MoneyCalculator.formatCompact(preset),
-                selected = amount == preset,
-                onClick = { digits = preset.toString() }
-            )
+    SheetFieldLabel("Ke Rekening Tujuan")
+    Spacer(Modifier.height(6.dp))
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        state.accounts.forEach { acc ->
+            SelectableChip(label = acc.name, selected = acc.id == toId, onClick = { toId = acc.id })
         }
     }
 
-    Spacer(Modifier.height(14.dp))
+    Spacer(Modifier.height(12.dp))
+    AmountTextField(
+        value = amountInput,
+        onValueChange = { amountInput = it.filter(Char::isDigit) },
+        label = "Nominal Transfer (${state.currencySymbol})",
+        currencySymbol = state.currencySymbol
+    )
+
+    Spacer(Modifier.height(16.dp))
     PrimaryActionButton(
-        text = "Pindahkan Saldo",
-        enabled = amount > 0L && fromId != toId,
-        onClick = { onTransfer(fromId, toId, amount) },
+        text = "Proses Transfer",
+        onClick = { onTransfer(fromId, toId, amountInput.toLongOrNull() ?: 0L) },
         modifier = Modifier.fillMaxWidth()
     )
 }
+
+// ============================================================================
+// ACCOUNTS, CATEGORIES & BUDGETS SHEETS
+// ============================================================================
 
 @Composable
 private fun AddOrEditAccountSheet(
@@ -912,14 +881,12 @@ private fun AddOrEditAccountSheet(
     var kind by remember(editing) { mutableStateOf(editing?.kind ?: AccountKind.BANK) }
     var name by remember(editing) { mutableStateOf(editing?.name ?: "") }
     var shortName by remember(editing) { mutableStateOf(editing?.shortName ?: "") }
-    var shortNameEdited by remember(editing) { mutableStateOf(editing != null) }
     var hint by remember(editing) { mutableStateOf(editing?.hint ?: "") }
-    var balanceDigits by remember(editing) { mutableStateOf(editing?.balance?.toString() ?: "0") }
-    var confirmDelete by remember { mutableStateOf(false) }
+    var balanceInput by remember(editing) { mutableStateOf(editing?.balance?.toString() ?: "") }
 
     SheetHeader(
-        title = if (editing == null) "Tambah Rekening / Dompet" else "Ubah Rekening",
-        subtitle = "Nama bank, e-wallet, atau kas bebas diatur sendiri",
+        title = if (editing == null) "Tambah Rekening / Dompet" else "Ubah ${editing.name}",
+        subtitle = "Kustomisasi nama bank, dompet digital, atau kas tunai",
         onClose = onClose
     )
 
@@ -930,121 +897,51 @@ private fun AddOrEditAccountSheet(
         modifier = Modifier.fillMaxWidth()
     )
 
-    if (editing == null) {
-        Spacer(Modifier.height(8.dp))
-        val quickNames = when (kind) {
-            AccountKind.BANK -> listOf("BCA", "Mandiri", "BRI", "BNI", "SeaBank", "Jago", "BSI")
-            AccountKind.EWALLET -> listOf("GoPay", "OVO", "DANA", "ShopeePay", "LinkAja")
-            AccountKind.CASH -> listOf("Dompet Tunai", "Brankas", "Kas Harian")
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            quickNames.forEach { preset ->
-                SelectableChip(
-                    label = preset,
-                    selected = name == preset,
-                    onClick = {
-                        name = preset
-                        if (!shortNameEdited) shortName = preset.take(10)
-                    }
-                )
-            }
-        }
+    Spacer(Modifier.height(10.dp))
+    CleanTextField(
+        value = name,
+        onValueChange = { name = it },
+        label = "Nama Rekening / Bank",
+        placeholder = "Contoh: BCA Utama / GoPay / Kas Dompet"
+    )
+
+    Spacer(Modifier.height(10.dp))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        CleanTextField(
+            value = shortName,
+            onValueChange = { shortName = it.take(8) },
+            label = "Singkatan Tab",
+            placeholder = "BCA",
+            modifier = Modifier.weight(1f)
+        )
+        CleanTextField(
+            value = hint,
+            onValueChange = { hint = it },
+            label = "Info / 4 Digit (Opsional)",
+            placeholder = "8821",
+            modifier = Modifier.weight(1f)
+        )
     }
 
     Spacer(Modifier.height(10.dp))
-    OutlinedTextField(
-        value = name,
-        onValueChange = {
-            if (it.length <= 36) {
-                name = it
-                if (!shortNameEdited) {
-                    shortName = it.trim().substringBefore(" ").ifEmpty { it.trim() }.take(10)
-                }
-            }
-        },
-        label = { Text("Nama Rekening / Bank / Dompet") },
-        singleLine = true,
-        shape = RoundedCornerShape(10.dp),
-        colors = outlinedFieldColors(),
-        modifier = Modifier.fillMaxWidth()
+    AmountTextField(
+        value = balanceInput,
+        onValueChange = { balanceInput = it.filter { ch -> ch.isDigit() || ch == '-' } },
+        label = "Saldo Saat Ini ($currencySymbol)",
+        currencySymbol = currencySymbol
     )
 
-    Spacer(Modifier.height(8.dp))
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        OutlinedTextField(
-            value = shortName,
-            onValueChange = {
-                if (it.length <= 10) {
-                    shortNameEdited = true
-                    shortName = it
-                }
-            },
-            label = { Text("Label Tab") },
-            singleLine = true,
-            shape = RoundedCornerShape(10.dp),
-            colors = outlinedFieldColors(),
-            modifier = Modifier.weight(1f)
-        )
-        OutlinedTextField(
-            value = hint,
-            onValueChange = { if (it.length <= 16) hint = it },
-            label = { Text("Info Singkat (opsional)") },
-            singleLine = true,
-            shape = RoundedCornerShape(10.dp),
-            colors = outlinedFieldColors(),
-            modifier = Modifier.weight(1f)
-        )
-    }
-
-    Spacer(Modifier.height(8.dp))
-    MoneyAmountField(
-        label = if (editing == null) "Saldo Awal" else "Saldo Terkini",
-        digits = balanceDigits,
-        onDigitsChange = { balanceDigits = it },
-        currencySymbol = currencySymbol,
-        allowZero = true
-    )
-
-    Spacer(Modifier.height(14.dp))
+    Spacer(Modifier.height(16.dp))
     PrimaryActionButton(
-        text = if (editing == null) "Simpan Rekening" else "Simpan Perubahan",
-        enabled = name.trim().isNotEmpty(),
-        onClick = {
-            val bal = balanceDigits.toLongOrNull() ?: 0L
-            onSave(name, shortName, hint, kind, bal)
-        },
+        text = if (editing == null) "Simpan Rekening" else "Perbarui Rekening",
+        onClick = { onSave(name, shortName, hint, kind, balanceInput.toLongOrNull() ?: 0L) },
         modifier = Modifier.fillMaxWidth()
     )
 
     if (editing != null) {
-        Spacer(Modifier.height(8.dp))
-        if (!confirmDelete) {
-            DangerButton(
-                text = "Hapus Rekening Ini",
-                onClick = { confirmDelete = true },
-                modifier = Modifier.fillMaxWidth()
-            )
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SecondaryActionButton(
-                    text = "Batal",
-                    onClick = { confirmDelete = false },
-                    modifier = Modifier.weight(1f).heightIn(min = 44.dp)
-                )
-                DangerButton(
-                    text = "Ya, Hapus Rekening",
-                    onClick = onDelete,
-                    modifier = Modifier.weight(1f)
-                )
-            }
+        Spacer(Modifier.height(6.dp))
+        TextButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) {
+            Text("Hapus Rekening", color = c.error, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -1059,137 +956,80 @@ private fun ManageCategoriesSheet(
     onClose: () -> Unit
 ) {
     val c = MoneyTheme.colors
-    var showIncome by remember { mutableStateOf(false) }
-    val list = state.categories.filter { it.isIncome == showIncome }
+    var tabIdx by remember { mutableStateOf(0) }
+    val shown = state.categories.filter { it.isIncome == (tabIdx == 1) }
 
     SheetHeader(
-        title = "Kelola Kategori & Anggaran",
-        subtitle = "Tambah, ubah ikon, atau atur pagu pengeluaran sendiri",
+        title = "Kategori & Pagu Anggaran",
+        subtitle = "Semua kategori dan batas pagu dapat dikustomisasi penuh",
         onClose = onClose
     )
 
     SegmentedToggleRow(
         options = listOf("Pengeluaran", "Pemasukan"),
-        selectedIndex = if (showIncome) 1 else 0,
-        onSelect = { showIncome = (it == 1) },
+        selectedIndex = tabIdx,
+        onSelect = { tabIdx = it },
         modifier = Modifier.fillMaxWidth()
     )
 
     Spacer(Modifier.height(10.dp))
-
-    if (state.categories.isEmpty()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(c.surfaceLow)
-                .border(1.dp, c.outlineVariant, RoundedCornerShape(12.dp))
-                .padding(14.dp)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Belum ada kategori", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
-                Text(
-                    text = "Buat kategori kustom sesuai kebutuhan Anda, atau isi cepat 5 kategori dasar jika ingin langsung mulai.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = c.onSurfaceVariant
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SecondaryActionButton(
-                        text = "Isi 5 Kategori Dasar",
-                        onClick = onAddStarter,
-                        modifier = Modifier.weight(1f).heightIn(min = 44.dp)
-                    )
-                    PrimaryActionButton(
-                        text = "+ Buat Sendiri",
-                        onClick = { onAdd(showIncome) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-        }
-        return
-    }
-
-    if (list.isEmpty()) {
-        Text(
-            text = if (showIncome) "Belum ada kategori pemasukan." else "Belum ada kategori pengeluaran.",
-            style = MaterialTheme.typography.bodySmall,
-            color = c.onSurfaceVariant,
-            modifier = Modifier.padding(vertical = 12.dp)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PrimaryActionButton(
+            text = "+ Kategori Baru",
+            onClick = { onAdd(tabIdx == 1) },
+            modifier = Modifier.weight(1f)
         )
-    } else {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(c.surfaceLow)
-                .border(1.dp, c.outlineVariant, RoundedCornerShape(12.dp))
-        ) {
-            list.forEachIndexed { idx, cat ->
-                if (idx > 0) HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onEdit(cat) }
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(c.icoBg)
-                            .border(1.dp, c.outlineVariant, RoundedCornerShape(8.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CategoryVector(iconKey = cat.iconKey, modifier = Modifier.size(18.dp))
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(cat.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = c.onSurface)
-                        Text(
-                            text = if (cat.isIncome) {
-                                "Kategori pemasukan"
-                            } else if (cat.budgetCap > 0L) {
-                                "Pagu ${MoneyCalculator.formatMoney(cat.budgetCap, state.currencySymbol)}"
-                            } else {
-                                "Tanpa pagu batas"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = c.onSurfaceVariant
-                        )
-                    }
-                    Text(
-                        text = "Ubah",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = c.primary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable { onEdit(cat) }
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                    Text(
-                        text = "Hapus",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = c.error,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable { onDelete(cat) }
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
-            }
+        if (state.categories.isEmpty()) {
+            SecondaryActionButton(
+                text = "Isi Dasar",
+                onClick = onAddStarter
+            )
         }
     }
 
     Spacer(Modifier.height(12.dp))
-    PrimaryActionButton(
-        text = if (showIncome) "+ Tambah Kategori Pemasukan" else "+ Tambah Kategori Pengeluaran",
-        onClick = { onAdd(showIncome) },
-        modifier = Modifier.fillMaxWidth()
-    )
+    if (shown.isEmpty()) {
+        Text(
+            text = "Belum ada kategori pada kelompok ini.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = c.onSurfaceVariant
+        )
+    } else {
+        shown.forEachIndexed { idx, cat ->
+            if (idx > 0) HorizontalDivider(color = c.outlineVariant)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onEdit(cat) }
+                    .padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(c.icoBg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CategoryVector(iconKey = cat.iconKey, modifier = Modifier.size(18.dp))
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(cat.name, style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+                    if (!cat.isIncome) {
+                        Text(
+                            text = if (cat.budgetCap > 0L) "Pagu ${MoneyCalculator.formatMoney(cat.budgetCap, state.currencySymbol)}" else "Tanpa batas pagu",
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                            color = c.onSurfaceVariant
+                        )
+                    }
+                }
+                TextButton(onClick = { onDelete(cat) }) {
+                    Text("Hapus", color = c.error)
+                }
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -1203,19 +1043,15 @@ private fun AddOrEditCategorySheet(
 ) {
     val c = MoneyTheme.colors
     val editing = sheet.editing
-    var isIncome by remember(sheet) { mutableStateOf(editing?.isIncome ?: sheet.defaultIncome) }
-    var name by remember(sheet) { mutableStateOf(editing?.name ?: "") }
-    var iconKey by remember(sheet) {
-        mutableStateOf(
-            editing?.iconKey?.takeIf { it != CategoryIconKey.TRANSFER }
-                ?: if (sheet.defaultIncome) CategoryIconKey.GAJI else CategoryIconKey.MAKAN
-        )
+    var isIncome by remember(editing, sheet.defaultIncome) { mutableStateOf(editing?.isIncome ?: sheet.defaultIncome) }
+    var name by remember(editing) { mutableStateOf(editing?.name ?: "") }
+    var iconKey by remember(editing) { mutableStateOf(editing?.iconKey ?: CategoryIconKey.MAKAN) }
+    var capInput by remember(editing) {
+        mutableStateOf(if (editing != null && editing.budgetCap > 0L) editing.budgetCap.toString() else "")
     }
-    var budgetDigits by remember(sheet) { mutableStateOf(editing?.budgetCap?.toString() ?: "0") }
 
     SheetHeader(
         title = if (editing == null) "Buat Kategori Baru" else "Ubah Kategori",
-        subtitle = "Pilih nama, ikon, dan batas anggaran opsional",
         onClose = onClose
     )
 
@@ -1227,82 +1063,52 @@ private fun AddOrEditCategorySheet(
     )
 
     Spacer(Modifier.height(10.dp))
-    OutlinedTextField(
+    CleanTextField(
         value = name,
-        onValueChange = { if (it.length <= 28) name = it },
-        label = { Text("Nama Kategori") },
-        singleLine = true,
-        shape = RoundedCornerShape(10.dp),
-        colors = outlinedFieldColors(),
-        modifier = Modifier.fillMaxWidth()
+        onValueChange = { name = it },
+        label = "Nama Kategori",
+        placeholder = "Contoh: Belanja Bulanan"
     )
-
-    Spacer(Modifier.height(10.dp))
-    Text(text = "PILIH IKON", style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant)
-    Spacer(Modifier.height(6.dp))
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        CategoryIconKey.selectable.forEach { key ->
-            val selected = key == iconKey
-            Column(
-                modifier = Modifier
-                    .width(72.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (selected) c.primaryContainer else c.surfaceLow)
-                    .border(
-                        width = if (selected) 1.5.dp else 1.dp,
-                        color = if (selected) c.primary else c.outlineVariant,
-                        shape = RoundedCornerShape(10.dp)
-                    )
-                    .clickable { iconKey = key }
-                    .padding(vertical = 8.dp, horizontal = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                CategoryVector(iconKey = key, modifier = Modifier.size(20.dp))
-                Text(
-                    text = key.label,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                    color = c.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
 
     if (!isIncome) {
         Spacer(Modifier.height(10.dp))
-        MoneyAmountField(
-            label = "Pagu Anggaran Siklus (0 = tanpa batas)",
-            digits = budgetDigits,
-            onDigitsChange = { budgetDigits = it },
-            currencySymbol = currencySymbol,
-            allowZero = true
+        AmountTextField(
+            value = capInput,
+            onValueChange = { capInput = it.filter(Char::isDigit) },
+            label = "Pagu Anggaran Bulanan Opsional ($currencySymbol)",
+            currencySymbol = currencySymbol
         )
     }
 
-    Spacer(Modifier.height(14.dp))
+    Spacer(Modifier.height(12.dp))
+    SheetFieldLabel("Pilih Simbol Kategori")
+    Spacer(Modifier.height(6.dp))
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        CategoryIconKey.selectable.forEach { key ->
+            SelectableChip(
+                label = key.label,
+                selected = iconKey == key,
+                onClick = { iconKey = key },
+                leadingIcon = { CategoryVector(iconKey = key, modifier = Modifier.size(16.dp)) }
+            )
+        }
+    }
+
+    Spacer(Modifier.height(16.dp))
     PrimaryActionButton(
-        text = if (editing == null) "Simpan Kategori" else "Simpan Perubahan",
-        enabled = name.trim().isNotEmpty(),
-        onClick = {
-            val cap = if (isIncome) 0L else (budgetDigits.toLongOrNull() ?: 0L)
-            onSave(name, isIncome, iconKey, cap)
-        },
+        text = "Simpan Kategori",
+        onClick = { onSave(name, isIncome, iconKey, if (isIncome) 0L else (capInput.toLongOrNull() ?: 0L)) },
         modifier = Modifier.fillMaxWidth()
     )
 
     if (editing != null) {
-        Spacer(Modifier.height(8.dp))
-        DangerButton(
-            text = "Hapus Kategori",
-            onClick = onDelete,
-            modifier = Modifier.fillMaxWidth()
-        )
+        Spacer(Modifier.height(6.dp))
+        TextButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) {
+            Text("Hapus Kategori", color = c.error, fontWeight = FontWeight.Bold)
+        }
     }
 }
 
@@ -1313,58 +1119,43 @@ private fun EditBudgetSheet(
     onSave: (Long) -> Unit,
     onClose: () -> Unit
 ) {
-    val c = MoneyTheme.colors
-    var digits by remember(envelope.category.id) { mutableStateOf(envelope.capAmount.toString()) }
-    val cap = digits.toLongOrNull() ?: 0L
+    var capInput by remember(envelope) {
+        mutableStateOf(if (envelope.capAmount > 0L) envelope.capAmount.toString() else "")
+    }
 
     SheetHeader(
-        title = "Pagu ${envelope.category.name}",
+        title = "Atur Pagu ${envelope.category.name}",
         subtitle = "Terpakai siklus ini: ${MoneyCalculator.formatMoney(envelope.spentAmount, currencySymbol)}",
         onClose = onClose
     )
 
-    MoneyAmountField(
-        label = "Batas Anggaran per Siklus (0 = tanpa batas)",
-        digits = digits,
-        onDigitsChange = { digits = it },
-        currencySymbol = currencySymbol,
-        allowZero = true
+    AmountTextField(
+        value = capInput,
+        onValueChange = { capInput = it.filter(Char::isDigit) },
+        label = "Batas Pagu Bulanan ($currencySymbol)",
+        currencySymbol = currencySymbol
     )
 
-    Spacer(Modifier.height(8.dp))
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        SelectableChip(
-            label = "Tanpa Batas",
-            selected = cap == 0L,
-            onClick = { digits = "0" }
-        )
-        SelectableChip(
-            label = "-100rb",
-            selected = false,
-            onClick = { digits = (cap - 100_000L).coerceAtLeast(0L).toString() }
-        )
-        SelectableChip(
-            label = "+100rb",
-            selected = false,
-            onClick = { digits = (cap + 100_000L).toString() }
-        )
-        SelectableChip(
-            label = "+500rb",
-            selected = false,
-            onClick = { digits = (cap + 500_000L).toString() }
+    Spacer(Modifier.height(16.dp))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (envelope.capAmount > 0L) {
+            SecondaryActionButton(
+                text = "Hapus Pagu",
+                onClick = { onSave(0L) },
+                modifier = Modifier.weight(1f)
+            )
+        }
+        PrimaryActionButton(
+            text = "Simpan Pagu",
+            onClick = { onSave(capInput.toLongOrNull() ?: 0L) },
+            modifier = Modifier.weight(1f)
         )
     }
-
-    Spacer(Modifier.height(14.dp))
-    PrimaryActionButton(
-        text = "Simpan Pagu Anggaran",
-        onClick = { onSave(cap) },
-        modifier = Modifier.fillMaxWidth()
-    )
 }
+
+// ============================================================================
+// GOALS, RECURRING BILLS & DEBTS SHEETS
+// ============================================================================
 
 @Composable
 private fun AddOrEditGoalSheet(
@@ -1374,69 +1165,36 @@ private fun AddOrEditGoalSheet(
     onDelete: () -> Unit,
     onClose: () -> Unit
 ) {
+    val c = MoneyTheme.colors
     var name by remember(editing) { mutableStateOf(editing?.name ?: "") }
-    var targetDigits by remember(editing) { mutableStateOf(editing?.targetAmount?.toString() ?: "") }
-    var savedDigits by remember(editing) { mutableStateOf(editing?.savedAmount?.toString() ?: "0") }
+    var targetInput by remember(editing) { mutableStateOf(editing?.targetAmount?.toString() ?: "") }
+    var savedInput by remember(editing) { mutableStateOf(editing?.savedAmount?.toString() ?: "0") }
     var eta by remember(editing) { mutableStateOf(editing?.etaLabel ?: "") }
 
     SheetHeader(
-        title = if (editing == null) "Tambah Target Tabungan" else "Ubah Target Tabungan",
-        subtitle = "Atur target dana impian atau dana darurat Anda",
+        title = if (editing == null) "Buat Target Tabungan" else "Ubah ${editing.name}",
         onClose = onClose
     )
 
-    OutlinedTextField(
-        value = name,
-        onValueChange = { if (it.length <= 36) name = it },
-        label = { Text("Nama Target (misal: Dana Darurat)") },
-        singleLine = true,
-        shape = RoundedCornerShape(10.dp),
-        colors = outlinedFieldColors(),
-        modifier = Modifier.fillMaxWidth()
-    )
-    Spacer(Modifier.height(8.dp))
-    MoneyAmountField(
-        label = "Nominal Target",
-        digits = targetDigits,
-        onDigitsChange = { targetDigits = it },
-        currencySymbol = currencySymbol
-    )
-    Spacer(Modifier.height(8.dp))
-    MoneyAmountField(
-        label = "Dana Terkumpul Saat Ini",
-        digits = savedDigits,
-        onDigitsChange = { savedDigits = it },
-        currencySymbol = currencySymbol,
-        allowZero = true
-    )
-    Spacer(Modifier.height(8.dp))
-    OutlinedTextField(
-        value = eta,
-        onValueChange = { if (it.length <= 24) eta = it },
-        label = { Text("Target Waktu / Catatan (opsional)") },
-        singleLine = true,
-        shape = RoundedCornerShape(10.dp),
-        colors = outlinedFieldColors(),
-        modifier = Modifier.fillMaxWidth()
-    )
+    CleanTextField(value = name, onValueChange = { name = it }, label = "Nama Target", placeholder = "Dana Darurat / Liburan")
+    Spacer(Modifier.height(10.dp))
+    AmountTextField(value = targetInput, onValueChange = { targetInput = it.filter(Char::isDigit) }, label = "Target Nominal ($currencySymbol)", currencySymbol = currencySymbol)
+    Spacer(Modifier.height(10.dp))
+    AmountTextField(value = savedInput, onValueChange = { savedInput = it.filter(Char::isDigit) }, label = "Dana Terkumpul Awal ($currencySymbol)", currencySymbol = currencySymbol)
+    Spacer(Modifier.height(10.dp))
+    CleanTextField(value = eta, onValueChange = { eta = it }, label = "Target Waktu (Opsional)", placeholder = "Des 2026")
 
-    Spacer(Modifier.height(14.dp))
-    val targetVal = targetDigits.toLongOrNull() ?: 0L
-    val savedVal = savedDigits.toLongOrNull() ?: 0L
+    Spacer(Modifier.height(16.dp))
     PrimaryActionButton(
-        text = if (editing == null) "Simpan Target" else "Simpan Perubahan",
-        enabled = name.trim().isNotEmpty() && targetVal > 0L,
-        onClick = { onSave(name, targetVal, savedVal, eta) },
+        text = "Simpan Target",
+        onClick = { onSave(name, targetInput.toLongOrNull() ?: 0L, savedInput.toLongOrNull() ?: 0L, eta) },
         modifier = Modifier.fillMaxWidth()
     )
-
     if (editing != null) {
-        Spacer(Modifier.height(8.dp))
-        DangerButton(
-            text = "Hapus Target",
-            onClick = onDelete,
-            modifier = Modifier.fillMaxWidth()
-        )
+        Spacer(Modifier.height(6.dp))
+        TextButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) {
+            Text("Hapus Target", color = c.error, fontWeight = FontWeight.Bold)
+        }
     }
 }
 
@@ -1448,67 +1206,40 @@ private fun TopUpGoalSheet(
     onAddAccount: () -> Unit,
     onClose: () -> Unit
 ) {
-    val c = MoneyTheme.colors
-    val sym = state.currencySymbol
-    val remaining = (goal.targetAmount - goal.savedAmount).coerceAtLeast(0L)
-
     SheetHeader(
         title = "Sisihkan ke ${goal.name}",
-        subtitle = "Terkumpul ${MoneyCalculator.formatMoney(goal.savedAmount, sym)} / ${MoneyCalculator.formatMoney(goal.targetAmount, sym)}",
+        subtitle = "Terkumpul ${MoneyCalculator.formatMoney(goal.savedAmount, state.currencySymbol)} dari ${MoneyCalculator.formatMoney(goal.targetAmount, state.currencySymbol)}",
         onClose = onClose
     )
 
     if (state.accounts.isEmpty()) {
-        Text(
-            text = "Tambahkan rekening terlebih dahulu agar saldo dapat disisihkan ke target.",
-            style = MaterialTheme.typography.bodySmall,
-            color = c.onSurfaceVariant
-        )
-        Spacer(Modifier.height(10.dp))
-        PrimaryActionButton(text = "Tambah Rekening", onClick = onAddAccount, modifier = Modifier.fillMaxWidth())
+        PrimaryActionButton(text = "+ Tambah Rekening Dahulu", onClick = onAddAccount, modifier = Modifier.fillMaxWidth())
         return
     }
 
     var selectedAccountId by remember(state.accounts) { mutableStateOf(state.accounts.first().id) }
-    var digits by remember(goal.id) { mutableStateOf("") }
+    var amountInput by remember { mutableStateOf("") }
 
-    Text(text = "AMBIL DARI REKENING", style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant)
+    SheetFieldLabel("Potong dari Rekening")
     Spacer(Modifier.height(6.dp))
-    Row(
-        modifier = Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         state.accounts.forEach { acc ->
-            SelectableChip(
-                label = "${acc.shortName} · ${MoneyCalculator.formatCompact(acc.balance)}",
-                selected = acc.id == selectedAccountId,
-                onClick = { selectedAccountId = acc.id }
-            )
+            SelectableChip(label = acc.name, selected = acc.id == selectedAccountId, onClick = { selectedAccountId = acc.id })
         }
     }
 
-    Spacer(Modifier.height(10.dp))
-    MoneyAmountField(
-        label = "Nominal Setoran",
-        digits = digits,
-        onDigitsChange = { digits = it },
-        currencySymbol = sym
+    Spacer(Modifier.height(12.dp))
+    AmountTextField(
+        value = amountInput,
+        onValueChange = { amountInput = it.filter(Char::isDigit) },
+        label = "Nominal Tabungan (${state.currencySymbol})",
+        currencySymbol = state.currencySymbol
     )
-    if (remaining > 0L) {
-        Spacer(Modifier.height(6.dp))
-        SelectableChip(
-            label = "Lunasi Sisa (${MoneyCalculator.formatMoney(remaining, sym)})",
-            selected = (digits.toLongOrNull() ?: 0L) == remaining,
-            onClick = { digits = remaining.toString() }
-        )
-    }
 
-    Spacer(Modifier.height(14.dp))
-    val amount = digits.toLongOrNull() ?: 0L
+    Spacer(Modifier.height(16.dp))
     PrimaryActionButton(
-        text = "Setor ke Target",
-        enabled = amount > 0L,
-        onClick = { onTopUp(selectedAccountId, amount) },
+        text = "Sisihkan Sekarang",
+        onClick = { onTopUp(selectedAccountId, amountInput.toLongOrNull() ?: 0L) },
         modifier = Modifier.fillMaxWidth()
     )
 }
@@ -1527,106 +1258,53 @@ private fun RecurringBillsSheet(
     val sym = state.currencySymbol
 
     SheetHeader(
-        title = "Tagihan Berulang",
-        subtitle = "Catat tagihan rutin bulanan agar pembayaran terjaga",
+        title = "Tagihan Rutin Bulanan",
+        subtitle = "Listrik, internet, sewa, BPJS, atau langganan tetap",
         onClose = onClose
     )
 
-    if (state.recurringBills.isEmpty()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(c.surfaceLow)
-                .border(1.dp, c.outlineVariant, RoundedCornerShape(12.dp))
-                .padding(14.dp)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Belum ada daftar tagihan", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
-                Text(
-                    text = "Tambahkan tagihan listrik, internet, cicilan, atau langganan Anda di sini.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = c.onSurfaceVariant
-                )
-            }
-        }
-    } else {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            state.recurringBills.forEach { bill ->
-                val accName = state.accountsById[bill.accountId]?.shortName ?: "Rekening belum dipilih"
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(c.surfaceLow)
-                        .border(1.dp, c.outlineVariant, RoundedCornerShape(12.dp))
-                        .clickable { onEditBill(bill) }
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = bill.title,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = c.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "${bill.dueLabel} · $accName · ${MoneyCalculator.formatMoney(bill.amount, sym)}",
-                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                            color = c.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    if (bill.paid) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(c.incomeContainer)
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
-                        ) {
-                            Text("Terbayar", style = MaterialTheme.typography.labelMedium, color = c.onIncomeContainer, fontWeight = FontWeight.SemiBold)
-                        }
-                    } else {
-                        SecondaryActionButton(
-                            text = "Bayar",
-                            onClick = {
-                                val fallbackAcc = state.accountsById[bill.accountId]?.id ?: state.accounts.firstOrNull()?.id
-                                onPayBill(bill, fallbackAcc)
-                            }
-                        )
-                    }
-                    Text(
-                        text = "Hapus",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = c.error,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable { onDeleteBill(bill) }
-                            .padding(horizontal = 6.dp, vertical = 4.dp)
-                    )
-                }
-            }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PrimaryActionButton(text = "+ Tagihan Baru", onClick = onAddBill, modifier = Modifier.weight(1f))
+        if (state.recurringBills.any { it.paid }) {
+            SecondaryActionButton(text = "Reset Siklus", onClick = onResetAll)
         }
     }
 
     Spacer(Modifier.height(12.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (state.recurringBills.any { it.paid }) {
-            SecondaryActionButton(
-                text = "Reset Siklus",
-                onClick = onResetAll,
-                modifier = Modifier.weight(1f).heightIn(min = 46.dp)
-            )
+    if (state.recurringBills.isEmpty()) {
+        Text("Belum ada tagihan rutin terdaftar.", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+    } else {
+        state.recurringBills.forEachIndexed { idx, bill ->
+            if (idx > 0) HorizontalDivider(color = c.outlineVariant)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onEditBill(bill) }
+                    .padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                    Text(bill.title, style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+                    Text(
+                        text = "${MoneyCalculator.formatMoney(bill.amount, sym)} • ${bill.dueLabel}",
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = c.onSurfaceVariant
+                    )
+                }
+                if (bill.paid) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Lunas", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = c.income)
+                        TextButton(onClick = { onDeleteBill(bill) }) { Text("Hapus", color = c.error) }
+                    }
+                } else {
+                    SecondaryActionButton(
+                        text = "Bayar",
+                        onClick = { onPayBill(bill, bill.accountId.ifBlank { state.accounts.firstOrNull()?.id }) }
+                    )
+                }
+            }
         }
-        PrimaryActionButton(
-            text = "+ Tambah Tagihan",
-            onClick = onAddBill,
-            modifier = Modifier.weight(1f)
-        )
     }
 }
 
@@ -1640,74 +1318,42 @@ private fun AddOrEditBillSheet(
 ) {
     val c = MoneyTheme.colors
     var title by remember(editing) { mutableStateOf(editing?.title ?: "") }
-    var dueLabel by remember(editing) { mutableStateOf(editing?.dueLabel ?: "") }
-    var digits by remember(editing) { mutableStateOf(editing?.amount?.toString() ?: "") }
+    var dueLabel by remember(editing) { mutableStateOf(editing?.dueLabel ?: "Tiap tgl 10") }
+    var amountInput by remember(editing) { mutableStateOf(editing?.amount?.toString() ?: "") }
     var accountId by remember(editing, state.accounts) {
-        val current = editing?.accountId?.takeIf { id -> state.accounts.any { it.id == id } }
-        mutableStateOf(current ?: state.accounts.firstOrNull()?.id.orEmpty())
+        mutableStateOf(editing?.accountId?.takeIf { it.isNotBlank() } ?: state.accounts.firstOrNull()?.id.orEmpty())
     }
 
-    SheetHeader(
-        title = if (editing == null) "Tambah Tagihan Rutin" else "Ubah Tagihan",
-        onClose = onClose
-    )
+    SheetHeader(title = if (editing == null) "Tambah Tagihan Rutin" else "Ubah Tagihan", onClose = onClose)
 
-    OutlinedTextField(
-        value = title,
-        onValueChange = { if (it.length <= 36) title = it },
-        label = { Text("Nama Tagihan (misal: Listrik, WiFi)") },
-        singleLine = true,
-        shape = RoundedCornerShape(10.dp),
-        colors = outlinedFieldColors(),
-        modifier = Modifier.fillMaxWidth()
-    )
-    Spacer(Modifier.height(8.dp))
-    OutlinedTextField(
-        value = dueLabel,
-        onValueChange = { if (it.length <= 24) dueLabel = it },
-        label = { Text("Jatuh Tempo (misal: Tgl 15)") },
-        singleLine = true,
-        shape = RoundedCornerShape(10.dp),
-        colors = outlinedFieldColors(),
-        modifier = Modifier.fillMaxWidth()
-    )
-    Spacer(Modifier.height(8.dp))
-    MoneyAmountField(
-        label = "Nominal Tagihan",
-        digits = digits,
-        onDigitsChange = { digits = it },
-        currencySymbol = state.currencySymbol
-    )
+    CleanTextField(value = title, onValueChange = { title = it }, label = "Nama Tagihan", placeholder = "Contoh: WiFi IndiHome / Listrik PLN")
+    Spacer(Modifier.height(10.dp))
+    AmountTextField(value = amountInput, onValueChange = { amountInput = it.filter(Char::isDigit) }, label = "Nominal (${state.currencySymbol})", currencySymbol = state.currencySymbol)
+    Spacer(Modifier.height(10.dp))
+    CleanTextField(value = dueLabel, onValueChange = { dueLabel = it }, label = "Jadwal Jatuh Tempo", placeholder = "Tiap tgl 20")
 
     if (state.accounts.isNotEmpty()) {
-        Spacer(Modifier.height(10.dp))
-        Text(text = "REKENING PEMBAYAR", style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant)
+        Spacer(Modifier.height(12.dp))
+        SheetFieldLabel("Rekening Pembayar Default")
         Spacer(Modifier.height(6.dp))
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             state.accounts.forEach { acc ->
-                SelectableChip(
-                    label = acc.shortName,
-                    selected = acc.id == accountId,
-                    onClick = { accountId = acc.id }
-                )
+                SelectableChip(label = acc.name, selected = acc.id == accountId, onClick = { accountId = acc.id })
             }
         }
     }
 
-    Spacer(Modifier.height(14.dp))
-    val amount = digits.toLongOrNull() ?: 0L
+    Spacer(Modifier.height(16.dp))
     PrimaryActionButton(
-        text = if (editing == null) "Simpan Tagihan" else "Simpan Perubahan",
-        enabled = title.trim().isNotEmpty() && amount > 0L,
-        onClick = { onSave(title, dueLabel, amount, accountId) },
+        text = "Simpan Tagihan",
+        onClick = { onSave(title, dueLabel, amountInput.toLongOrNull() ?: 0L, accountId) },
         modifier = Modifier.fillMaxWidth()
     )
     if (editing != null) {
-        Spacer(Modifier.height(8.dp))
-        DangerButton(text = "Hapus Tagihan", onClick = onDelete, modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(6.dp))
+        TextButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) {
+            Text("Hapus Tagihan", color = c.error, fontWeight = FontWeight.Bold)
+        }
     }
 }
 
@@ -1716,6 +1362,7 @@ private fun DebtsSheet(
     state: MoneyTrackerUiState,
     onAddDebt: () -> Unit,
     onEditDebt: (DebtRecord) -> Unit,
+    onInstallmentDebt: (DebtRecord) -> Unit,
     onSettleDebt: (DebtRecord) -> Unit,
     onDeleteDebt: (DebtRecord) -> Unit,
     onClose: () -> Unit
@@ -1724,152 +1371,162 @@ private fun DebtsSheet(
     val sym = state.currencySymbol
 
     SheetHeader(
-        title = "Hutang & Piutang",
-        subtitle = "Pantau pinjaman dan dana yang harus diterima",
+        title = "Catatan Hutang & Piutang",
+        subtitle = "Mendukung pembayaran cicilan bertahap maupun pelunasan penuh",
         onClose = onClose
     )
 
+    PrimaryActionButton(text = "+ Catat Hutang / Piutang", onClick = onAddDebt, modifier = Modifier.fillMaxWidth())
+    Spacer(Modifier.height(12.dp))
+
     if (state.debts.isEmpty()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(c.surfaceLow)
-                .border(1.dp, c.outlineVariant, RoundedCornerShape(12.dp))
-                .padding(14.dp)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Belum ada catatan hutang/piutang", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
-                Text(
-                    text = "Catat pinjaman pribadi atau tagihan teman agar tidak terlewat.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = c.onSurfaceVariant
-                )
-            }
-        }
+        Text("Belum ada catatan hutang atau piutang.", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
     } else {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            state.debts.forEach { debt ->
+        state.debts.forEachIndexed { idx, debt ->
+            if (idx > 0) HorizontalDivider(color = c.outlineVariant)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onEditDebt(debt) }
+                    .padding(vertical = 11.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(c.surfaceLow)
-                        .border(1.dp, c.outlineVariant, RoundedCornerShape(12.dp))
-                        .clickable { onEditDebt(debt) }
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
                         Text(
-                            text = debt.personName,
+                            text = "${debt.personName} (${if (debt.isReceivable) "Piutang" else "Hutang"})",
                             style = MaterialTheme.typography.titleSmall,
-                            color = c.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            color = c.onSurface
                         )
-                        val typeLabel = if (debt.isReceivable) "Piutang" else "Hutang"
-                        val notePart = if (debt.note.isNotBlank()) " · ${debt.note}" else ""
-                        Text(
-                            text = "$typeLabel · ${MoneyCalculator.formatMoney(debt.amount, sym)}$notePart",
-                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                            color = if (debt.isReceivable) c.income else c.error,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        val detail = buildString {
+                            if (debt.note.isNotBlank()) append(debt.note)
+                            if (debt.dueDateLabel.isNotBlank()) {
+                                if (isNotEmpty()) append(" • ")
+                                append("Tempo: ${debt.dueDateLabel}")
+                            }
+                        }
+                        if (detail.isNotBlank()) {
+                            Text(detail, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                        }
+                    }
+
+                    Text(
+                        text = MoneyCalculator.formatMoney(debt.remainingAmount, sym),
+                        style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                        color = if (debt.settled) c.income else c.onSurface
+                    )
+                }
+
+                if (debt.paidAmount > 0L && !debt.settled) {
+                    FlatProgressTrack(progress = debt.progressRatio, fillColor = c.primary)
+                    Text(
+                        text = "Tercicil ${MoneyCalculator.formatMoney(debt.paidAmount, sym)} dari ${MoneyCalculator.formatMoney(debt.amount, sym)}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = c.onSurfaceVariant
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!debt.settled) {
+                        SecondaryActionButton(text = "Cicil", onClick = { onInstallmentDebt(debt) })
                     }
                     SecondaryActionButton(
-                        text = if (debt.settled) "Lunas" else "Tandai Lunas",
+                        text = if (debt.settled) "Buka Lagi" else "Tandai Lunas",
                         onClick = { onSettleDebt(debt) }
                     )
-                    Text(
-                        text = "Hapus",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = c.error,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable { onDeleteDebt(debt) }
-                            .padding(horizontal = 6.dp, vertical = 4.dp)
-                    )
+                    TextButton(onClick = { onDeleteDebt(debt) }) {
+                        Text("Hapus", color = c.error)
+                    }
                 }
             }
         }
     }
-
-    Spacer(Modifier.height(12.dp))
-    PrimaryActionButton(
-        text = "+ Tambah Catatan",
-        onClick = onAddDebt,
-        modifier = Modifier.fillMaxWidth()
-    )
 }
 
 @Composable
 private fun AddOrEditDebtSheet(
     editing: DebtRecord?,
     currencySymbol: String,
-    onSave: (String, String, Boolean, Long) -> Unit,
+    onSave: (String, String, Boolean, Long, String) -> Unit,
     onDelete: () -> Unit,
     onClose: () -> Unit
 ) {
-    var personName by remember(editing) { mutableStateOf(editing?.personName ?: "") }
+    val c = MoneyTheme.colors
+    var isReceivable by remember(editing) { mutableStateOf(editing?.isReceivable ?: false) }
+    var person by remember(editing) { mutableStateOf(editing?.personName ?: "") }
     var note by remember(editing) { mutableStateOf(editing?.note ?: "") }
-    var isReceivable by remember(editing) { mutableStateOf(editing?.isReceivable ?: true) }
-    var digits by remember(editing) { mutableStateOf(editing?.amount?.toString() ?: "") }
+    var dueLabel by remember(editing) { mutableStateOf(editing?.dueDateLabel ?: "") }
+    var amountInput by remember(editing) { mutableStateOf(editing?.amount?.toString() ?: "") }
 
-    SheetHeader(
-        title = if (editing == null) "Tambah Hutang / Piutang" else "Ubah Catatan",
-        onClose = onClose
-    )
+    SheetHeader(title = if (editing == null) "Catat Hutang / Piutang" else "Ubah Catatan", onClose = onClose)
 
     SegmentedToggleRow(
-        options = listOf("Piutang (Masuk)", "Hutang (Keluar)"),
-        selectedIndex = if (isReceivable) 0 else 1,
-        onSelect = { isReceivable = (it == 0) },
-        modifier = Modifier.fillMaxWidth()
-    )
-    Spacer(Modifier.height(10.dp))
-    OutlinedTextField(
-        value = personName,
-        onValueChange = { if (it.length <= 36) personName = it },
-        label = { Text("Nama Orang / Pihak") },
-        singleLine = true,
-        shape = RoundedCornerShape(10.dp),
-        colors = outlinedFieldColors(),
-        modifier = Modifier.fillMaxWidth()
-    )
-    Spacer(Modifier.height(8.dp))
-    MoneyAmountField(
-        label = "Nominal",
-        digits = digits,
-        onDigitsChange = { digits = it },
-        currencySymbol = currencySymbol
-    )
-    Spacer(Modifier.height(8.dp))
-    OutlinedTextField(
-        value = note,
-        onValueChange = { if (it.length <= 48) note = it },
-        label = { Text("Keterangan (opsional)") },
-        singleLine = true,
-        shape = RoundedCornerShape(10.dp),
-        colors = outlinedFieldColors(),
+        options = listOf("Hutang Saya", "Piutang (Dipinjam)"),
+        selectedIndex = if (isReceivable) 1 else 0,
+        onSelect = { isReceivable = (it == 1) },
         modifier = Modifier.fillMaxWidth()
     )
 
-    Spacer(Modifier.height(14.dp))
-    val amount = digits.toLongOrNull() ?: 0L
+    Spacer(Modifier.height(10.dp))
+    CleanTextField(value = person, onValueChange = { person = it }, label = "Nama Pihak / Teman", placeholder = "Contoh: Budi")
+    Spacer(Modifier.height(10.dp))
+    AmountTextField(value = amountInput, onValueChange = { amountInput = it.filter(Char::isDigit) }, label = "Total Nominal ($currencySymbol)", currencySymbol = currencySymbol)
+    Spacer(Modifier.height(10.dp))
+    CleanTextField(value = note, onValueChange = { note = it }, label = "Keterangan", placeholder = "Pinjaman modal usaha")
+    Spacer(Modifier.height(10.dp))
+    CleanTextField(value = dueLabel, onValueChange = { dueLabel = it }, label = "Jatuh Tempo (Opsional)", placeholder = "25 Des 2026")
+
+    Spacer(Modifier.height(16.dp))
     PrimaryActionButton(
-        text = if (editing == null) "Simpan Catatan" else "Simpan Perubahan",
-        enabled = personName.trim().isNotEmpty() && amount > 0L,
-        onClick = { onSave(personName, note, isReceivable, amount) },
+        text = "Simpan Catatan",
+        onClick = { onSave(person, note, isReceivable, amountInput.toLongOrNull() ?: 0L, dueLabel) },
         modifier = Modifier.fillMaxWidth()
     )
     if (editing != null) {
-        Spacer(Modifier.height(8.dp))
-        DangerButton(text = "Hapus Catatan", onClick = onDelete, modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(6.dp))
+        TextButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) {
+            Text("Hapus Catatan", color = c.error, fontWeight = FontWeight.Bold)
+        }
     }
 }
+
+@Composable
+private fun PayDebtInstallmentSheet(
+    debt: DebtRecord,
+    currencySymbol: String,
+    onPay: (Long) -> Unit,
+    onClose: () -> Unit
+) {
+    var amountInput by remember(debt) { mutableStateOf(debt.remainingAmount.toString()) }
+
+    SheetHeader(
+        title = "Cicil ${debt.personName}",
+        subtitle = "Sisa saat ini: ${MoneyCalculator.formatMoney(debt.remainingAmount, currencySymbol)}",
+        onClose = onClose
+    )
+
+    AmountTextField(
+        value = amountInput,
+        onValueChange = { amountInput = it.filter(Char::isDigit) },
+        label = "Nominal Cicilan ($currencySymbol)",
+        currencySymbol = currencySymbol
+    )
+
+    Spacer(Modifier.height(16.dp))
+    PrimaryActionButton(
+        text = "Catat Pembayaran Cicilan",
+        onClick = { onPay(amountInput.toLongOrNull() ?: 0L) },
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+// ============================================================================
+// PROFILE, SETTINGS, BACKUP & ABOUT SHEETS
+// ============================================================================
 
 @Composable
 private fun EditProfileSheet(
@@ -1878,137 +1535,130 @@ private fun EditProfileSheet(
     onSave: (String, String) -> Unit,
     onClose: () -> Unit
 ) {
-    var displayName by remember(currentName) { mutableStateOf(currentName) }
+    var name by remember(currentName) { mutableStateOf(currentName) }
     var subtitle by remember(currentSubtitle) { mutableStateOf(currentSubtitle) }
 
-    SheetHeader(
-        title = "Ubah Profil & Buku Kas",
-        subtitle = "Ditampilkan pada header utama dan halaman akun",
-        onClose = onClose
-    )
-
-    OutlinedTextField(
-        value = displayName,
-        onValueChange = { if (it.length <= 28) displayName = it },
-        label = { Text("Nama Pengguna") },
-        singleLine = true,
-        shape = RoundedCornerShape(10.dp),
-        colors = outlinedFieldColors(),
-        modifier = Modifier.fillMaxWidth()
-    )
-    Spacer(Modifier.height(8.dp))
-    OutlinedTextField(
-        value = subtitle,
-        onValueChange = { if (it.length <= 28) subtitle = it },
-        label = { Text("Nama Buku Kas (misal: Kas Pribadi, Kas Usaha)") },
-        singleLine = true,
-        shape = RoundedCornerShape(10.dp),
-        colors = outlinedFieldColors(),
-        modifier = Modifier.fillMaxWidth()
-    )
-    Spacer(Modifier.height(14.dp))
-    PrimaryActionButton(
-        text = "Simpan Profil",
-        onClick = { onSave(displayName, subtitle) },
-        modifier = Modifier.fillMaxWidth()
-    )
+    SheetHeader(title = "Profil Buku Kas", onClose = onClose)
+    CleanTextField(value = name, onValueChange = { name = it }, label = "Nama Tampilan")
+    Spacer(Modifier.height(10.dp))
+    CleanTextField(value = subtitle, onValueChange = { subtitle = it }, label = "Subjudul Buku Kas", placeholder = "Kas Pribadi / Keluarga")
+    Spacer(Modifier.height(16.dp))
+    PrimaryActionButton(text = "Simpan Profil", onClick = { onSave(name, subtitle) }, modifier = Modifier.fillMaxWidth())
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PickCycleDaySheet(
     currentDay: Int,
     onSelect: (Int) -> Unit,
     onClose: () -> Unit
 ) {
-    val c = MoneyTheme.colors
     SheetHeader(
-        title = "Tanggal Awal Siklus",
-        subtitle = "Pilih tanggal mulai pencatatan bulanan (1 - 28)",
+        title = "Tanggal Mulai Siklus Bulanan",
+        subtitle = "Sesuaikan dengan tanggal gajian (1 s/d 28)",
         onClose = onClose
     )
 
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (week in 0 until 4) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                for (col in 1..7) {
-                    val day = week * 7 + col
-                    val selected = day == currentDay
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(42.dp)
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(if (selected) c.primary else c.surfaceLow)
-                            .border(1.dp, if (selected) c.primary else c.outlineVariant, RoundedCornerShape(9.dp))
-                            .clickable { onSelect(day) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = day.toString(),
-                            style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) c.onPrimary else c.onSurface,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
-            }
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        (1..28).forEach { day ->
+            SelectableChip(
+                label = "$day",
+                selected = day == currentDay,
+                onClick = { onSelect(day) }
+            )
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EditCurrencySheet(
     currentSymbol: String,
     onSave: (String) -> Unit,
     onClose: () -> Unit
 ) {
-    val c = MoneyTheme.colors
     var symbol by remember(currentSymbol) { mutableStateOf(currentSymbol) }
-    val presets = listOf("Rp", "IDR", "$", "S$", "RM", "€")
+    SheetHeader(title = "Simbol Mata Uang", onClose = onClose)
 
-    SheetHeader(
-        title = "Simbol Mata Uang",
-        subtitle = "Tampil di seluruh ringkasan saldo & riwayat",
-        onClose = onClose
-    )
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        presets.forEach { preset ->
-            SelectableChip(
-                label = preset,
-                selected = symbol == preset,
-                onClick = { symbol = preset }
-            )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("Rp", "$", "USD", "SGD", "EUR", "JPY", "MYR").forEach { preset ->
+            SelectableChip(label = preset, selected = symbol == preset, onClick = { symbol = preset })
         }
     }
     Spacer(Modifier.height(10.dp))
-    OutlinedTextField(
-        value = symbol,
-        onValueChange = { if (it.length <= 6) symbol = it },
-        label = { Text("Simbol Kustom") },
-        singleLine = true,
-        shape = RoundedCornerShape(10.dp),
-        colors = outlinedFieldColors(),
+    CleanTextField(value = symbol, onValueChange = { symbol = it.take(5) }, label = "Simbol Kustom")
+    Spacer(Modifier.height(16.dp))
+    PrimaryActionButton(text = "Simpan Mata Uang", onClick = { onSave(symbol) }, modifier = Modifier.fillMaxWidth())
+}
+
+@Composable
+private fun BackupRestoreSheet(
+    state: MoneyTrackerUiState,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit,
+    onClose: () -> Unit
+) {
+    val c = MoneyTheme.colors
+    SheetHeader(
+        title = "Backup & Pulihkan Data (.json)",
+        subtitle = "Cadangkan seluruh rekening, transaksi, kartu kredit, cicilan & pengaturan ke file lokal",
+        onClose = onClose
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(c.surfaceLow)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text("Ringkasan Data Saat Ini", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+        Text(
+            text = "${state.accounts.size} rekening • ${state.allTransactions.size} transaksi • ${state.facilities.size} kartu/PayLater • ${state.creditPlans.size} cicilan",
+            style = MaterialTheme.typography.bodySmall,
+            color = c.onSurfaceVariant
+        )
+    }
+
+    Spacer(Modifier.height(14.dp))
+    PrimaryActionButton(
+        text = "Simpan File Backup (.json)",
+        onClick = onExportBackup,
         modifier = Modifier.fillMaxWidth()
     )
     Spacer(Modifier.height(8.dp))
-    Text(
-        text = "Pratinjau: ${MoneyCalculator.formatMoney(1_250_000L, symbol)}",
-        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-        color = c.onSurfaceVariant
+    SecondaryActionButton(
+        text = "Pulihkan dari File Backup (.json)",
+        onClick = onImportBackup,
+        modifier = Modifier.fillMaxWidth()
     )
-    Spacer(Modifier.height(14.dp))
+}
+
+@Composable
+private fun CsvExportSheet(
+    state: MoneyTrackerUiState,
+    onShare: (Boolean) -> Unit,
+    onClose: () -> Unit
+) {
+    SheetHeader(
+        title = "Ekspor Laporan CSV",
+        subtitle = "Bagikan mutasi ke Excel, Google Sheets, atau WhatsApp",
+        onClose = onClose
+    )
+
     PrimaryActionButton(
-        text = "Terapkan Mata Uang",
-        enabled = symbol.trim().isNotEmpty(),
-        onClick = { onSave(symbol) },
+        text = "Ekspor Siklus ${state.activeCycle.titleLabel} (${state.viewedCycleStats.cycleTransactions.size} data)",
+        onClick = { onShare(true) },
+        modifier = Modifier.fillMaxWidth()
+    )
+    Spacer(Modifier.height(8.dp))
+    SecondaryActionButton(
+        text = "Ekspor Seluruh Riwayat (${state.allTransactions.size} data)",
+        onClick = { onShare(false) },
         modifier = Modifier.fillMaxWidth()
     )
 }
@@ -2021,182 +1671,64 @@ private fun ConfirmResetDataSheet(
     val c = MoneyTheme.colors
     SheetHeader(
         title = "Kosongkan Seluruh Data?",
-        subtitle = "Semua data keuangan di perangkat akan dihapus permanen",
+        subtitle = "Semua rekening, mutasi, kartu kredit, cicilan, dan target akan dihapus permanen dari perangkat ini.",
         onClose = onClose
     )
 
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(c.errorContainer)
-            .padding(14.dp)
-    ) {
-        Text(
-            text = "Rekening, kategori, riwayat transaksi, target tabungan, tagihan berulang, serta catatan hutang/piutang akan dikosongkan. Preferensi tema & mata uang tetap tersimpan.",
-            style = MaterialTheme.typography.bodySmall,
-            color = c.onErrorContainer
-        )
-    }
-
-    Spacer(Modifier.height(14.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        SecondaryActionButton(
-            text = "Batal",
-            onClick = onClose,
-            modifier = Modifier.weight(1f).heightIn(min = 46.dp)
-        )
-        DangerButton(
-            text = "Kosongkan Data",
-            onClick = onConfirm,
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        SecondaryActionButton(text = "Batal", onClick = onClose, modifier = Modifier.weight(1f))
+        PrimaryActionButton(
+            text = "Ya, Kosongkan",
+            onClick = {
+                onConfirm()
+                onClose()
+            },
             modifier = Modifier.weight(1f)
         )
     }
+    Spacer(Modifier.height(6.dp))
+    Text(
+        text = "Tips: Gunakan menu Backup (.json) terlebih dahulu bila ingin menyimpan salinan data.",
+        style = MaterialTheme.typography.bodySmall,
+        color = c.onSurfaceVariant
+    )
 }
 
 @Composable
-private fun CsvExportSheet(
-    state: MoneyTrackerUiState,
-    onShare: () -> Unit,
-    onClose: () -> Unit
-) {
+private fun AboutAppSheet(onClose: () -> Unit) {
+    val c = MoneyTheme.colors
     SheetHeader(
-        title = "Ekspor Laporan CSV",
-        subtitle = "${state.allTransactions.size} transaksi siap diekspor ke spreadsheet",
+        title = "MoneyTracker v2.0.0",
+        subtitle = "Manajemen Kas, Anggaran, Kartu Kredit, PayLater & Loan on App",
         onClose = onClose
     )
-    DetailRow(label = "Cakupan", value = "Seluruh riwayat transaksi tersimpan")
-    DetailRow(label = "Kolom", value = "tanggal, waktu, jenis, kategori, rekening, keterangan, nominal")
-    Spacer(Modifier.height(14.dp))
-    PrimaryActionButton(
-        text = if (state.allTransactions.isEmpty()) "Belum Ada Data untuk Diekspor" else "Ekspor & Bagikan CSV",
-        enabled = state.allTransactions.isNotEmpty(),
-        onClick = onShare,
-        modifier = Modifier.fillMaxWidth()
-    )
-}
 
-@Composable
-private fun MoneyAmountField(
-    label: String,
-    digits: String,
-    onDigitsChange: (String) -> Unit,
-    currencySymbol: String,
-    allowZero: Boolean = false
-) {
-    val c = MoneyTheme.colors
-    val parsed = digits.toLongOrNull() ?: 0L
-    Column {
-        OutlinedTextField(
-            value = digits,
-            onValueChange = { input ->
-                val filtered = input.filter { it.isDigit() }.take(12)
-                onDigitsChange(filtered)
-            },
-            label = { Text(label) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            shape = RoundedCornerShape(10.dp),
-            colors = outlinedFieldColors(),
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(4.dp))
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(c.surfaceLow)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
         Text(
-            text = if (!allowZero && parsed == 0L) {
-                "Masukkan angka nominal"
-            } else {
-                "= ${MoneyCalculator.formatMoney(parsed, currencySymbol)}"
-            },
-            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+            text = "100% Offline & Privasi Penuh",
+            style = MaterialTheme.typography.titleSmall,
+            color = c.onSurface
+        )
+        Text(
+            text = "Seluruh data keuangan disimpan secara lokal di database SQLite/Room pada perangkat Anda tanpa server eksternal, tanpa iklan, dan tanpa pelacak.",
+            style = MaterialTheme.typography.bodySmall,
+            color = c.onSurfaceVariant
+        )
+        HorizontalDivider(color = c.outlineVariant)
+        Text(
+            text = "Lisensi Sumber Terbuka: MIT License • Copyright (c) 2026 Servvo / MoneyTracker",
+            style = MaterialTheme.typography.labelSmall,
             color = c.onSurfaceVariant
         )
     }
-}
 
-@Composable
-private fun SelectableChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    val c = MoneyTheme.colors
-    Box(
-        modifier = Modifier
-            .heightIn(min = 34.dp)
-            .clip(CircleShape)
-            .background(if (selected) c.primary else c.icoBg)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 13.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Medium,
-            color = if (selected) c.onPrimary else c.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
+    Spacer(Modifier.height(14.dp))
+    PrimaryActionButton(text = "Tutup", onClick = onClose, modifier = Modifier.fillMaxWidth())
 }
-
-@Composable
-private fun DangerButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val c = MoneyTheme.colors
-    androidx.compose.material3.Button(
-        onClick = onClick,
-        shape = CircleShape,
-        colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-            containerColor = c.errorContainer,
-            contentColor = c.onErrorContainer
-        ),
-        modifier = modifier.heightIn(min = 44.dp)
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-@Composable
-private fun DetailRow(label: String, value: String) {
-    val c = MoneyTheme.colors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 5.dp),
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(text = label, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
-        Spacer(Modifier.width(12.dp))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.SemiBold,
-            color = c.onSurface,
-            textAlign = TextAlign.End,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false)
-        )
-    }
-}
-
-@Composable
-private fun outlinedFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = MoneyTheme.colors.primary,
-    unfocusedBorderColor = MoneyTheme.colors.outlineVariant,
-    focusedLabelColor = MoneyTheme.colors.primary,
-    unfocusedLabelColor = MoneyTheme.colors.onSurfaceVariant,
-    focusedTextColor = MoneyTheme.colors.onSurface,
-    unfocusedTextColor = MoneyTheme.colors.onSurface,
-    cursorColor = MoneyTheme.colors.primary
-)
