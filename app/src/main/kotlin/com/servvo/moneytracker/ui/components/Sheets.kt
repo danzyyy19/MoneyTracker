@@ -1,6 +1,5 @@
 package com.servvo.moneytracker.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -30,7 +30,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -315,10 +314,9 @@ private fun SheetHeader(
         }
         Box(
             modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(c.surfaceLow)
-                .border(1.dp, c.outlineVariant, RoundedCornerShape(10.dp))
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(c.icoBg)
                 .clickable(onClick = onClose),
             contentAlignment = Alignment.Center
         ) {
@@ -2125,11 +2123,10 @@ private fun SelectableChip(
     Box(
         modifier = Modifier
             .heightIn(min = 34.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) c.primary else c.surfaceLow)
-            .border(1.dp, if (selected) c.primary else c.outlineVariant, RoundedCornerShape(8.dp))
+            .clip(CircleShape)
+            .background(if (selected) c.primary else c.icoBg)
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = 13.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -2150,15 +2147,14 @@ private fun DangerButton(
     modifier: Modifier = Modifier
 ) {
     val c = MoneyTheme.colors
-    OutlinedButton(
+    androidx.compose.material3.Button(
         onClick = onClick,
-        shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, c.error.copy(alpha = 0.45f)),
-        colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+        shape = CircleShape,
+        colors = androidx.compose.material3.ButtonDefaults.buttonColors(
             containerColor = c.errorContainer,
             contentColor = c.onErrorContainer
         ),
-        modifier = modifier.heightIn(min = 46.dp)
+        modifier = modifier.heightIn(min = 44.dp)
     ) {
         Text(
             text = text,

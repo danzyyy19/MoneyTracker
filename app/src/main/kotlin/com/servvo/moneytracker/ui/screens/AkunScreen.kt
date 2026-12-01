@@ -42,7 +42,6 @@ import com.servvo.moneytracker.ui.components.ChevronVector
 import com.servvo.moneytracker.ui.components.EyeVector
 import com.servvo.moneytracker.ui.components.FlatProgressTrack
 import com.servvo.moneytracker.ui.components.HeaderWatermark
-import com.servvo.moneytracker.ui.components.PrimaryActionButton
 import com.servvo.moneytracker.ui.components.SecondaryActionButton
 import com.servvo.moneytracker.ui.components.SectionHeader
 import com.servvo.moneytracker.ui.components.SegmentedToggleRow
@@ -67,7 +66,7 @@ fun AkunScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(c.surface),
-        contentPadding = PaddingValues(bottom = 20.dp)
+        contentPadding = PaddingValues(bottom = 16.dp)
     ) {
         item(key = "akun_header") {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -104,7 +103,7 @@ fun AkunScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "${state.ledgerSubtitle} · Ketuk untuk ubah",
+                                    text = state.ledgerSubtitle,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = c.headerMuted,
                                     maxLines = 1,
@@ -114,10 +113,9 @@ fun AkunScreen(
                         }
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .size(36.dp)
+                                .clip(CircleShape)
                                 .background(c.headerChip)
-                                .border(1.dp, c.headerBorder, RoundedCornerShape(10.dp))
                                 .clickable(onClick = onTogglePrivacy),
                             contentAlignment = Alignment.Center
                         ) {
@@ -126,7 +124,6 @@ fun AkunScreen(
                     }
                 }
 
-                // Overlapping White Asset Summary Card matching Beranda/Riwayat/Catatan
                 Box(modifier = Modifier.fillMaxWidth()) {
                     Box(
                         modifier = Modifier
@@ -147,7 +144,7 @@ fun AkunScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "TOTAL ASET TERDAFTAR",
+                                    text = "TOTAL ASET",
                                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                     color = c.onSurfaceVariant
                                 )
@@ -163,19 +160,11 @@ fun AkunScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(c.primaryContainer)
-                                    .padding(horizontal = 10.dp, vertical = 5.dp)
-                            ) {
-                                Text(
-                                    text = "${state.accounts.size} Rekening",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = c.onPrimaryContainer
-                                )
-                            }
+                            SecondaryActionButton(
+                                text = "Profil",
+                                onClick = { onOpenSheet(ActiveSheet.EditProfile) },
+                                showTrailingChevron = true
+                            )
                         }
                     }
                 }
@@ -192,27 +181,31 @@ fun AkunScreen(
                 Spacer(Modifier.height(6.dp))
                 SurfaceCard {
                     if (state.accounts.isEmpty()) {
-                        Column(
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Belum ada rekening atau bank", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
                             Text(
-                                text = "Tambahkan rekening bank, e-wallet, atau kas tunai pilihan Anda sendiri.",
+                                text = "Belum ada rekening",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = c.onSurfaceVariant
                             )
-                            PrimaryActionButton(
-                                text = "+ Tambah Rekening / Bank",
-                                onClick = { onOpenSheet(ActiveSheet.AddOrEditAccount(null)) },
-                                modifier = Modifier.fillMaxWidth()
+                            SecondaryActionButton(
+                                text = "+ Tambah",
+                                onClick = { onOpenSheet(ActiveSheet.AddOrEditAccount(null)) }
                             )
                         }
                     } else {
                         state.accounts.forEachIndexed { idx, acc ->
-                            if (idx > 0) HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
+                            if (idx > 0) {
+                                HorizontalDivider(
+                                    color = c.outlineVariant.copy(alpha = if (c.isDark) 1f else 0.7f),
+                                    thickness = 1.dp
+                                )
+                            }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -232,7 +225,6 @@ fun AkunScreen(
                                     val sub = buildString {
                                         append(acc.kind.label)
                                         if (acc.hint.isNotBlank()) append(" · ${acc.hint}")
-                                        append(" · Tab ${acc.shortName}")
                                     }
                                     Text(
                                         text = sub,
@@ -269,26 +261,31 @@ fun AkunScreen(
                 Spacer(Modifier.height(6.dp))
                 SurfaceCard {
                     if (state.goals.isEmpty()) {
-                        Column(
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Belum ada target dana", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
                             Text(
-                                text = "Buat target tabungan seperti dana darurat, barang impian, atau dana liburan.",
+                                text = "Belum ada target",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = c.onSurfaceVariant
                             )
                             SecondaryActionButton(
-                                text = "+ Tambah Target",
+                                text = "+ Target",
                                 onClick = { onOpenSheet(ActiveSheet.AddOrEditGoal(null)) }
                             )
                         }
                     } else {
                         state.goals.forEachIndexed { idx, goal ->
-                            if (idx > 0) HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
+                            if (idx > 0) {
+                                HorizontalDivider(
+                                    color = c.outlineVariant.copy(alpha = if (c.isDark) 1f else 0.7f),
+                                    thickness = 1.dp
+                                )
+                            }
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -340,7 +337,7 @@ fun AkunScreen(
                     .padding(horizontal = 14.dp)
                     .padding(bottom = 10.dp)
             ) {
-                SectionHeader(title = "Tampilan & Tata Letak")
+                SectionHeader(title = "Tampilan")
                 Spacer(Modifier.height(6.dp))
                 SurfaceCard {
                     Column(
@@ -349,7 +346,7 @@ fun AkunScreen(
                             .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text("Warna Tema", style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
+                        Text("Tema Warna", style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -365,12 +362,12 @@ fun AkunScreen(
                                 Row(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (selected) c.primaryContainer else c.surfaceLow)
+                                        .clip(CircleShape)
+                                        .background(if (selected) c.primaryContainer else c.icoBg)
                                         .border(
-                                            width = if (selected) 1.5.dp else 1.dp,
-                                            color = if (selected) c.primary else c.outlineVariant,
-                                            shape = RoundedCornerShape(8.dp)
+                                            width = if (selected) 1.5.dp else 0.dp,
+                                            color = if (selected) c.primary else Color.Transparent,
+                                            shape = CircleShape
                                         )
                                         .clickable { onSelectPalette(pal) }
                                         .padding(horizontal = 4.dp, vertical = 8.dp),
@@ -395,7 +392,6 @@ fun AkunScreen(
                             }
                         }
 
-                        Text("Mode Cahaya", style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
                         SegmentedToggleRow(
                             options = ThemePreference.entries.map { it.label },
                             selectedIndex = ThemePreference.entries.indexOf(state.themePreference),
@@ -403,17 +399,21 @@ fun AkunScreen(
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
-                    HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
+                    HorizontalDivider(
+                        color = c.outlineVariant.copy(alpha = if (c.isDark) 1f else 0.7f),
+                        thickness = 1.dp
+                    )
                     SettingSwitchRow(
-                        title = "Menu Cepat di Beranda",
-                        subtitle = "Tampilkan 8 tombol akses cepat 4x2",
+                        title = "Menu Cepat Beranda",
                         checked = state.showQuickActionsOnHome,
                         onCheckedChange = onToggleQuickActionsHome
                     )
-                    HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
+                    HorizontalDivider(
+                        color = c.outlineVariant.copy(alpha = if (c.isDark) 1f else 0.7f),
+                        thickness = 1.dp
+                    )
                     SettingSwitchRow(
-                        title = "Pagu Anggaran di Beranda",
-                        subtitle = "Tampilkan ringkasan pagu pengeluaran di Beranda",
+                        title = "Anggaran di Beranda",
                         checked = state.showBudgetOnHome,
                         onCheckedChange = onToggleBudgetHome
                     )
@@ -427,52 +427,51 @@ fun AkunScreen(
                     .padding(horizontal = 14.dp)
                     .padding(bottom = 10.dp)
             ) {
-                SectionHeader(title = "Pengaturan Buku Kas")
+                SectionHeader(title = "Pengaturan")
                 Spacer(Modifier.height(6.dp))
                 SurfaceCard {
                     SettingClickRow(
                         title = "Kategori & Anggaran",
-                        value = "${state.categories.size} kategori",
+                        value = "${state.categories.size}",
                         onClick = { onOpenSheet(ActiveSheet.ManageCategories) }
                     )
-                    HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
+                    HorizontalDivider(color = c.outlineVariant.copy(alpha = if (c.isDark) 1f else 0.7f), thickness = 1.dp)
                     SettingClickRow(
                         title = "Tanggal Awal Siklus",
                         value = "Tgl ${state.cycleStartDay}",
                         onClick = { onOpenSheet(ActiveSheet.PickCycleDay) }
                     )
-                    HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
+                    HorizontalDivider(color = c.outlineVariant.copy(alpha = if (c.isDark) 1f else 0.7f), thickness = 1.dp)
                     SettingClickRow(
                         title = "Simbol Mata Uang",
                         value = state.currencySymbol,
                         onClick = { onOpenSheet(ActiveSheet.EditCurrency) }
                     )
-                    HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
+                    HorizontalDivider(color = c.outlineVariant.copy(alpha = if (c.isDark) 1f else 0.7f), thickness = 1.dp)
                     SettingClickRow(
                         title = "Tagihan Berulang",
-                        value = "${state.recurringBills.size} tagihan",
+                        value = "${state.recurringBills.size}",
                         onClick = { onOpenSheet(ActiveSheet.RecurringBills) }
                     )
-                    HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
+                    HorizontalDivider(color = c.outlineVariant.copy(alpha = if (c.isDark) 1f else 0.7f), thickness = 1.dp)
                     SettingClickRow(
                         title = "Hutang & Piutang",
-                        value = "${state.debts.size} catatan",
+                        value = "${state.debts.size}",
                         onClick = { onOpenSheet(ActiveSheet.Debts) }
                     )
-                    HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
+                    HorizontalDivider(color = c.outlineVariant.copy(alpha = if (c.isDark) 1f else 0.7f), thickness = 1.dp)
                     SettingSwitchRow(
                         title = "Kunci Biometrik",
-                        subtitle = "Sidik jari atau PIN saat membuka aplikasi",
                         checked = state.biometricLockEnabled,
                         onCheckedChange = onToggleBiometric
                     )
-                    HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
+                    HorizontalDivider(color = c.outlineVariant.copy(alpha = if (c.isDark) 1f else 0.7f), thickness = 1.dp)
                     SettingClickRow(
-                        title = "Ekspor Laporan CSV",
-                        value = "${state.allTransactions.size} baris",
+                        title = "Ekspor CSV",
+                        value = "${state.allTransactions.size}",
                         onClick = { onOpenSheet(ActiveSheet.CsvExport) }
                     )
-                    HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
+                    HorizontalDivider(color = c.outlineVariant.copy(alpha = if (c.isDark) 1f else 0.7f), thickness = 1.dp)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -482,7 +481,7 @@ fun AkunScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Kosongkan Semua Data",
+                            text = "Kosongkan Data",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = c.error
@@ -536,7 +535,6 @@ private fun SettingClickRow(
 @Composable
 private fun SettingSwitchRow(
     title: String,
-    subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
@@ -545,14 +543,11 @@ private fun SettingSwitchRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onCheckedChange(!checked) }
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, style = MaterialTheme.typography.bodyMedium, color = c.onSurface)
-            Text(text = subtitle, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
-        }
+        Text(text = title, style = MaterialTheme.typography.bodyMedium, color = c.onSurface)
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,

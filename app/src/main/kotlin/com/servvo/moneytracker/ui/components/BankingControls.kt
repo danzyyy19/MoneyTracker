@@ -1,6 +1,5 @@
 package com.servvo.moneytracker.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,11 +19,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -50,15 +49,15 @@ fun PrimaryActionButton(
     Button(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(10.dp),
+        shape = CircleShape,
         colors = ButtonDefaults.buttonColors(
             containerColor = c.primary,
             contentColor = c.onPrimary,
             disabledContainerColor = c.surfaceContainer,
             disabledContentColor = c.onSurfaceVariant
         ),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        modifier = modifier.heightIn(min = 46.dp)
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+        modifier = modifier.heightIn(min = 44.dp)
     ) {
         Text(
             text = text,
@@ -78,16 +77,15 @@ fun SecondaryActionButton(
     showTrailingChevron: Boolean = false
 ) {
     val c = MoneyTheme.colors
-    OutlinedButton(
+    Button(
         onClick = onClick,
-        shape = RoundedCornerShape(9.dp),
-        border = BorderStroke(1.dp, c.outlineVariant),
-        colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = c.surfaceLow,
+        shape = CircleShape,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = c.icoBg,
             contentColor = c.onSurface
         ),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-        modifier = modifier.heightIn(min = 34.dp)
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+        modifier = modifier.heightIn(min = 36.dp)
     ) {
         Text(
             text = text,
@@ -98,7 +96,7 @@ fun SecondaryActionButton(
         )
         if (showTrailingChevron) {
             Spacer(Modifier.width(3.dp))
-            ChevronVector(color = c.onSurface, pointingLeft = false, sizeDp = 12.dp)
+            ChevronVector(color = c.onSurfaceVariant, pointingLeft = false, sizeDp = 12.dp)
         }
     }
 }
@@ -219,10 +217,9 @@ fun TransactionRow(
     ) {
         Box(
             modifier = Modifier
-                .size(if (compact) 34.dp else 38.dp)
-                .clip(RoundedCornerShape(9.dp))
-                .background(c.icoBg)
-                .border(1.dp, c.outlineVariant, RoundedCornerShape(9.dp)),
+                .size(if (compact) 36.dp else 40.dp)
+                .clip(CircleShape)
+                .background(c.icoBg),
             contentAlignment = Alignment.Center
         ) {
             CategoryVector(iconKey = tx.iconKey, modifier = Modifier.size(18.dp))
@@ -288,9 +285,9 @@ fun SurfaceCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(c.surfaceLowest)
-            .border(1.dp, c.outlineVariant, RoundedCornerShape(12.dp))
+            .border(1.dp, c.outlineVariant.copy(alpha = if (c.isDark) 1f else 0.7f), RoundedCornerShape(16.dp))
     ) {
         content()
     }

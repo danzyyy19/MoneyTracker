@@ -2,7 +2,6 @@ package com.servvo.moneytracker.ui.screens
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -78,7 +78,7 @@ fun CatatanScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(c.surface),
-        contentPadding = PaddingValues(bottom = 20.dp)
+        contentPadding = PaddingValues(bottom = 16.dp)
     ) {
         item(key = "catatan_header") {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -100,11 +100,10 @@ fun CatatanScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Analisis & Anggaran",
+                                text = "Analisis",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = c.headerFg,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                maxLines = 1
                             )
                             Text(
                                 text = state.activeCycle.rangeLabel,
@@ -119,9 +118,8 @@ fun CatatanScreen(
                             Box(
                                 modifier = Modifier
                                     .size(34.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(CircleShape)
                                     .background(c.headerChip)
-                                    .border(1.dp, c.headerBorder, RoundedCornerShape(8.dp))
                                     .clickable { onStepCycle(-1) },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -136,9 +134,8 @@ fun CatatanScreen(
                             Box(
                                 modifier = Modifier
                                     .size(34.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(CircleShape)
                                     .background(c.headerChip)
-                                    .border(1.dp, c.headerBorder, RoundedCornerShape(8.dp))
                                     .clickable(enabled = state.cycleOffset < 0) { onStepCycle(1) },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -152,7 +149,6 @@ fun CatatanScreen(
                     }
                 }
 
-                // Overlapping Net Cashflow & Budget Remaining Card
                 Box(modifier = Modifier.fillMaxWidth()) {
                     Box(
                         modifier = Modifier
@@ -198,7 +194,11 @@ fun CatatanScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            VerticalDivider(modifier = Modifier.fillMaxHeight(), color = c.outlineVariant, thickness = 1.dp)
+                            VerticalDivider(
+                                modifier = Modifier.fillMaxHeight(),
+                                color = c.outlineVariant.copy(alpha = if (c.isDark) 1f else 0.7f),
+                                thickness = 1.dp
+                            )
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
@@ -311,7 +311,7 @@ fun CatatanScreen(
         item(key = "category_budgets") {
             Column(modifier = Modifier.padding(horizontal = 14.dp)) {
                 SectionHeader(
-                    title = "Kategori & Pagu Anggaran",
+                    title = "Kategori & Anggaran",
                     actionLabel = "Kelola",
                     onAction = onManageCategories
                 )
@@ -319,34 +319,37 @@ fun CatatanScreen(
                 SurfaceCard {
                     val envelopes = state.viewedCycleStats.envelopes
                     if (envelopes.isEmpty()) {
-                        Column(
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Belum ada kategori pengeluaran", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
                             Text(
-                                text = "Buat kategori pengeluaran sendiri dan atur pagu per siklus sesuai prioritas Anda.",
+                                text = "Belum ada kategori",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = c.onSurfaceVariant
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                PrimaryActionButton(
-                                    text = "+ Buat Kategori",
-                                    onClick = onAddCategory,
-                                    modifier = Modifier.weight(1f)
-                                )
                                 SecondaryActionButton(
                                     text = "Kelola",
-                                    onClick = onManageCategories,
-                                    modifier = Modifier.weight(1f)
+                                    onClick = onManageCategories
+                                )
+                                PrimaryActionButton(
+                                    text = "+ Kategori",
+                                    onClick = onAddCategory
                                 )
                             }
                         }
                     } else {
                         envelopes.forEachIndexed { idx, env ->
-                            if (idx > 0) HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
+                            if (idx > 0) {
+                                HorizontalDivider(
+                                    color = c.outlineVariant.copy(alpha = if (c.isDark) 1f else 0.7f),
+                                    thickness = 1.dp
+                                )
+                            }
                             val barColor = when {
                                 env.isOver -> c.error
                                 env.isWarning -> c.gold
@@ -366,10 +369,9 @@ fun CatatanScreen(
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(34.dp)
-                                            .clip(RoundedCornerShape(9.dp))
-                                            .background(c.icoBg)
-                                            .border(1.dp, c.outlineVariant, RoundedCornerShape(9.dp)),
+                                            .size(36.dp)
+                                            .clip(CircleShape)
+                                            .background(c.icoBg),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         CategoryVector(iconKey = env.category.iconKey, modifier = Modifier.size(18.dp))
@@ -387,7 +389,7 @@ fun CatatanScreen(
                                             text = if (env.capAmount > 0L) {
                                                 "Pagu ${MoneyCalculator.formatMoney(env.capAmount, sym, masked = state.hideAmounts)} · ${env.percentInt}%"
                                             } else {
-                                                "Tanpa pagu batas · ketuk untuk atur"
+                                                "Tanpa batas"
                                             },
                                             style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                                             color = if (env.isOver) c.error else c.onSurfaceVariant,
@@ -436,10 +438,9 @@ fun CatatanScreen(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(c.icoBg)
-                                .border(1.dp, c.outlineVariant, RoundedCornerShape(9.dp)),
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(c.icoBg),
                             contentAlignment = Alignment.Center
                         ) {
                             QuickActionVector(action = QuickActionId.TAGIHAN, modifier = Modifier.size(18.dp))
@@ -475,10 +476,9 @@ fun CatatanScreen(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(c.icoBg)
-                                .border(1.dp, c.outlineVariant, RoundedCornerShape(9.dp)),
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(c.icoBg),
                             contentAlignment = Alignment.Center
                         ) {
                             QuickActionVector(action = QuickActionId.HUTANG, modifier = Modifier.size(18.dp))
@@ -492,7 +492,7 @@ fun CatatanScreen(
                             )
                             val activeDebts = state.debts.count { !it.settled }
                             Text(
-                                text = if (state.debts.isEmpty()) "Kosong" else "$activeDebts catatan aktif",
+                                text = if (state.debts.isEmpty()) "Kosong" else "$activeDebts aktif",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = c.onSurfaceVariant,
                                 maxLines = 1,
@@ -536,7 +536,6 @@ private fun CashflowBarChart(
             val usableH = size.height - 14.dp.toPx()
             val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
 
-            // Midline guide
             drawLine(
                 color = c.outlineVariant,
                 start = Offset(0f, bottom - usableH * 0.5f),
@@ -544,7 +543,6 @@ private fun CashflowBarChart(
                 strokeWidth = 1.dp.toPx(),
                 pathEffect = dashEffect
             )
-            // Baseline
             drawLine(
                 color = c.outlineVariant,
                 start = Offset(0f, bottom),
@@ -559,7 +557,7 @@ private fun CashflowBarChart(
                         color = c.surfaceContainer,
                         topLeft = Offset(slotW * idx + 3.dp.toPx(), 0f),
                         size = Size(slotW - 6.dp.toPx(), size.height),
-                        cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                        cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx())
                     )
                 }
 
@@ -613,9 +611,9 @@ private fun CashflowBarChart(
 private fun MetricPill(text: String, bg: Color, fg: Color) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(CircleShape)
             .background(bg)
-            .padding(horizontal = 7.dp, vertical = 3.dp)
+            .padding(horizontal = 8.dp, vertical = 3.dp)
     ) {
         Text(
             text = text,
@@ -639,7 +637,7 @@ private fun LegendDot(color: Color, label: String) {
         Box(
             modifier = Modifier
                 .size(8.dp)
-                .clip(RoundedCornerShape(2.dp))
+                .clip(CircleShape)
                 .background(color)
         )
         Text(text = label, style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant)

@@ -12,6 +12,7 @@ import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,6 +29,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -478,76 +481,95 @@ private fun MoneyBottomNavBar(
     onAddClick: () -> Unit
 ) {
     val c = MoneyTheme.colors
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(c.surfaceLowest)
             .navigationBarsPadding()
+            .height(78.dp)
     ) {
-        HorizontalDivider(thickness = 1.dp, color = c.outlineVariant)
-        Row(
+        // Base navigation strip anchored at bottom (leaves 14.dp overhang zone for circular dome)
+        Column(
             modifier = Modifier
+                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .heightIn(min = 66.dp)
-                .padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .height(64.dp)
+                .background(c.surfaceLowest)
         ) {
-            NavSlotItem(
-                tab = MainTab.BERANDA,
-                active = activeTab == MainTab.BERANDA,
-                onClick = { onSelectTab(MainTab.BERANDA) },
-                modifier = Modifier.weight(1f)
-            )
-            NavSlotItem(
-                tab = MainTab.RIWAYAT,
-                active = activeTab == MainTab.RIWAYAT,
-                onClick = { onSelectTab(MainTab.RIWAYAT) },
-                modifier = Modifier.weight(1f)
-            )
-
-            // Signature myBCA-style Center Banking Action Pill (eliminates floating FAB collision)
-            Column(
+            HorizontalDivider(thickness = 1.dp, color = c.outlineVariant.copy(alpha = if (c.isDark) 1f else 0.7f))
+            Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 58.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable(onClick = onAddClick)
-                    .padding(vertical = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+                    .fillMaxSize()
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                NavSlotItem(
+                    tab = MainTab.BERANDA,
+                    active = activeTab == MainTab.BERANDA,
+                    onClick = { onSelectTab(MainTab.BERANDA) },
+                    modifier = Modifier.weight(1f)
+                )
+                NavSlotItem(
+                    tab = MainTab.RIWAYAT,
+                    active = activeTab == MainTab.RIWAYAT,
+                    onClick = { onSelectTab(MainTab.RIWAYAT) },
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                NavSlotItem(
+                    tab = MainTab.CATATAN,
+                    active = activeTab == MainTab.CATATAN,
+                    onClick = { onSelectTab(MainTab.CATATAN) },
+                    modifier = Modifier.weight(1f)
+                )
+                NavSlotItem(
+                    tab = MainTab.AKUN,
+                    active = activeTab == MainTab.AKUN,
+                    onClick = { onSelectTab(MainTab.AKUN) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        // Raised circular banking center action button (myBCA QRIS-style circular dock)
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxHeight()
+                .width(74.dp)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onAddClick
+                )
+        ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .size(54.dp)
+                    .clip(CircleShape)
+                    .background(c.surfaceLowest)
+                    .border(1.dp, c.outlineVariant.copy(alpha = if (c.isDark) 1f else 0.7f), CircleShape)
+                    .padding(4.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .width(46.dp)
-                        .height(30.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(c.primary)
-                        .border(1.dp, c.headerArc.copy(alpha = 0.55f), RoundedCornerShape(10.dp)),
+                        .fillMaxSize()
+                        .clip(CircleShape)
+                        .background(c.primary),
                     contentAlignment = Alignment.Center
                 ) {
-                    PlusVector(color = c.onPrimary, modifier = Modifier.size(16.dp))
+                    PlusVector(color = c.onPrimary, modifier = Modifier.size(21.dp))
                 }
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    text = "Catat",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = c.primary,
-                    maxLines = 1
-                )
             }
-
-            NavSlotItem(
-                tab = MainTab.CATATAN,
-                active = activeTab == MainTab.CATATAN,
-                onClick = { onSelectTab(MainTab.CATATAN) },
-                modifier = Modifier.weight(1f)
-            )
-            NavSlotItem(
-                tab = MainTab.AKUN,
-                active = activeTab == MainTab.AKUN,
-                onClick = { onSelectTab(MainTab.AKUN) },
-                modifier = Modifier.weight(1f)
+            Text(
+                text = "Catat",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = c.primary,
+                maxLines = 1,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 8.dp)
             )
         }
     }
@@ -563,7 +585,7 @@ private fun NavSlotItem(
     val c = MoneyTheme.colors
     Box(
         modifier = modifier
-            .heightIn(min = 58.dp)
+            .fillMaxHeight()
             .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
@@ -572,24 +594,29 @@ private fun NavSlotItem(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .width(28.dp)
+                    .width(26.dp)
                     .height(2.5.dp)
                     .background(c.primary)
             )
         }
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            NavTabVector(tab = tab, active = active, modifier = Modifier.size(20.dp))
-            Text(
-                text = tab.label,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                color = if (active) c.primary else c.onSurfaceVariant,
-                maxLines = 1
-            )
-        }
+        NavTabVector(
+            tab = tab,
+            active = active,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 12.dp)
+                .size(20.dp)
+        )
+        Text(
+            text = tab.label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (active) c.primary else c.onSurfaceVariant,
+            maxLines = 1,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 8.dp)
+        )
     }
 }
 

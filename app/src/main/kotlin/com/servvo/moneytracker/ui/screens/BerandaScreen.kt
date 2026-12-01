@@ -1,7 +1,6 @@
 package com.servvo.moneytracker.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,7 +47,6 @@ import com.servvo.moneytracker.ui.MoneyTrackerUiState
 import com.servvo.moneytracker.ui.components.BellVector
 import com.servvo.moneytracker.ui.components.BrandLogoMark
 import com.servvo.moneytracker.ui.components.CategoryVector
-import com.servvo.moneytracker.ui.components.ChevronVector
 import com.servvo.moneytracker.ui.components.EyeVector
 import com.servvo.moneytracker.ui.components.FlatProgressTrack
 import com.servvo.moneytracker.ui.components.HeaderWatermark
@@ -124,9 +122,9 @@ fun BerandaScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(c.surface),
-        contentPadding = PaddingValues(bottom = 20.dp)
+        contentPadding = PaddingValues(bottom = 16.dp)
     ) {
-        // 1. Signature myBCA Header + Overlapping Floating Portfolio Card
+        // 1. Header + Overlapping myBCA Portfolio Card
         item(key = "header_portfolio") {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Box(
@@ -169,9 +167,9 @@ fun BerandaScreen(
                                     )
                                     Box(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(5.dp))
+                                            .clip(CircleShape)
                                             .background(c.headerChip)
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                            .padding(horizontal = 7.dp, vertical = 2.dp)
                                     ) {
                                         Text(
                                             text = state.activeCycle.rangeLabel,
@@ -185,7 +183,7 @@ fun BerandaScreen(
                                     }
                                 }
                                 Text(
-                                    text = "${state.ledgerSubtitle} · ${state.currentCycleStats.daysRemaining} hr tersisa",
+                                    text = state.ledgerSubtitle,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = c.headerMuted,
                                     maxLines = 1,
@@ -197,19 +195,18 @@ fun BerandaScreen(
                         Spacer(Modifier.width(8.dp))
 
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .size(36.dp)
+                                    .clip(CircleShape)
                                     .background(c.headerChip)
-                                    .border(1.dp, c.headerBorder, RoundedCornerShape(10.dp))
                                     .clickable(onClick = onOpenBills),
                                 contentAlignment = Alignment.Center
                             ) {
-                                BellVector(color = c.headerFg, modifier = Modifier.size(18.dp))
+                                BellVector(color = c.headerFg, modifier = Modifier.size(17.dp))
                                 if (state.unpaidBillsCount > 0) {
                                     Box(
                                         modifier = Modifier
@@ -223,10 +220,9 @@ fun BerandaScreen(
                             }
                             Box(
                                 modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .size(36.dp)
+                                    .clip(CircleShape)
                                     .background(c.headerChip)
-                                    .border(1.dp, c.headerBorder, RoundedCornerShape(10.dp))
                                     .clickable(onClick = onTogglePrivacy),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -240,7 +236,6 @@ fun BerandaScreen(
                     }
                 }
 
-                // Overlap Zone: dark band behind top half of white Portfolio Card
                 Box(modifier = Modifier.fillMaxWidth()) {
                     Box(
                         modifier = Modifier
@@ -259,7 +254,10 @@ fun BerandaScreen(
                                 if (id == "__add__") onAddAccount() else onSelectPocket(id)
                             }
                         )
-                        HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
+                        HorizontalDivider(
+                            color = c.outlineVariant.copy(alpha = if (c.isDark) 1f else 0.7f),
+                            thickness = 1.dp
+                        )
 
                         Column(
                             modifier = Modifier
@@ -273,8 +271,8 @@ fun BerandaScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 val caption = when {
-                                    state.accounts.isEmpty() -> "Total Saldo Kas"
-                                    selectedAccount == null -> "Total Kas · ${state.accounts.size} Rekening"
+                                    state.accounts.isEmpty() -> "Total Saldo"
+                                    selectedAccount == null -> "Total Saldo · ${state.accounts.size} Rekening"
                                     else -> {
                                         val suffix = if (selectedAccount.hint.isNotBlank()) " · ${selectedAccount.hint}" else ""
                                         "${selectedAccount.name}$suffix"
@@ -289,15 +287,9 @@ fun BerandaScreen(
                                     modifier = Modifier.weight(1f)
                                 )
                                 if (selectedAccount != null) {
-                                    Text(
-                                        text = "Ubah Rekening",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = c.primary,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .clickable { onEditAccount(selectedAccount) }
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    SecondaryActionButton(
+                                        text = "Ubah",
+                                        onClick = { onEditAccount(selectedAccount) }
                                     )
                                 }
                             }
@@ -321,9 +313,9 @@ fun BerandaScreen(
                                     Box(
                                         modifier = Modifier
                                             .align(Alignment.CenterVertically)
-                                            .clip(RoundedCornerShape(7.dp))
+                                            .clip(CircleShape)
                                             .background(c.incomeContainer)
-                                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                                            .padding(horizontal = 10.dp, vertical = 4.dp)
                                     ) {
                                         Text(
                                             text = "Jatah ${MoneyCalculator.formatMoney(state.currentCycleStats.dailySafeAllowance, sym, masked = state.hideAmounts)}/hr",
@@ -337,7 +329,10 @@ fun BerandaScreen(
                                 }
                             }
 
-                            HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
+                            HorizontalDivider(
+                                color = c.outlineVariant.copy(alpha = if (c.isDark) 1f else 0.7f),
+                                thickness = 1.dp
+                            )
 
                             if (state.accounts.isEmpty()) {
                                 Row(
@@ -346,14 +341,12 @@ fun BerandaScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text(
-                                        text = "Belum ada rekening terdaftar",
+                                        text = "Belum ada rekening",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = c.onSurfaceVariant,
-                                        modifier = Modifier.weight(1f)
+                                        color = c.onSurfaceVariant
                                     )
-                                    Spacer(Modifier.width(8.dp))
                                     PrimaryActionButton(
-                                        text = "+ Tambah Rekening",
+                                        text = "+ Rekening",
                                         onClick = onAddAccount
                                     )
                                 }
@@ -390,7 +383,7 @@ fun BerandaScreen(
                                     VerticalDivider(
                                         modifier = Modifier.fillMaxHeight(),
                                         thickness = 1.dp,
-                                        color = c.outlineVariant
+                                        color = c.outlineVariant.copy(alpha = if (c.isDark) 1f else 0.7f)
                                     )
                                     Row(
                                         modifier = Modifier
@@ -423,14 +416,14 @@ fun BerandaScreen(
             }
         }
 
-        // 2. Quick Actions Grid (4x2 myBCA Service Matrix)
+        // 2. Quick Actions Grid (Circular Tonal myBCA Icons — Zero Box Borders)
         if (state.showQuickActionsOnHome) {
             item(key = "quick_actions") {
                 Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                     SurfaceCard {
                         Column(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             QuickActionId.entries.chunked(4).forEach { row ->
                                 Row(
@@ -441,21 +434,20 @@ fun BerandaScreen(
                                         Column(
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .clip(RoundedCornerShape(10.dp))
+                                                .clip(RoundedCornerShape(12.dp))
                                                 .clickable { onQuickAction(action) }
-                                                .padding(vertical = 5.dp),
+                                                .padding(vertical = 4.dp),
                                             horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             Box(
                                                 modifier = Modifier
-                                                    .size(40.dp)
-                                                    .clip(RoundedCornerShape(11.dp))
-                                                    .background(c.icoBg)
-                                                    .border(1.dp, c.outlineVariant, RoundedCornerShape(11.dp)),
+                                                    .size(46.dp)
+                                                    .clip(CircleShape)
+                                                    .background(c.icoBg),
                                                 contentAlignment = Alignment.Center
                                             ) {
-                                                QuickActionVector(action = action, modifier = Modifier.size(20.dp))
+                                                QuickActionVector(action = action, modifier = Modifier.size(21.dp))
                                             }
                                             Text(
                                                 text = action.label,
@@ -475,7 +467,7 @@ fun BerandaScreen(
             }
         }
 
-        // 3. Compact 2-Column Pagu Anggaran Card (keeps Beranda above-the-fold)
+        // 3. Compact Pagu Anggaran Card
         if (state.showBudgetOnHome) {
             item(key = "home_budget") {
                 Column(
@@ -497,7 +489,7 @@ fun BerandaScreen(
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text(
-                                    text = "Pagu Anggaran",
+                                    text = "Anggaran",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = c.onSurface
@@ -512,27 +504,17 @@ fun BerandaScreen(
                                     )
                                 }
                             }
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(7.dp))
-                                    .border(1.dp, c.outlineVariant, RoundedCornerShape(7.dp))
-                                    .background(c.surfaceLow)
-                                    .clickable(onClick = onOpenCategories)
-                                    .padding(horizontal = 9.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Text(
-                                    text = "Kelola",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = c.onSurface
-                                )
-                                ChevronVector(color = c.onSurfaceVariant, pointingLeft = false, sizeDp = 11.dp)
-                            }
+                            SecondaryActionButton(
+                                text = "Kelola",
+                                onClick = onOpenCategories,
+                                showTrailingChevron = true
+                            )
                         }
 
-                        HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
+                        HorizontalDivider(
+                            color = c.outlineVariant.copy(alpha = if (c.isDark) 1f else 0.7f),
+                            thickness = 1.dp
+                        )
 
                         val envelopes = state.currentCycleStats.envelopes
                         if (envelopes.isEmpty()) {
@@ -543,20 +525,11 @@ fun BerandaScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Belum ada kategori pengeluaran",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = c.onSurface
-                                    )
-                                    Text(
-                                        text = "Atur kategori & batas pagu bulanan.",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = c.onSurfaceVariant
-                                    )
-                                }
-                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = "Belum ada kategori",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = c.onSurfaceVariant
+                                )
                                 SecondaryActionButton(
                                     text = "+ Atur",
                                     onClick = onOpenCategories
@@ -615,11 +588,10 @@ fun BerandaScreen(
                                                         maxLines = 1
                                                     )
                                                 }
-                                                if (env.capAmount > 0L) {
-                                                    FlatProgressTrack(progress = env.progressRatio, fillColor = barColor)
-                                                } else {
-                                                    FlatProgressTrack(progress = 0f, fillColor = c.outlineVariant)
-                                                }
+                                                FlatProgressTrack(
+                                                    progress = if (env.capAmount > 0L) env.progressRatio else 0f,
+                                                    fillColor = if (env.capAmount > 0L) barColor else c.outlineVariant
+                                                )
                                             }
                                         }
                                         if (pair.size == 1) {
@@ -655,67 +627,58 @@ fun BerandaScreen(
                             fontWeight = FontWeight.SemiBold,
                             color = c.onSurface
                         )
-                        Text(
+                        SecondaryActionButton(
                             text = "Semua",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = c.primary,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable { onNavigateTab(MainTab.RIWAYAT) }
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                            onClick = { onNavigateTab(MainTab.RIWAYAT) },
+                            showTrailingChevron = true
                         )
                     }
-                    HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
+                    HorizontalDivider(
+                        color = c.outlineVariant.copy(alpha = if (c.isDark) 1f else 0.7f),
+                        thickness = 1.dp
+                    )
 
                     if (shownTxs.isEmpty()) {
-                        Column(
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "Belum ada mutasi tercatat",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = c.onSurface
-                            )
-                            Text(
-                                text = if (state.accounts.isEmpty()) {
-                                    "Buat rekening terlebih dahulu agar dapat mulai mencatat transaksi."
-                                } else {
-                                    "Tekan tombol Catat di tengah bar bawah untuk mencatat mutasi pertama."
-                                },
+                                text = "Belum ada mutasi",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = c.onSurfaceVariant,
-                                textAlign = TextAlign.Center
+                                color = c.onSurfaceVariant
                             )
-                            PrimaryActionButton(
-                                text = if (state.accounts.isEmpty()) "+ Tambah Rekening" else "+ Catat Transaksi",
-                                onClick = if (state.accounts.isEmpty()) onAddAccount else onAddTransaction
+                            SecondaryActionButton(
+                                text = "+ Catat",
+                                onClick = onAddTransaction
                             )
                         }
                     } else {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            shownTxs.take(5).forEachIndexed { idx, tx ->
-                                if (idx > 0) HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
-                                val accLabel = if (tx.toAccountId != null) {
-                                    val fromName = state.accountsById[tx.accountId]?.shortName ?: "?"
-                                    val toName = state.accountsById[tx.toAccountId]?.shortName ?: "?"
-                                    "$fromName -> $toName"
-                                } else {
-                                    state.accountsById[tx.accountId]?.shortName ?: "Rekening"
-                                }
-                                TransactionRow(
-                                    tx = tx,
-                                    accountLabel = accLabel,
-                                    currencySymbol = sym,
-                                    masked = state.hideAmounts,
-                                    onClick = { onOpenTransaction(tx) },
-                                    compact = true
+                        shownTxs.take(5).forEachIndexed { idx, tx ->
+                            if (idx > 0) {
+                                HorizontalDivider(
+                                    color = c.outlineVariant.copy(alpha = if (c.isDark) 1f else 0.7f),
+                                    thickness = 1.dp
                                 )
                             }
+                            val accLabel = if (tx.toAccountId != null) {
+                                val fromName = state.accountsById[tx.accountId]?.shortName ?: "?"
+                                val toName = state.accountsById[tx.toAccountId]?.shortName ?: "?"
+                                "$fromName -> $toName"
+                            } else {
+                                state.accountsById[tx.accountId]?.shortName ?: "Rekening"
+                            }
+                            TransactionRow(
+                                tx = tx,
+                                accountLabel = accLabel,
+                                currencySymbol = sym,
+                                masked = state.hideAmounts,
+                                onClick = { onOpenTransaction(tx) },
+                                compact = true
+                            )
                         }
                     }
                 }
