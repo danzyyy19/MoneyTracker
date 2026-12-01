@@ -114,6 +114,33 @@ class MoneyCalculatorTest {
     }
 
     @Test
+    fun appUpdateParser_extractsTagAndApkFromWebFallbackResponses() {
+        assertEquals(
+            "v2.4.2",
+            AppUpdateParser.extractTagFromReleaseUrl("https://github.com/danzyyy19/MoneyTracker/releases/tag/v2.4.2")
+        )
+        assertEquals(
+            "v2.4.2",
+            AppUpdateParser.extractTagFromReleaseUrl("/danzyyy19/MoneyTracker/releases/tag/v2.4.2?ref=latest")
+        )
+        assertEquals(null, AppUpdateParser.extractTagFromReleaseUrl("https://github.com/danzyyy19/MoneyTracker/releases"))
+
+        val html = """
+            <ul>
+              <li><a href="/danzyyy19/MoneyTracker/archive/refs/tags/v2.4.2.zip">Source</a></li>
+              <li><a href="/danzyyy19/MoneyTracker/releases/download/v2.4.2/MoneyTracker-v2.4.2.apk" rel="nofollow">MoneyTracker-v2.4.2.apk</a></li>
+            </ul>
+        """.trimIndent()
+        val asset = AppUpdateParser.extractApkAssetFromExpandedAssetsHtml(html)
+        assertNotNull(asset)
+        assertEquals(
+            "https://github.com/danzyyy19/MoneyTracker/releases/download/v2.4.2/MoneyTracker-v2.4.2.apk",
+            asset!!.first
+        )
+        assertEquals("MoneyTracker-v2.4.2.apk", asset.second)
+    }
+
+    @Test
     fun formatCompact_formatsMillionsAndThousands() {
         assertEquals("4,5jt", MoneyCalculator.formatCompact(4_500_000L))
         assertEquals("6jt", MoneyCalculator.formatCompact(6_000_000L))

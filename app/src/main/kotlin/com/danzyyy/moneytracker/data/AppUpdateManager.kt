@@ -47,6 +47,9 @@ class AppUpdateManager(private val context: Context) {
     companion object {
         private const val LATEST_RELEASE_API =
             "https://api.github.com/repos/danzyyy19/MoneyTracker/releases/latest"
+        private const val REPO_WEB_BASE =
+            "https://github.com/danzyyy19/MoneyTracker"
+        private const val LATEST_RELEASE_WEB = "$REPO_WEB_BASE/releases/latest"
         private const val USER_AGENT = "MoneyTracker-Android-Updater"
         private const val PREFS_NAME = "money_tracker_updater"
         private const val KEY_PENDING_APK_PATH = "pending_apk_path"
@@ -152,33 +155,112 @@ class AppUpdateManager(private val context: Context) {
     }
 
     suspend fun checkLatestRelease(): UpdateCheckResult = withContext(Dispatchers.IO) {
+        var apiHttpCode: Int? = null
         var conn: HttpURLConnection? = null
         try {
             conn = (URL(LATEST_RELEASE_API).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 useCaches = false
-                connectTimeout = 10_000
-                readTimeout = 12_000
+                connectTimeout = 8_000
+                readTimeout = 10_000
                 setRequestProperty("Accept", "application/vnd.github+json")
                 setRequestProperty("Cache-Control", "no-cache")
                 setRequestProperty("User-Agent", USER_AGENT)
             }
             val code = conn.responseCode
-            if (code !in 200..299) {
-                return@withContext UpdateCheckResult.Error("Server rilis merespons kode $code.")
-            }
-            val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-
-            val parsed = AppUpdateParser.parseReleaseJson(body)
-                ?: return@withContext UpdateCheckResult.Error("Respons info rilis tidak valid.")
-
-            if (AppUpdateParser.isNewerVersion(parsed.tagName, currentVersionName)) {
-                UpdateCheckResult.Available(parsed)
-            } else {
-                UpdateCheckResult.UpToDate(currentVersionName)
+            apiHttpCode = code
+            if (code in 200..299) {
+                val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val parsed = AppUpdateParser.parseReleaseJson(body)
+                if (parsed != null) {
+                    return@withContext if (AppUpdateParser.isNewerVersion(parsed.tagName, currentVersionName)) {
+                        UpdateCheckResult.Available(parsed)
+                    } else {
+                        UpdateCheckResult.UpToDate(currentVersionName)
+                    }
+                }
             }
         } catch (_: Exception) {
-            UpdateCheckResult.Error("Tidak dapat memeriksa pembaruan. Periksa koneksi internet.")
+            // Fall through to rate-limit-free web redirect lookup.
+        } finally {
+            runCatching { conn?.disconnect() }
+        }
+
+        // Fallback via GitHub web redirect (immune to unauthenticated api.github.com 403/429 IP rate limits).
+        checkLatestReleaseViaWeb()?.let { return@withContext it }
+
+        when (apiHttpCode) {
+            403, 429 -> UpdateCheckResult.Error("Batas akses server rilis tercapai (HTTP $apiHttpCode). Coba lagi sebentar atau ganti jaringan.")
+            null -> UpdateCheckResult.Error("Tidak dapat memeriksa pembaruan. Periksa koneksi internet.")
+            else -> UpdateCheckResult.Error("Server rilis merespons kode $apiHttpCode.")
+        }
+    }
+
+    private fun checkLatestReleaseViaWeb(): UpdateCheckResult? {
+        var redirectConn: HttpURLConnection? = null
+        val tagName = try {
+            redirectConn = (URL(LATEST_RELEASE_WEB).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                instanceFollowRedirects = false
+                useCaches = false
+                connectTimeout = 8_000
+                readTimeout = 10_000
+                setRequestProperty("Cache-Control", "no-cache")
+                setRequestProperty("User-Agent", USER_AGENT)
+            }
+            val status = redirectConn.responseCode
+            val location = if (status in 300..399) {
+                redirectConn.getHeaderField("Location")
+            } else if (status in 200..299) {
+                redirectConn.url?.toString()
+            } else {
+                null
+            }
+            AppUpdateParser.extractTagFromReleaseUrl(location)
+        } catch (_: Exception) {
+            null
+        } finally {
+            runCatching { redirectConn?.disconnect() }
+        } ?: return null
+
+        if (!AppUpdateParser.isNewerVersion(tagName, currentVersionName)) {
+            return UpdateCheckResult.UpToDate(currentVersionName)
+        }
+
+        val resolvedAsset = fetchApkAssetFromExpandedAssets(tagName)
+        val apkDownloadUrl = resolvedAsset?.first
+            ?: "$REPO_WEB_BASE/releases/download/$tagName/MoneyTracker-$tagName.apk"
+        val apkFileName = resolvedAsset?.second ?: "MoneyTracker-$tagName.apk"
+
+        return UpdateCheckResult.Available(
+            AppReleaseInfo(
+                tagName = tagName,
+                title = "MoneyTracker $tagName",
+                changelog = "Pembaruan terbaru $tagName siap diunduh langsung dari GitHub Releases.",
+                htmlUrl = "$REPO_WEB_BASE/releases/tag/$tagName",
+                apkDownloadUrl = apkDownloadUrl,
+                apkFileName = apkFileName,
+                apkSizeBytes = 0L
+            )
+        )
+    }
+
+    private fun fetchApkAssetFromExpandedAssets(tagName: String): Pair<String, String>? {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL("$REPO_WEB_BASE/releases/expanded_assets/$tagName").openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                useCaches = false
+                connectTimeout = 8_000
+                readTimeout = 10_000
+                setRequestProperty("Cache-Control", "no-cache")
+                setRequestProperty("User-Agent", USER_AGENT)
+            }
+            if (conn.responseCode !in 200..299) return null
+            val html = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            AppUpdateParser.extractApkAssetFromExpandedAssetsHtml(html)
+        } catch (_: Exception) {
+            null
         } finally {
             runCatching { conn?.disconnect() }
         }

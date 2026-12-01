@@ -42,6 +42,41 @@ object AppUpdateParser {
         )
     }
 
+    private val expandedAssetsApkRegex = Regex(
+        """href=["']([^"']*/releases/download/[^"']+\.apk)["']""",
+        RegexOption.IGNORE_CASE
+    )
+
+    fun extractTagFromReleaseUrl(urlOrPath: String?): String? {
+        if (urlOrPath.isNullOrBlank()) return null
+        val marker = "/releases/tag/"
+        val idx = urlOrPath.indexOf(marker, ignoreCase = true)
+        if (idx < 0) return null
+        val tail = urlOrPath.substring(idx + marker.length)
+            .substringBefore('?')
+            .substringBefore('#')
+            .substringBefore('/')
+            .trim()
+        return tail.takeIf { it.isNotEmpty() }
+    }
+
+    fun extractApkAssetFromExpandedAssetsHtml(
+        html: String,
+        baseHost: String = "https://github.com"
+    ): Pair<String, String>? {
+        val match = expandedAssetsApkRegex.find(html) ?: return null
+        val rawHref = match.groupValues.getOrNull(1)?.trim().orEmpty()
+        if (rawHref.isEmpty()) return null
+        val fullUrl = when {
+            rawHref.startsWith("https://", ignoreCase = true) ||
+                rawHref.startsWith("http://", ignoreCase = true) -> rawHref
+            rawHref.startsWith("/") -> baseHost.trimEnd('/') + rawHref
+            else -> baseHost.trimEnd('/') + "/" + rawHref
+        }
+        val fileName = fullUrl.substringAfterLast('/').substringBefore('?').ifBlank { "MoneyTracker.apk" }
+        return fullUrl to fileName
+    }
+
     fun isNewerVersion(remoteTagOrVersion: String, currentVersion: String): Boolean {
         val remote = normalizeParts(remoteTagOrVersion)
         val current = normalizeParts(currentVersion)
