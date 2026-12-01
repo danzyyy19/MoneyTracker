@@ -1,8 +1,6 @@
 package com.servvo.moneytracker.ui
 
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.tooling.preview.Preview
 import com.servvo.moneytracker.MoneyActions
 import com.servvo.moneytracker.MoneyTrackerScaffold
@@ -10,6 +8,7 @@ import com.servvo.moneytracker.domain.Account
 import com.servvo.moneytracker.domain.AccountKind
 import com.servvo.moneytracker.domain.AdminFeeMode
 import com.servvo.moneytracker.domain.AppPalette
+import com.servvo.moneytracker.domain.AppReleaseInfo
 import com.servvo.moneytracker.domain.CategoryIconKey
 import com.servvo.moneytracker.domain.CategoryItem
 import com.servvo.moneytracker.domain.CreditCalculator
@@ -33,7 +32,8 @@ import java.time.ZoneId
 private fun sampleGalleryState(
     tab: MainTab = MainTab.BERANDA,
     palette: AppPalette = AppPalette.ONYX,
-    theme: ThemePreference = ThemePreference.LIGHT
+    theme: ThemePreference = ThemePreference.LIGHT,
+    overlay: OverlayNotification? = null
 ): MoneyTrackerUiState {
     val zone = ZoneId.of("Asia/Jakarta")
     val today = LocalDate.of(2026, 12, 1)
@@ -187,6 +187,7 @@ private fun sampleGalleryState(
         activeCycle = cycle,
         currentCycleStats = stats,
         viewedCycleStats = stats,
+        viewedCreditYearMonth = "2026-12",
         allTransactions = txs,
         filteredRiwayatGroups = grouped,
         chartSeries = chart,
@@ -197,7 +198,13 @@ private fun sampleGalleryState(
         facilities = facilities,
         creditPlans = plans,
         currentFacilityStatements = statements,
-        viewedFacilityStatements = statements
+        viewedFacilityStatements = statements,
+        overlayNotification = overlay,
+        updateState = UpdateUiState(
+            currentVersionName = "2.1.0",
+            statusText = "Tersedia pembaruan v2.2.0",
+            availableRelease = AppReleaseInfo("v2.2.0", "MoneyTracker v2.2.0", "Pembaruan fitur", "", "https://example.com/app.apk", "MoneyTracker.apk", 2_400_000L)
+        )
     )
 }
 
@@ -215,7 +222,6 @@ fun Gallery01BerandaAwal() {
                 currentCycleStats = stats,
                 viewedCycleStats = stats
             ),
-            snackbarHostState = remember { SnackbarHostState() },
             actions = MoneyActions()
         )
     }
@@ -224,11 +230,20 @@ fun Gallery01BerandaAwal() {
 @Preview(showBackground = true, widthDp = 396, heightDp = 960)
 @Composable
 fun Gallery02BerandaAktif() {
-    val state = sampleGalleryState(tab = MainTab.BERANDA, palette = AppPalette.ONYX, theme = ThemePreference.LIGHT)
+    val state = sampleGalleryState(
+        tab = MainTab.BERANDA,
+        palette = AppPalette.ONYX,
+        theme = ThemePreference.LIGHT,
+        overlay = OverlayNotification(
+            id = 1L,
+            kind = NotifyKind.SUCCESS,
+            title = "Transaksi Tercatat",
+            message = "Makan siang kantor (-Rp 42.000) berhasil disimpan."
+        )
+    )
     MoneyTrackerTheme(palette = AppPalette.ONYX, themePreference = ThemePreference.LIGHT) {
         MoneyTrackerScaffold(
             state = state,
-            snackbarHostState = remember { SnackbarHostState() },
             actions = MoneyActions()
         )
     }
@@ -241,7 +256,6 @@ fun Gallery03CicilanKartu() {
     MoneyTrackerTheme(palette = AppPalette.ONYX, themePreference = ThemePreference.LIGHT) {
         MoneyTrackerScaffold(
             state = state,
-            snackbarHostState = remember { SnackbarHostState() },
             actions = MoneyActions()
         )
     }
@@ -254,7 +268,6 @@ fun Gallery04Riwayat() {
     MoneyTrackerTheme(palette = AppPalette.ZAMRUD, themePreference = ThemePreference.LIGHT) {
         MoneyTrackerScaffold(
             state = state,
-            snackbarHostState = remember { SnackbarHostState() },
             actions = MoneyActions()
         )
     }
@@ -267,7 +280,6 @@ fun Gallery05Analisis() {
     MoneyTrackerTheme(palette = AppPalette.MARUN, themePreference = ThemePreference.LIGHT) {
         MoneyTrackerScaffold(
             state = state,
-            snackbarHostState = remember { SnackbarHostState() },
             actions = MoneyActions()
         )
     }
@@ -280,7 +292,6 @@ fun Gallery06Akun() {
     MoneyTrackerTheme(palette = AppPalette.ONYX, themePreference = ThemePreference.LIGHT) {
         MoneyTrackerScaffold(
             state = state,
-            snackbarHostState = remember { SnackbarHostState() },
             actions = MoneyActions()
         )
     }
@@ -293,7 +304,6 @@ fun Gallery07TemaGelapKopi() {
     MoneyTrackerTheme(palette = AppPalette.ESPRESSO, themePreference = ThemePreference.DARK) {
         MoneyTrackerScaffold(
             state = state,
-            snackbarHostState = remember { SnackbarHostState() },
             actions = MoneyActions()
         )
     }

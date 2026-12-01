@@ -127,7 +127,7 @@ object CreditCalculator {
             val prevCarryThisMonth = runningCarry
             val dues = cardPlans.mapNotNull { computeInstallmentForMonth(it, cursor) }
             val installmentsSum = dues.sumOf { it.totalDue }
-            val feeThisMonth = if (dues.isNotEmpty() && facility.monthlyFee > 0L) {
+            val feeThisMonth = if ((dues.isNotEmpty() || prevCarryThisMonth > 0L) && facility.monthlyFee > 0L) {
                 facility.monthlyFee
             } else {
                 0L
@@ -163,7 +163,7 @@ object CreditCalculator {
             }
             rem
         }
-        val usedLimit = (futurePrincipal + finalClosing.coerceAtLeast(0L)).coerceAtLeast(0L)
+        val usedLimit = (futurePrincipal + finalClosing).coerceAtLeast(0L)
 
         val safeStmtDay = min(facility.statementDay.coerceIn(1, 28), targetYm.lengthOfMonth())
         val statementDate = targetYm.atDay(safeStmtDay)

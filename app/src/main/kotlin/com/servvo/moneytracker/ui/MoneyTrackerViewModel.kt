@@ -4,12 +4,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.servvo.moneytracker.data.ActionResult
+import com.servvo.moneytracker.data.ApkDownloadResult
+import com.servvo.moneytracker.data.AppUpdateManager
 import com.servvo.moneytracker.data.MoneyRepository
+import com.servvo.moneytracker.data.UpdateCheckResult
 import com.servvo.moneytracker.data.local.UserPrefs
 import com.servvo.moneytracker.domain.Account
 import com.servvo.moneytracker.domain.AccountKind
 import com.servvo.moneytracker.domain.AdminFeeMode
 import com.servvo.moneytracker.domain.AppPalette
+import com.servvo.moneytracker.domain.AppReleaseInfo
 import com.servvo.moneytracker.domain.BudgetEnvelope
 import com.servvo.moneytracker.domain.CategoryIconKey
 import com.servvo.moneytracker.domain.CategoryItem
@@ -31,7 +35,9 @@ import com.servvo.moneytracker.domain.SavingsGoal
 import com.servvo.moneytracker.domain.ThemePreference
 import com.servvo.moneytracker.domain.TransactionRecord
 import com.servvo.moneytracker.domain.TxType
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -39,6 +45,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.io.File
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -54,6 +61,35 @@ enum class ChartPeriodMode(val label: String) {
     SEVEN_DAYS("7 Hari"),
     SIX_CYCLES("6 Siklus")
 }
+
+enum class NotifyKind {
+    SUCCESS,
+    ERROR,
+    INFO,
+    DOWNLOADING
+}
+
+data class OverlayNotification(
+    val id: Long,
+    val kind: NotifyKind,
+    val title: String,
+    val message: String,
+    val actionLabel: String? = null,
+    val progressPct: Int? = null,
+    val undoTx: TransactionRecord? = null,
+    val isUpdateInstall: Boolean = false,
+    val isUpdateDownload: Boolean = false
+)
+
+data class UpdateUiState(
+    val currentVersionName: String = "2.1.0",
+    val isChecking: Boolean = false,
+    val isDownloading: Boolean = false,
+    val downloadProgressPct: Int = 0,
+    val availableRelease: AppReleaseInfo? = null,
+    val downloadedApkPath: String? = null,
+    val statusText: String = "Belum diperiksa"
+)
 
 sealed interface ActiveSheet {
     data class AddOrEditTransaction(
@@ -73,13 +109,13 @@ sealed interface ActiveSheet {
     data class EditBudget(val envelope: BudgetEnvelope) : ActiveSheet
     data class AddOrEditGoal(val editing: SavingsGoal? = null) : ActiveSheet
     data class TopUpGoal(val goal: SavingsGoal) : ActiveSheet
+    data object DueAlerts : ActiveSheet
     data object RecurringBills : ActiveSheet
     data class AddOrEditBill(val editing: RecurringBill? = null) : ActiveSheet
     data object Debts : ActiveSheet
     data class AddOrEditDebt(val editing: DebtRecord? = null) : ActiveSheet
     data class PayDebtInstallment(val debt: DebtRecord) : ActiveSheet
 
-    // Kartu Kredit, PayLater & Loan on App Sheets
     data class AddOrEditFacility(
         val editing: CreditFacility? = null,
         val defaultKind: CreditFacilityKind = CreditFacilityKind.CREDIT_CARD
@@ -92,21 +128,22 @@ sealed interface ActiveSheet {
     ) : ActiveSheet
     data class PayFacilityBill(val statement: FacilityStatement) : ActiveSheet
 
-    // Settings, Backup & App Info
     data object EditProfile : ActiveSheet
     data object PickCycleDay : ActiveSheet
     data object EditCurrency : ActiveSheet
     data object BackupRestore : ActiveSheet
     data object ConfirmResetData : ActiveSheet
     data object CsvExport : ActiveSheet
+    data object ManualBook : ActiveSheet
+    data object AppUpdate : ActiveSheet
     data object AboutApp : ActiveSheet
 }
 
 sealed interface UiEvent {
-    data class ShowMessage(val message: String, val undoTx: TransactionRecord? = null) : UiEvent
     data class ShareCsv(val csvContent: String) : UiEvent
     data class SaveBackupFile(val jsonContent: String) : UiEvent
     data object PickRestoreFile : UiEvent
+    data class InstallApkFile(val apkPath: String) : UiEvent
 }
 
 data class MoneyTrackerUiState(
@@ -122,12 +159,15 @@ data class MoneyTrackerUiState(
     val biometricLockEnabled: Boolean = false,
     val showQuickActionsOnHome: Boolean = true,
     val showBudgetOnHome: Boolean = true,
+    val autoCheckUpdates: Boolean = true,
+    val autoDownloadUpdates: Boolean = false,
     val accounts: List<Account> = emptyList(),
     val categories: List<CategoryItem> = emptyList(),
     val selectedPocketId: String = "semua",
     val activeCycle: CyclePeriod = MoneyCalculator.computeCyclePeriod(LocalDate.now(), 1, 0),
     val currentCycleStats: CycleStats = CycleStats(emptyList(), 0L, 0L, 0L, 0L, 0L, 1, 0L, emptyList()),
     val viewedCycleStats: CycleStats = CycleStats(emptyList(), 0L, 0L, 0L, 0L, 0L, 1, 0L, emptyList()),
+    val viewedCreditYearMonth: String = YearMonth.now().toString(),
     val cycleOffset: Int = 0,
     val allTransactions: List<TransactionRecord> = emptyList(),
     val filteredRiwayatGroups: List<Pair<String, List<TransactionRecord>>> = emptyList(),
@@ -145,7 +185,9 @@ data class MoneyTrackerUiState(
     val creditPlans: List<CreditPlan> = emptyList(),
     val currentFacilityStatements: List<FacilityStatement> = emptyList(),
     val viewedFacilityStatements: List<FacilityStatement> = emptyList(),
-    val activeSheet: ActiveSheet? = null
+    val activeSheet: ActiveSheet? = null,
+    val overlayNotification: OverlayNotification? = null,
+    val updateState: UpdateUiState = UpdateUiState()
 ) {
     val totalCashBalance: Long get() = accounts.sumOf { it.balance }
     val unpaidBillsCount: Int get() = recurringBills.count { !it.paid }
@@ -153,7 +195,6 @@ data class MoneyTrackerUiState(
     val totalAlertCount: Int get() = unpaidBillsCount + unpaidCreditStatementsCount
     val totalUnpaidCreditThisCycle: Long get() = currentFacilityStatements.sumOf { it.remainingToPay }
     val totalViewedCreditRemaining: Long get() = viewedFacilityStatements.sumOf { it.remainingToPay }
-    val totalViewedCreditGross: Long get() = viewedFacilityStatements.sumOf { it.grossBill.coerceAtLeast(0L) }
     val accountsById: Map<String, Account> get() = accounts.associateBy { it.id }
     val categoriesById: Map<String, CategoryItem> get() = categories.associateBy { it.id }
     val facilitiesById: Map<String, CreditFacility> get() = facilities.associateBy { it.id }
@@ -184,13 +225,37 @@ private data class DbSnapshot(
     val creditPayments: List<CreditPaymentRecord>
 )
 
+private data class CreditQuad(
+    val debts: List<DebtRecord>,
+    val facilities: List<CreditFacility>,
+    val plans: List<CreditPlan>,
+    val payments: List<CreditPaymentRecord>
+)
+
+private data class UiOverlayPack(
+    val notification: OverlayNotification?,
+    val update: UpdateUiState
+)
+
 class MoneyTrackerViewModel(
-    private val repository: MoneyRepository
+    private val repository: MoneyRepository,
+    private val updateManager: AppUpdateManager
 ) : ViewModel() {
 
     private val localState = MutableStateFlow(LocalNavState())
+    private val overlayFlow = MutableStateFlow<OverlayNotification?>(null)
+    private val updateStateFlow = MutableStateFlow(
+        UpdateUiState(
+            currentVersionName = updateManager.currentVersionName,
+            statusText = "Versi terpasang v${updateManager.currentVersionName}"
+        )
+    )
     private val _events = Channel<UiEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
+
+    private var notifySeq = 0L
+    private var dismissJob: Job? = null
+    private var startupUpdateChecked = false
 
     private val coreDbFlow = combine(
         repository.accounts,
@@ -208,15 +273,8 @@ class MoneyTrackerViewModel(
         repository.creditPlans,
         repository.creditPayments
     ) { debts, facilities, plans, payments ->
-        Quad(debts, facilities, plans, payments)
+        CreditQuad(debts, facilities, plans, payments)
     }
-
-    private data class Quad(
-        val debts: List<DebtRecord>,
-        val facilities: List<CreditFacility>,
-        val plans: List<CreditPlan>,
-        val payments: List<CreditPaymentRecord>
-    )
 
     private val dbSnapshotFlow = combine(coreDbFlow, creditDbFlow) { snap, q ->
         snap.copy(
@@ -227,11 +285,21 @@ class MoneyTrackerViewModel(
         )
     }
 
+    private val overlayPackFlow = combine(overlayFlow, updateStateFlow) { n, u ->
+        UiOverlayPack(n, u)
+    }
+
+    private val persistedMetaFlow = combine(repository.userPrefs, overlayPackFlow) { prefs, pack ->
+        prefs to pack
+    }
+
     val uiState: StateFlow<MoneyTrackerUiState> = combine(
         localState,
-        repository.userPrefs,
+        persistedMetaFlow,
         dbSnapshotFlow
-    ) { local: LocalNavState, prefs: UserPrefs, db: DbSnapshot ->
+    ) { local: LocalNavState, meta: Pair<UserPrefs, UiOverlayPack>, db: DbSnapshot ->
+        val prefs = meta.first
+        val overlayPack = meta.second
         val today = LocalDate.now()
         val currentCycle = MoneyCalculator.computeCyclePeriod(today, prefs.cycleStartDay, 0)
         val viewedCycle = MoneyCalculator.computeCyclePeriod(today, prefs.cycleStartDay, local.cycleOffset)
@@ -331,12 +399,15 @@ class MoneyTrackerViewModel(
             biometricLockEnabled = prefs.biometricLockEnabled,
             showQuickActionsOnHome = prefs.showQuickActionsOnHome,
             showBudgetOnHome = prefs.showBudgetOnHome,
+            autoCheckUpdates = prefs.autoCheckUpdates,
+            autoDownloadUpdates = prefs.autoDownloadUpdates,
             accounts = db.accounts,
             categories = db.categories,
             selectedPocketId = validPocket,
             activeCycle = viewedCycle,
             currentCycleStats = currentStats,
             viewedCycleStats = viewedStats,
+            viewedCreditYearMonth = viewedYmKey,
             cycleOffset = local.cycleOffset,
             allTransactions = db.transactions,
             filteredRiwayatGroups = grouped,
@@ -354,7 +425,9 @@ class MoneyTrackerViewModel(
             creditPlans = db.creditPlans,
             currentFacilityStatements = currentStatements,
             viewedFacilityStatements = viewedStatements,
-            activeSheet = local.activeSheet
+            activeSheet = local.activeSheet,
+            overlayNotification = overlayPack.notification,
+            updateState = overlayPack.update
         )
     }.stateIn(
         scope = viewModelScope,
@@ -362,13 +435,218 @@ class MoneyTrackerViewModel(
         initialValue = MoneyTrackerUiState()
     )
 
+    // ---------- OVERLAY NOTIFICATION ENGINE ----------
+    private fun postNotification(
+        kind: NotifyKind,
+        title: String,
+        message: String,
+        actionLabel: String? = null,
+        progressPct: Int? = null,
+        undoTx: TransactionRecord? = null,
+        isUpdateInstall: Boolean = false,
+        isUpdateDownload: Boolean = false,
+        autoDismissMs: Long = 3_400L
+    ) {
+        dismissJob?.cancel()
+        val id = ++notifySeq
+        overlayFlow.value = OverlayNotification(
+            id = id,
+            kind = kind,
+            title = title,
+            message = message,
+            actionLabel = actionLabel,
+            progressPct = progressPct,
+            undoTx = undoTx,
+            isUpdateInstall = isUpdateInstall,
+            isUpdateDownload = isUpdateDownload
+        )
+        if (autoDismissMs > 0L) {
+            dismissJob = viewModelScope.launch {
+                delay(autoDismissMs)
+                if (overlayFlow.value?.id == id) {
+                    overlayFlow.value = null
+                }
+            }
+        }
+    }
+
+    fun dismissNotification() {
+        dismissJob?.cancel()
+        overlayFlow.value = null
+    }
+
+    fun handleNotificationAction(item: OverlayNotification) {
+        dismissNotification()
+        when {
+            item.undoTx != null -> restoreTransaction(item.undoTx)
+            item.isUpdateInstall -> triggerInstallDownloadedApk()
+            item.isUpdateDownload -> startDownloadAndInstall()
+        }
+    }
+
+    fun notifySuccess(title: String, message: String) = postNotification(NotifyKind.SUCCESS, title, message)
+    fun notifyError(title: String, message: String) = postNotification(NotifyKind.ERROR, title, message)
+    fun notifyInfo(title: String, message: String) = postNotification(NotifyKind.INFO, title, message)
+
+    // ---------- AUTO UPDATE CHECKER & DOWNLOADER ----------
+    fun runStartupUpdateCheck(autoCheckEnabled: Boolean, autoDownloadEnabled: Boolean) {
+        if (startupUpdateChecked || !autoCheckEnabled) return
+        startupUpdateChecked = true
+        checkForUpdates(manual = false, autoDownload = autoDownloadEnabled)
+    }
+
+    fun checkForUpdates(manual: Boolean = true, autoDownload: Boolean = uiState.value.autoDownloadUpdates) {
+        if (updateStateFlow.value.isChecking || updateStateFlow.value.isDownloading) {
+            if (manual) postNotification(NotifyKind.INFO, "Proses Berjalan", "Sedang memeriksa atau mengunduh pembaruan.")
+            return
+        }
+        viewModelScope.launch {
+            updateStateFlow.value = updateStateFlow.value.copy(
+                isChecking = true,
+                statusText = "Memeriksa pembaruan terbaru..."
+            )
+            when (val res = updateManager.checkLatestRelease()) {
+                is UpdateCheckResult.UpToDate -> {
+                    updateStateFlow.value = updateStateFlow.value.copy(
+                        isChecking = false,
+                        availableRelease = null,
+                        statusText = "Aplikasi sudah versi terbaru (v${res.currentVersion})"
+                    )
+                    if (manual) {
+                        postNotification(NotifyKind.SUCCESS, "Sudah Terbaru", "Anda memakai MoneyTracker versi v${res.currentVersion}.")
+                    }
+                }
+                is UpdateCheckResult.Available -> {
+                    val rel = res.release
+                    val cached = updateManager.getExistingCachedApk(rel.tagName)
+                    updateStateFlow.value = updateStateFlow.value.copy(
+                        isChecking = false,
+                        availableRelease = rel,
+                        downloadedApkPath = cached?.absolutePath,
+                        statusText = "Tersedia versi ${rel.tagName}"
+                    )
+                    if (cached != null) {
+                        postNotification(
+                            kind = NotifyKind.SUCCESS,
+                            title = "Pembaruan Siap Dipasang",
+                            message = "MoneyTracker ${rel.tagName} sudah terunduh dan siap dipasang.",
+                            actionLabel = "Pasang",
+                            isUpdateInstall = true,
+                            autoDismissMs = 8_000L
+                        )
+                    } else if (autoDownload) {
+                        startDownloadAndInstall(rel)
+                    } else {
+                        postNotification(
+                            kind = NotifyKind.INFO,
+                            title = "Versi Baru ${rel.tagName}",
+                            message = "Pembaruan MoneyTracker tersedia untuk diunduh.",
+                            actionLabel = "Unduh",
+                            isUpdateDownload = true,
+                            autoDismissMs = 7_500L
+                        )
+                    }
+                }
+                is UpdateCheckResult.Error -> {
+                    updateStateFlow.value = updateStateFlow.value.copy(
+                        isChecking = false,
+                        statusText = res.message
+                    )
+                    if (manual) {
+                        postNotification(NotifyKind.ERROR, "Gagal Cek Update", res.message)
+                    }
+                }
+            }
+        }
+    }
+
+    fun startDownloadAndInstall(releaseOverride: AppReleaseInfo? = null) {
+        val release = releaseOverride ?: updateStateFlow.value.availableRelease
+        if (release == null) {
+            checkForUpdates(manual = true, autoDownload = true)
+            return
+        }
+        val cached = updateManager.getExistingCachedApk(release.tagName)
+        if (cached != null) {
+            updateStateFlow.value = updateStateFlow.value.copy(downloadedApkPath = cached.absolutePath)
+            triggerInstallDownloadedApk()
+            return
+        }
+        if (updateStateFlow.value.isDownloading) return
+
+        viewModelScope.launch {
+            updateStateFlow.value = updateStateFlow.value.copy(
+                isDownloading = true,
+                downloadProgressPct = 0,
+                statusText = "Mengunduh ${release.tagName} (0%)..."
+            )
+            postNotification(
+                kind = NotifyKind.DOWNLOADING,
+                title = "Mengunduh ${release.tagName}",
+                message = "Sedang mengunduh installer APK terbaru...",
+                progressPct = 0,
+                autoDismissMs = 0L
+            )
+
+            when (val dl = updateManager.downloadReleaseApk(release) { pct ->
+                updateStateFlow.value = updateStateFlow.value.copy(
+                    downloadProgressPct = pct,
+                    statusText = "Mengunduh ${release.tagName} ($pct%)..."
+                )
+                postNotification(
+                    kind = NotifyKind.DOWNLOADING,
+                    title = "Mengunduh ${release.tagName}",
+                    message = "Kemajuan unduhan: $pct%",
+                    progressPct = pct,
+                    autoDismissMs = 0L
+                )
+            }) {
+                is ApkDownloadResult.Success -> {
+                    val path = dl.apkFile.absolutePath
+                    updateStateFlow.value = updateStateFlow.value.copy(
+                        isDownloading = false,
+                        downloadProgressPct = 100,
+                        downloadedApkPath = path,
+                        statusText = "${release.tagName} siap dipasang"
+                    )
+                    postNotification(
+                        kind = NotifyKind.SUCCESS,
+                        title = "Unduhan Selesai",
+                        message = "MoneyTracker ${release.tagName} siap dipasang di perangkat.",
+                        actionLabel = "Pasang",
+                        isUpdateInstall = true,
+                        autoDismissMs = 9_000L
+                    )
+                }
+                is ApkDownloadResult.Error -> {
+                    updateStateFlow.value = updateStateFlow.value.copy(
+                        isDownloading = false,
+                        statusText = dl.message
+                    )
+                    postNotification(NotifyKind.ERROR, "Unduhan Gagal", dl.message)
+                }
+            }
+        }
+    }
+
+    fun triggerInstallDownloadedApk() {
+        val path = updateStateFlow.value.downloadedApkPath
+        if (path.isNullOrBlank() || !File(path).exists()) {
+            postNotification(NotifyKind.ERROR, "File Tidak Ditemukan", "Silakan unduh ulang pembaruan.")
+            return
+        }
+        viewModelScope.launch {
+            _events.send(UiEvent.InstallApkFile(path))
+        }
+    }
+
+    // ---------- NAVIGATION & FILTERS ----------
     fun selectTab(tab: MainTab) { localState.value = localState.value.copy(activeTab = tab) }
     fun selectPocket(pocketId: String) { localState.value = localState.value.copy(selectedPocketId = pocketId) }
     fun stepCycle(delta: Int) {
         val next = (localState.value.cycleOffset + delta).coerceIn(-12, 6)
         localState.value = localState.value.copy(cycleOffset = next)
     }
-    fun resetCycleToCurrent() { localState.value = localState.value.copy(cycleOffset = 0) }
     fun updateRiwayatQuery(query: String) { localState.value = localState.value.copy(riwayatQuery = query) }
     fun selectRiwayatType(filter: RiwayatTypeFilter) { localState.value = localState.value.copy(riwayatTypeFilter = filter) }
     fun selectRiwayatAccount(accountId: String) { localState.value = localState.value.copy(riwayatAccountFilter = accountId) }
@@ -387,7 +665,7 @@ class MoneyTrackerViewModel(
     fun openAddTransactionOrAccount(type: TxType = TxType.EXPENSE) {
         if (uiState.value.accounts.isEmpty()) {
             openSheet(ActiveSheet.AddOrEditAccount(null))
-            viewModelScope.launch { _events.send(UiEvent.ShowMessage("Tambahkan rekening atau dompet pertama Anda.")) }
+            postNotification(NotifyKind.INFO, "Rekening Diperlukan", "Tambahkan rekening atau dompet pertama Anda.")
         } else {
             openSheet(ActiveSheet.AddOrEditTransaction(initialType = type))
         }
@@ -397,7 +675,7 @@ class MoneyTrackerViewModel(
         val facs = uiState.value.facilities
         if (facs.isEmpty()) {
             openSheet(ActiveSheet.AddOrEditFacility(null, CreditFacilityKind.CREDIT_CARD))
-            viewModelScope.launch { _events.send(UiEvent.ShowMessage("Tambahkan Kartu Kredit atau PayLater dahulu.")) }
+            postNotification(NotifyKind.INFO, "Kartu Diperlukan", "Tambahkan Kartu Kredit atau PayLater dahulu.")
         } else {
             openSheet(ActiveSheet.AddOrEditCreditPlan(defaultFacilityId = facs.first().id, defaultKind = kind))
         }
@@ -409,9 +687,9 @@ class MoneyTrackerViewModel(
             when (val res = repository.saveAccount(existingId, name, shortName, hint, kind, balance)) {
                 is ActionResult.Success -> {
                     closeSheet()
-                    _events.send(UiEvent.ShowMessage("Rekening \"$name\" disimpan."))
+                    postNotification(NotifyKind.SUCCESS, "Rekening Tersimpan", "Rekening \"${name.trim()}\" berhasil disimpan.")
                 }
-                is ActionResult.Failure -> _events.send(UiEvent.ShowMessage(res.message))
+                is ActionResult.Failure -> postNotification(NotifyKind.ERROR, "Gagal Menyimpan", res.message)
             }
         }
     }
@@ -420,7 +698,7 @@ class MoneyTrackerViewModel(
         viewModelScope.launch {
             repository.deleteAccount(account.id)
             closeSheet()
-            _events.send(UiEvent.ShowMessage("Rekening \"${account.name}\" dihapus."))
+            postNotification(NotifyKind.SUCCESS, "Rekening Dihapus", "Rekening \"${account.name}\" telah dihapus.")
         }
     }
 
@@ -430,9 +708,9 @@ class MoneyTrackerViewModel(
             when (val res = repository.saveCategory(existingId, name, isIncome, iconKey, budgetCap)) {
                 is ActionResult.Success -> {
                     if (returnToManage) openSheet(ActiveSheet.ManageCategories) else closeSheet()
-                    _events.send(UiEvent.ShowMessage("Kategori \"$name\" disimpan."))
+                    postNotification(NotifyKind.SUCCESS, "Kategori Tersimpan", "Kategori \"${name.trim()}\" berhasil disimpan.")
                 }
-                is ActionResult.Failure -> _events.send(UiEvent.ShowMessage(res.message))
+                is ActionResult.Failure -> postNotification(NotifyKind.ERROR, "Gagal Menyimpan", res.message)
             }
         }
     }
@@ -440,14 +718,7 @@ class MoneyTrackerViewModel(
     fun deleteCategory(category: CategoryItem) {
         viewModelScope.launch {
             repository.deleteCategory(category.id)
-            _events.send(UiEvent.ShowMessage("Kategori \"${category.name}\" dihapus."))
-        }
-    }
-
-    fun addBasicCategories() {
-        viewModelScope.launch {
-            repository.addBasicCategories()
-            _events.send(UiEvent.ShowMessage("Kategori dasar berhasil ditambahkan."))
+            postNotification(NotifyKind.SUCCESS, "Kategori Dihapus", "Kategori \"${category.name}\" telah dihapus.")
         }
     }
 
@@ -456,7 +727,12 @@ class MoneyTrackerViewModel(
             repository.updateBudgetCap(categoryId, newCap)
             closeSheet()
             val sym = uiState.value.currencySymbol
-            _events.send(UiEvent.ShowMessage("Pagu $categoryName: ${MoneyCalculator.formatMoney(newCap, sym)}"))
+            val msg = if (newCap > 0L) {
+                "Pagu $categoryName diatur ke ${MoneyCalculator.formatMoney(newCap, sym)}."
+            } else {
+                "Batas pagu $categoryName dihapus."
+            }
+            postNotification(NotifyKind.SUCCESS, "Pagu Diperbarui", msg)
         }
     }
 
@@ -483,9 +759,13 @@ class MoneyTrackerViewModel(
                     val note = title.trim().ifEmpty { category?.name ?: "Transaksi" }
                     val signed = if (type == TxType.EXPENSE) -amount else amount
                     val sym = uiState.value.currencySymbol
-                    _events.send(UiEvent.ShowMessage("$note (${MoneyCalculator.formatMoney(signed, sym, signed = true)}) disimpan."))
+                    postNotification(
+                        NotifyKind.SUCCESS,
+                        if (editing == null) "Transaksi Tercatat" else "Transaksi Diperbarui",
+                        "$note (${MoneyCalculator.formatMoney(signed, sym, signed = true)})"
+                    )
                 }
-                is ActionResult.Failure -> _events.send(UiEvent.ShowMessage(res.message))
+                is ActionResult.Failure -> postNotification(NotifyKind.ERROR, "Transaksi Gagal", res.message)
             }
         }
     }
@@ -496,9 +776,9 @@ class MoneyTrackerViewModel(
                 is ActionResult.Success -> {
                     closeSheet()
                     val sym = uiState.value.currencySymbol
-                    _events.send(UiEvent.ShowMessage("Transfer ${MoneyCalculator.formatMoney(amount, sym)} berhasil."))
+                    postNotification(NotifyKind.SUCCESS, "Transfer Berhasil", "${MoneyCalculator.formatMoney(amount, sym)} berhasil dipindahkan.")
                 }
-                is ActionResult.Failure -> _events.send(UiEvent.ShowMessage(res.message))
+                is ActionResult.Failure -> postNotification(NotifyKind.ERROR, "Transfer Gagal", res.message)
             }
         }
     }
@@ -507,14 +787,21 @@ class MoneyTrackerViewModel(
         viewModelScope.launch {
             repository.deleteTransaction(tx)
             closeSheet()
-            _events.send(UiEvent.ShowMessage("\"${tx.title}\" dihapus.", undoTx = if (!tx.isCreditPayment) tx else null))
+            postNotification(
+                kind = NotifyKind.SUCCESS,
+                title = "Transaksi Dihapus",
+                message = "\"${tx.title}\" dihapus dan saldo disesuaikan.",
+                actionLabel = if (!tx.isCreditPayment) "Urungkan" else null,
+                undoTx = if (!tx.isCreditPayment) tx else null,
+                autoDismissMs = 5_000L
+            )
         }
     }
 
     fun restoreTransaction(tx: TransactionRecord) {
         viewModelScope.launch {
             repository.restoreTransaction(tx)
-            _events.send(UiEvent.ShowMessage("\"${tx.title}\" dipulihkan."))
+            postNotification(NotifyKind.SUCCESS, "Transaksi Dipulihkan", "\"${tx.title}\" dikembalikan ke riwayat.")
         }
     }
 
@@ -524,9 +811,9 @@ class MoneyTrackerViewModel(
             when (val res = repository.saveGoal(existingId, name, targetAmount, savedAmount, etaLabel)) {
                 is ActionResult.Success -> {
                     closeSheet()
-                    _events.send(UiEvent.ShowMessage("Target \"$name\" disimpan."))
+                    postNotification(NotifyKind.SUCCESS, "Target Tersimpan", "Target \"${name.trim()}\" berhasil disimpan.")
                 }
-                is ActionResult.Failure -> _events.send(UiEvent.ShowMessage(res.message))
+                is ActionResult.Failure -> postNotification(NotifyKind.ERROR, "Gagal Menyimpan", res.message)
             }
         }
     }
@@ -537,9 +824,9 @@ class MoneyTrackerViewModel(
                 is ActionResult.Success -> {
                     closeSheet()
                     val sym = uiState.value.currencySymbol
-                    _events.send(UiEvent.ShowMessage("${MoneyCalculator.formatMoney(amount, sym)} disisihkan ke ${goal.name}."))
+                    postNotification(NotifyKind.SUCCESS, "Setoran Berhasil", "${MoneyCalculator.formatMoney(amount, sym)} disisihkan ke ${goal.name}.")
                 }
-                is ActionResult.Failure -> _events.send(UiEvent.ShowMessage(res.message))
+                is ActionResult.Failure -> postNotification(NotifyKind.ERROR, "Setoran Gagal", res.message)
             }
         }
     }
@@ -548,7 +835,7 @@ class MoneyTrackerViewModel(
         viewModelScope.launch {
             repository.deleteGoal(goal.id)
             closeSheet()
-            _events.send(UiEvent.ShowMessage("Target \"${goal.name}\" dihapus."))
+            postNotification(NotifyKind.SUCCESS, "Target Dihapus", "Target \"${goal.name}\" telah dihapus.")
         }
     }
 
@@ -558,9 +845,9 @@ class MoneyTrackerViewModel(
             when (val res = repository.saveBill(existingId, title, dueLabel, amount, accountId)) {
                 is ActionResult.Success -> {
                     openSheet(ActiveSheet.RecurringBills)
-                    _events.send(UiEvent.ShowMessage("Tagihan \"$title\" disimpan."))
+                    postNotification(NotifyKind.SUCCESS, "Tagihan Tersimpan", "Tagihan \"${title.trim()}\" berhasil disimpan.")
                 }
-                is ActionResult.Failure -> _events.send(UiEvent.ShowMessage(res.message))
+                is ActionResult.Failure -> postNotification(NotifyKind.ERROR, "Gagal Menyimpan", res.message)
             }
         }
     }
@@ -568,8 +855,10 @@ class MoneyTrackerViewModel(
     fun payBill(bill: RecurringBill, overrideAccountId: String?) {
         viewModelScope.launch {
             when (val res = repository.payRecurringBill(bill.id, overrideAccountId)) {
-                is ActionResult.Success -> _events.send(UiEvent.ShowMessage("${bill.title} dibayar."))
-                is ActionResult.Failure -> _events.send(UiEvent.ShowMessage(res.message))
+                is ActionResult.Success -> {
+                    postNotification(NotifyKind.SUCCESS, "Tagihan Dibayar", "${bill.title} berhasil dilunasi.")
+                }
+                is ActionResult.Failure -> postNotification(NotifyKind.ERROR, "Pembayaran Gagal", res.message)
             }
         }
     }
@@ -577,14 +866,14 @@ class MoneyTrackerViewModel(
     fun resetAllBills() {
         viewModelScope.launch {
             repository.resetAllBillsPaid()
-            _events.send(UiEvent.ShowMessage("Status tagihan direset untuk siklus baru."))
+            postNotification(NotifyKind.INFO, "Siklus Tagihan Direset", "Semua tagihan rutin kembali berstatus belum bayar.")
         }
     }
 
     fun deleteBill(bill: RecurringBill) {
         viewModelScope.launch {
             repository.deleteBill(bill.id)
-            _events.send(UiEvent.ShowMessage("Tagihan \"${bill.title}\" dihapus."))
+            postNotification(NotifyKind.SUCCESS, "Tagihan Dihapus", "Tagihan \"${bill.title}\" dihapus.")
         }
     }
 
@@ -594,9 +883,9 @@ class MoneyTrackerViewModel(
             when (val res = repository.saveDebt(existingId, personName, note, isReceivable, amount, dueDateLabel)) {
                 is ActionResult.Success -> {
                     openSheet(ActiveSheet.Debts)
-                    _events.send(UiEvent.ShowMessage("Catatan \"$personName\" disimpan."))
+                    postNotification(NotifyKind.SUCCESS, "Catatan Tersimpan", "Catatan \"${personName.trim()}\" berhasil disimpan.")
                 }
-                is ActionResult.Failure -> _events.send(UiEvent.ShowMessage(res.message))
+                is ActionResult.Failure -> postNotification(NotifyKind.ERROR, "Gagal Menyimpan", res.message)
             }
         }
     }
@@ -607,9 +896,9 @@ class MoneyTrackerViewModel(
                 is ActionResult.Success -> {
                     openSheet(ActiveSheet.Debts)
                     val sym = uiState.value.currencySymbol
-                    _events.send(UiEvent.ShowMessage("Cicilan ${MoneyCalculator.formatMoney(paymentDelta, sym)} dicatat."))
+                    postNotification(NotifyKind.SUCCESS, "Cicilan Dicatat", "Pembayaran ${MoneyCalculator.formatMoney(paymentDelta, sym)} untuk ${debt.personName} tercatat.")
                 }
-                is ActionResult.Failure -> _events.send(UiEvent.ShowMessage(res.message))
+                is ActionResult.Failure -> postNotification(NotifyKind.ERROR, "Cicilan Gagal", res.message)
             }
         }
     }
@@ -617,14 +906,15 @@ class MoneyTrackerViewModel(
     fun settleDebt(debt: DebtRecord) {
         viewModelScope.launch {
             repository.settleDebt(debt.id, !debt.settled)
-            _events.send(UiEvent.ShowMessage(if (!debt.settled) "${debt.personName} ditandai lunas." else "${debt.personName} dibuka kembali."))
+            val msg = if (!debt.settled) "${debt.personName} ditandai lunas." else "${debt.personName} dibuka kembali."
+            postNotification(NotifyKind.SUCCESS, "Status Diperbarui", msg)
         }
     }
 
     fun deleteDebt(debt: DebtRecord) {
         viewModelScope.launch {
             repository.deleteDebt(debt.id)
-            _events.send(UiEvent.ShowMessage("Catatan \"${debt.personName}\" dihapus."))
+            postNotification(NotifyKind.SUCCESS, "Catatan Dihapus", "Catatan \"${debt.personName}\" dihapus.")
         }
     }
 
@@ -647,9 +937,9 @@ class MoneyTrackerViewModel(
             )) {
                 is ActionResult.Success -> {
                     closeSheet()
-                    _events.send(UiEvent.ShowMessage("${kind.label} \"$name\" disimpan."))
+                    postNotification(NotifyKind.SUCCESS, "${kind.label} Tersimpan", "\"${name.trim()}\" berhasil disimpan.")
                 }
-                is ActionResult.Failure -> _events.send(UiEvent.ShowMessage(res.message))
+                is ActionResult.Failure -> postNotification(NotifyKind.ERROR, "Gagal Menyimpan", res.message)
             }
         }
     }
@@ -658,7 +948,7 @@ class MoneyTrackerViewModel(
         viewModelScope.launch {
             repository.deleteCreditFacility(facility.id)
             closeSheet()
-            _events.send(UiEvent.ShowMessage("\"${facility.name}\" beserta daftar cicilannya dihapus."))
+            postNotification(NotifyKind.SUCCESS, "${facility.kind.label} Dihapus", "\"${facility.name}\" beserta cicilannya telah dihapus.")
         }
     }
 
@@ -683,9 +973,9 @@ class MoneyTrackerViewModel(
             )) {
                 is ActionResult.Success -> {
                     closeSheet()
-                    _events.send(UiEvent.ShowMessage("${kind.label} \"$title\" disimpan."))
+                    postNotification(NotifyKind.SUCCESS, "${kind.label} Tersimpan", "\"${title.trim()}\" berhasil ditambahkan ke tagihan kartu.")
                 }
-                is ActionResult.Failure -> _events.send(UiEvent.ShowMessage(res.message))
+                is ActionResult.Failure -> postNotification(NotifyKind.ERROR, "Gagal Menyimpan", res.message)
             }
         }
     }
@@ -693,7 +983,7 @@ class MoneyTrackerViewModel(
     fun deleteCreditPlan(plan: CreditPlan) {
         viewModelScope.launch {
             repository.deleteCreditPlan(plan.id)
-            _events.send(UiEvent.ShowMessage("Cicilan \"${plan.title}\" dihapus."))
+            postNotification(NotifyKind.SUCCESS, "Cicilan Dihapus", "Cicilan \"${plan.title}\" telah dihapus.")
         }
     }
 
@@ -705,81 +995,183 @@ class MoneyTrackerViewModel(
                     val sym = uiState.value.currencySymbol
                     val diff = statement.remainingToPay - amount
                     val extraNote = when {
-                        diff < 0L -> " (Lebih bayar ${MoneyCalculator.formatMoney(-diff, sym)} otomatis memotong bulan depan)"
-                        diff > 0L -> " (Sisa ${MoneyCalculator.formatMoney(diff, sym)} lanjut ke tagihan berikutnya)"
-                        else -> " (Tagihan bulan ini lunas)"
+                        diff < 0L -> "Lebih bayar ${MoneyCalculator.formatMoney(-diff, sym)} otomatis memotong tagihan bulan depan."
+                        diff > 0L -> "Sisa ${MoneyCalculator.formatMoney(diff, sym)} otomatis berlanjut ke tagihan bulan depan."
+                        else -> "Tagihan ${statement.facility.name} bulan ini lunas."
                     }
-                    _events.send(UiEvent.ShowMessage("Pembayaran ${statement.facility.name} berhasil$extraNote."))
+                    postNotification(NotifyKind.SUCCESS, "Pembayaran Berhasil", extraNote)
                 }
-                is ActionResult.Failure -> _events.send(UiEvent.ShowMessage(res.message))
+                is ActionResult.Failure -> postNotification(NotifyKind.ERROR, "Pembayaran Gagal", res.message)
             }
         }
     }
 
     // ---------- PREFERENCES, CSV & JSON BACKUP ----------
     fun saveProfile(displayName: String, ledgerSubtitle: String) {
+        val cleanName = displayName.trim()
+        if (cleanName.isEmpty()) {
+            postNotification(NotifyKind.ERROR, "Gagal Menyimpan", "Nama tampilan tidak boleh kosong.")
+            return
+        }
         viewModelScope.launch {
-            repository.setProfile(displayName, ledgerSubtitle)
+            repository.setProfile(cleanName, ledgerSubtitle)
             closeSheet()
-            _events.send(UiEvent.ShowMessage("Profil diperbarui."))
+            postNotification(NotifyKind.SUCCESS, "Profil Diperbarui", "Nama buku kas diubah ke \"$cleanName\".")
         }
     }
 
     fun saveCurrency(symbol: String) {
+        val clean = symbol.trim()
+        if (clean.isEmpty()) {
+            postNotification(NotifyKind.ERROR, "Gagal Menyimpan", "Simbol mata uang tidak boleh kosong.")
+            return
+        }
         viewModelScope.launch {
-            repository.setCurrencySymbol(symbol)
+            repository.setCurrencySymbol(clean)
             closeSheet()
-            _events.send(UiEvent.ShowMessage("Simbol mata uang diubah ke ${symbol.trim().ifEmpty { "Rp" }}."))
+            postNotification(NotifyKind.SUCCESS, "Mata Uang Diubah", "Simbol mata uang aktif: $clean.")
         }
     }
 
     fun togglePrivacyMask() {
         val next = !uiState.value.hideAmounts
-        viewModelScope.launch { repository.setHideAmounts(next) }
+        viewModelScope.launch {
+            repository.setHideAmounts(next)
+            postNotification(
+                NotifyKind.INFO,
+                if (next) "Mode Privasi Aktif" else "Nominal Ditampilkan",
+                if (next) "Seluruh angka saldo disamarkan." else "Seluruh angka saldo ditampilkan kembali."
+            )
+        }
     }
 
-    fun setPalette(palette: AppPalette) { viewModelScope.launch { repository.setPalette(palette) } }
-    fun setThemePreference(theme: ThemePreference) { viewModelScope.launch { repository.setThemePreference(theme) } }
+    fun setPalette(palette: AppPalette) {
+        viewModelScope.launch {
+            repository.setPalette(palette)
+            postNotification(NotifyKind.SUCCESS, "Tema Warna Diubah", "Palet ${palette.label} diterapkan.")
+        }
+    }
+
+    fun setThemePreference(theme: ThemePreference) {
+        viewModelScope.launch {
+            repository.setThemePreference(theme)
+            postNotification(NotifyKind.SUCCESS, "Tampilan Diubah", "Mode ${theme.label} diterapkan.")
+        }
+    }
+
     fun setCycleStartDay(day: Int) {
         viewModelScope.launch {
             repository.setCycleStartDay(day)
             localState.value = localState.value.copy(cycleOffset = 0)
             closeSheet()
-            _events.send(UiEvent.ShowMessage("Siklus diatur mulai tanggal $day."))
+            postNotification(NotifyKind.SUCCESS, "Siklus Diperbarui", "Siklus bulanan dimulai tiap tanggal $day.")
         }
     }
+
     fun setBiometricLock(enabled: Boolean) {
         viewModelScope.launch {
             repository.setBiometricLock(enabled)
-            _events.send(UiEvent.ShowMessage(if (enabled) "Kunci biometrik aktif." else "Kunci biometrik nonaktif."))
+            postNotification(
+                NotifyKind.SUCCESS,
+                if (enabled) "Kunci Biometrik Aktif" else "Kunci Biometrik Mati",
+                if (enabled) "Aplikasi akan meminta verifikasi saat dibuka kembali." else "Penguncian otomatis dimatikan."
+            )
         }
     }
-    fun setShowQuickActionsOnHome(show: Boolean) { viewModelScope.launch { repository.setShowQuickActionsOnHome(show) } }
-    fun setShowBudgetOnHome(show: Boolean) { viewModelScope.launch { repository.setShowBudgetOnHome(show) } }
+
+    fun setShowQuickActionsOnHome(show: Boolean) {
+        viewModelScope.launch {
+            repository.setShowQuickActionsOnHome(show)
+            postNotification(
+                NotifyKind.INFO,
+                "Tata Letak Beranda",
+                if (show) "Menu cepat Beranda ditampilkan." else "Menu cepat Beranda disembunyikan."
+            )
+        }
+    }
+
+    fun setShowBudgetOnHome(show: Boolean) {
+        viewModelScope.launch {
+            repository.setShowBudgetOnHome(show)
+            postNotification(
+                NotifyKind.INFO,
+                "Tata Letak Beranda",
+                if (show) "Ringkasan pagu anggaran ditampilkan di Beranda." else "Ringkasan pagu anggaran disembunyikan dari Beranda."
+            )
+        }
+    }
+
+    fun setAutoCheckUpdates(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setAutoCheckUpdates(enabled)
+            if (enabled) {
+                startupUpdateChecked = false
+                checkForUpdates(manual = false, autoDownload = uiState.value.autoDownloadUpdates)
+                postNotification(NotifyKind.SUCCESS, "Cek Otomatis Aktif", "Pembaruan versi terbaru akan dicek saat aplikasi dibuka.")
+            } else {
+                postNotification(NotifyKind.INFO, "Cek Otomatis Mati", "Anda tetap bisa memeriksa update secara manual di menu Akun.")
+            }
+        }
+    }
+
+    fun setAutoDownloadUpdates(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setAutoDownloadUpdates(enabled)
+            if (enabled && !uiState.value.autoCheckUpdates) {
+                repository.setAutoCheckUpdates(true)
+            }
+            if (enabled) {
+                postNotification(
+                    NotifyKind.SUCCESS,
+                    "Unduh Otomatis Aktif",
+                    "Jika ada rilis baru, berkas APK akan otomatis diunduh dan siap dipasang."
+                )
+                val available = updateStateFlow.value.availableRelease
+                if (available != null && updateManager.getExistingCachedApk(available.tagName) == null) {
+                    startDownloadAndInstall(available)
+                }
+            } else {
+                postNotification(
+                    NotifyKind.INFO,
+                    "Unduh Otomatis Mati",
+                    "Pembaruan baru hanya akan memberi notifikasi tanpa mengunduh otomatis."
+                )
+            }
+        }
+    }
 
     fun resetAllData() {
         viewModelScope.launch {
             repository.resetAllData()
             localState.value = LocalNavState()
-            _events.send(UiEvent.ShowMessage("Seluruh data kas telah dikosongkan."))
+            postNotification(NotifyKind.SUCCESS, "Data Dikosongkan", "Seluruh data buku kas berhasil dihapus.")
         }
     }
 
     fun shareCsv(onlyActiveCycle: Boolean = false) {
         val state = uiState.value
         val list = if (onlyActiveCycle) state.viewedCycleStats.cycleTransactions else state.allTransactions
+        if (list.isEmpty()) {
+            postNotification(NotifyKind.ERROR, "Tidak Ada Data", "Belum ada mutasi transaksi untuk diekspor ke CSV.")
+            return
+        }
         val csv = MoneyCalculator.buildCsvReport(list, state.accountsById)
         viewModelScope.launch {
             closeSheet()
             _events.send(UiEvent.ShareCsv(csv))
+            postNotification(NotifyKind.SUCCESS, "CSV Siap Dibagikan", "${list.size} mutasi berhasil disiapkan ke CSV.")
         }
     }
 
     fun triggerExportBackup() {
         viewModelScope.launch {
-            val json = repository.exportBackupJson()
-            closeSheet()
-            _events.send(UiEvent.SaveBackupFile(json))
+            try {
+                val json = repository.exportBackupJson()
+                closeSheet()
+                _events.send(UiEvent.SaveBackupFile(json))
+            } catch (e: Exception) {
+                postNotification(NotifyKind.ERROR, "Backup Gagal", "Gagal menyiapkan file backup: ${e.message}")
+            }
         }
     }
 
@@ -793,18 +1185,21 @@ class MoneyTrackerViewModel(
     fun restoreFromJsonContent(jsonText: String) {
         viewModelScope.launch {
             when (val res = repository.restoreBackupJson(jsonText)) {
-                is ActionResult.Success -> _events.send(UiEvent.ShowMessage("Data berhasil dipulihkan dari file backup."))
-                is ActionResult.Failure -> _events.send(UiEvent.ShowMessage(res.message))
+                is ActionResult.Success -> postNotification(NotifyKind.SUCCESS, "Pemulihan Berhasil", "Seluruh data dan pengaturan berhasil dipulihkan.")
+                is ActionResult.Failure -> postNotification(NotifyKind.ERROR, "Pemulihan Gagal", res.message)
             }
         }
     }
 
     companion object {
-        fun factory(repository: MoneyRepository): ViewModelProvider.Factory =
+        fun factory(
+            repository: MoneyRepository,
+            updateManager: AppUpdateManager
+        ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    return MoneyTrackerViewModel(repository) as T
+                    return MoneyTrackerViewModel(repository, updateManager) as T
                 }
             }
     }

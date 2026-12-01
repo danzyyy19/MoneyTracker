@@ -177,9 +177,17 @@ object BackupSerializer {
     }
 
     @Suppress("UNCHECKED_CAST")
+    fun parseJsonObject(jsonText: String): Map<String, Any?> {
+        return TinyJsonParser(jsonText).parseValue() as? Map<String, Any?>
+            ?: throw IllegalArgumentException("Format JSON tidak valid.")
+    }
+
+    @Suppress("UNCHECKED_CAST")
     fun decode(jsonText: String): BackupPayload {
-        val root = TinyJsonParser(jsonText).parseValue() as? Map<String, Any?>
-            ?: throw IllegalArgumentException("Format file backup JSON tidak valid.")
+        val root = parseJsonObject(jsonText)
+        if (!root.containsKey("formatVersion") || !root.containsKey("accounts") || !root.containsKey("transactions")) {
+            throw IllegalArgumentException("File ini bukan backup MoneyTracker yang valid.")
+        }
 
         fun Map<String, Any?>.str(k: String, def: String = ""): String = (this[k] as? String) ?: def
         fun Map<String, Any?>.lng(k: String, def: Long = 0L): Long = (this[k] as? Number)?.toLong() ?: def

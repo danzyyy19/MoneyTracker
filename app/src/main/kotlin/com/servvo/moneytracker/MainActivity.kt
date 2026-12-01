@@ -33,11 +33,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Snackbar
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -84,8 +79,10 @@ import com.servvo.moneytracker.ui.ActiveSheet
 import com.servvo.moneytracker.ui.ChartPeriodMode
 import com.servvo.moneytracker.ui.MoneyTrackerUiState
 import com.servvo.moneytracker.ui.MoneyTrackerViewModel
+import com.servvo.moneytracker.ui.OverlayNotification
 import com.servvo.moneytracker.ui.RiwayatTypeFilter
 import com.servvo.moneytracker.ui.UiEvent
+import com.servvo.moneytracker.ui.components.ActionOverlayBanner
 import com.servvo.moneytracker.ui.components.BrandLogoMark
 import com.servvo.moneytracker.ui.components.MoneyBottomSheets
 import com.servvo.moneytracker.ui.components.NavTabVector
@@ -97,6 +94,7 @@ import com.servvo.moneytracker.ui.screens.CicilanScreen
 import com.servvo.moneytracker.ui.screens.RiwayatScreen
 import com.servvo.moneytracker.ui.theme.MoneyTheme
 import com.servvo.moneytracker.ui.theme.MoneyTrackerTheme
+import java.io.File
 import java.time.LocalDate
 
 @Immutable
@@ -116,11 +114,12 @@ data class MoneyActions(
     val onSelectBar: (Int) -> Unit = {},
     val onOpenSheet: (ActiveSheet) -> Unit = {},
     val onCloseSheet: () -> Unit = {},
+    val onDismissNotification: () -> Unit = {},
+    val onNotificationAction: (OverlayNotification) -> Unit = {},
     val onSaveAccount: (String?, String, String, String, AccountKind, Long) -> Unit = { _, _, _, _, _, _ -> },
     val onDeleteAccount: (Account) -> Unit = {},
     val onSaveCategory: (String?, String, Boolean, CategoryIconKey, Long, Boolean) -> Unit = { _, _, _, _, _, _ -> },
     val onDeleteCategory: (CategoryItem) -> Unit = {},
-    val onAddBasicCategories: () -> Unit = {},
     val onUpdateBudgetCap: (String, String, Long) -> Unit = { _, _, _ -> },
     val onSaveTransaction: (TransactionRecord?, TxType, Long, CategoryItem?, String, String, Long) -> Unit = { _, _, _, _, _, _, _ -> },
     val onDeleteTransaction: (TransactionRecord) -> Unit = {},
@@ -149,6 +148,11 @@ data class MoneyActions(
     val onToggleBiometric: (Boolean) -> Unit = {},
     val onToggleQuickActionsHome: (Boolean) -> Unit = {},
     val onToggleBudgetHome: (Boolean) -> Unit = {},
+    val onToggleAutoCheckUpdates: (Boolean) -> Unit = {},
+    val onToggleAutoDownloadUpdates: (Boolean) -> Unit = {},
+    val onCheckUpdates: () -> Unit = {},
+    val onDownloadUpdate: () -> Unit = {},
+    val onInstallUpdate: () -> Unit = {},
     val onResetAllData: () -> Unit = {},
     val onShareCsv: (Boolean) -> Unit = {},
     val onExportBackup: () -> Unit = {},
@@ -165,10 +169,9 @@ class MainActivity : FragmentActivity() {
 
         setContent {
             val vm: MoneyTrackerViewModel = viewModel(
-                factory = MoneyTrackerViewModel.factory(app.repository)
+                factory = MoneyTrackerViewModel.factory(app.repository, app.updateManager)
             )
             val state by vm.uiState.collectAsStateWithLifecycle()
-            val snackbarHostState = remember { SnackbarHostState() }
             val lifecycleOwner = LocalLifecycleOwner.current
 
             val systemDark = isSystemInDarkTheme()
@@ -193,31 +196,65 @@ class MainActivity : FragmentActivity() {
             var lockEvaluated by remember { mutableStateOf(false) }
             var suppressRelock by remember { mutableStateOf(false) }
             var pendingBackupJson by remember { mutableStateOf<String?>(null) }
+            var pendingInstallApkPath by remember { mutableStateOf<String?>(null) }
 
             val saveBackupLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.CreateDocument("application/json")
             ) { uri ->
                 val json = pendingBackupJson
                 pendingBackupJson = null
-                if (uri != null && json != null) {
-                    runCatching {
-                        contentResolver.openOutputStream(uri)?.use { out ->
-                            out.write(json.toByteArray(Charsets.UTF_8))
-                        }
-                    }
+                if (uri == null) {
+                    vm.notifyInfo("Backup Dibatalkan", "Penyimpanan file backup tidak jadi dilanjutkan.")
+                    return@rememberLauncherForActivityResult
+                }
+                if (json == null) {
+                    vm.notifyError("Backup Gagal", "Data backup kosong atau kadaluarsa.")
+                    return@rememberLauncherForActivityResult
+                }
+                val result = runCatching {
+                    contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(json.toByteArray(Charsets.UTF_8))
+                    } ?: error("Tidak dapat membuka file tujuan.")
+                }
+                if (result.isSuccess) {
+                    vm.notifySuccess("Backup Tersimpan", "File backup JSON berhasil disimpan.")
+                } else {
+                    vm.notifyError("Backup Gagal", result.exceptionOrNull()?.message ?: "Gagal menulis file.")
                 }
             }
 
             val openBackupLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.OpenDocument()
             ) { uri ->
-                if (uri != null) {
-                    val content = runCatching {
-                        contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                    }.getOrNull()
-                    if (!content.isNullOrBlank()) {
-                        vm.restoreFromJsonContent(content)
+                if (uri == null) {
+                    vm.notifyInfo("Pemulihan Dibatalkan", "Tidak ada file backup yang dipilih.")
+                    return@rememberLauncherForActivityResult
+                }
+                val contentRes = runCatching {
+                    contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                }
+                val text = contentRes.getOrNull()
+                if (text.isNullOrBlank()) {
+                    vm.notifyError("Gagal Membaca File", "File yang dipilih kosong atau tidak dapat dibaca.")
+                } else {
+                    vm.restoreFromJsonContent(text)
+                }
+            }
+
+            val installPermissionLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.StartActivityForResult()
+            ) {
+                val apkPath = pendingInstallApkPath
+                pendingInstallApkPath = null
+                if (apkPath != null && app.updateManager.canRequestPackageInstalls()) {
+                    val file = File(apkPath)
+                    if (file.exists()) {
+                        startActivity(app.updateManager.buildInstallApkIntent(file))
+                    } else {
+                        vm.notifyError("File APK Hilang", "Silakan unduh ulang pembaruan.")
                     }
+                } else if (apkPath != null) {
+                    vm.notifyError("Izin Diperlukan", "Aktifkan 'Izinkan dari sumber ini' untuk memasang pembaruan.")
                 }
             }
 
@@ -251,20 +288,18 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
+            LaunchedEffect(state.isReady, isUnlocked, state.autoCheckUpdates, state.autoDownloadUpdates) {
+                if (state.isReady && isUnlocked && state.autoCheckUpdates) {
+                    vm.runStartupUpdateCheck(
+                        autoCheckEnabled = state.autoCheckUpdates,
+                        autoDownloadEnabled = state.autoDownloadUpdates
+                    )
+                }
+            }
+
             LaunchedEffect(Unit) {
                 vm.events.collect { event ->
                     when (event) {
-                        is UiEvent.ShowMessage -> {
-                            snackbarHostState.currentSnackbarData?.dismiss()
-                            val res = snackbarHostState.showSnackbar(
-                                message = event.message,
-                                actionLabel = if (event.undoTx != null) "Urungkan" else null,
-                                duration = SnackbarDuration.Short
-                            )
-                            if (res == SnackbarResult.ActionPerformed && event.undoTx != null) {
-                                vm.restoreTransaction(event.undoTx)
-                            }
-                        }
                         is UiEvent.ShareCsv -> {
                             suppressRelock = true
                             shareCsvText(event.csvContent)
@@ -272,12 +307,28 @@ class MainActivity : FragmentActivity() {
                         is UiEvent.SaveBackupFile -> {
                             suppressRelock = true
                             pendingBackupJson = event.jsonContent
-                            val fileName = "moneytracker-backup-${LocalDate.now()}.json"
-                            saveBackupLauncher.launch(fileName)
+                            saveBackupLauncher.launch("moneytracker-backup-${LocalDate.now()}.json")
                         }
                         UiEvent.PickRestoreFile -> {
                             suppressRelock = true
                             openBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                        }
+                        is UiEvent.InstallApkFile -> {
+                            val apkFile = File(event.apkPath)
+                            if (!apkFile.exists()) {
+                                vm.notifyError("File Tidak Ada", "Berkas APK pembaruan tidak ditemukan.")
+                            } else if (!app.updateManager.canRequestPackageInstalls()) {
+                                suppressRelock = true
+                                pendingInstallApkPath = event.apkPath
+                                installPermissionLauncher.launch(app.updateManager.buildInstallPermissionIntent())
+                                vm.notifyInfo(
+                                    "Izin Pemasangan",
+                                    "Izinkan pemasangan aplikasi dari MoneyTracker untuk melanjutkan."
+                                )
+                            } else {
+                                suppressRelock = true
+                                startActivity(app.updateManager.buildInstallApkIntent(apkFile))
+                            }
                         }
                     }
                 }
@@ -311,11 +362,12 @@ class MainActivity : FragmentActivity() {
                     onSelectBar = vm::selectChartBar,
                     onOpenSheet = vm::openSheet,
                     onCloseSheet = vm::closeSheet,
+                    onDismissNotification = vm::dismissNotification,
+                    onNotificationAction = vm::handleNotificationAction,
                     onSaveAccount = vm::saveAccount,
                     onDeleteAccount = vm::deleteAccount,
                     onSaveCategory = vm::saveCategory,
                     onDeleteCategory = vm::deleteCategory,
-                    onAddBasicCategories = vm::addBasicCategories,
                     onUpdateBudgetCap = vm::updateBudgetCap,
                     onSaveTransaction = vm::saveTransaction,
                     onDeleteTransaction = vm::deleteTransaction,
@@ -344,6 +396,11 @@ class MainActivity : FragmentActivity() {
                     onToggleBiometric = vm::setBiometricLock,
                     onToggleQuickActionsHome = vm::setShowQuickActionsOnHome,
                     onToggleBudgetHome = vm::setShowBudgetOnHome,
+                    onToggleAutoCheckUpdates = vm::setAutoCheckUpdates,
+                    onToggleAutoDownloadUpdates = vm::setAutoDownloadUpdates,
+                    onCheckUpdates = { vm.checkForUpdates(manual = true) },
+                    onDownloadUpdate = { vm.startDownloadAndInstall() },
+                    onInstallUpdate = vm::triggerInstallDownloadedApk,
                     onResetAllData = vm::resetAllData,
                     onShareCsv = vm::shareCsv,
                     onExportBackup = vm::triggerExportBackup,
@@ -362,7 +419,6 @@ class MainActivity : FragmentActivity() {
                 } else {
                     MoneyTrackerScaffold(
                         state = state,
-                        snackbarHostState = snackbarHostState,
                         actions = actions
                     )
                 }
@@ -444,7 +500,6 @@ private fun BiometricLockGate(onUnlockClick: () -> Unit) {
 @Composable
 fun MoneyTrackerScaffold(
     state: MoneyTrackerUiState,
-    snackbarHostState: SnackbarHostState,
     actions: MoneyActions
 ) {
     val c = MoneyTheme.colors
@@ -453,107 +508,115 @@ fun MoneyTrackerScaffold(
         actions.onSelectTab(MainTab.BERANDA)
     }
 
-    Scaffold(
-        containerColor = c.surfaceLowest,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = {
-            SnackbarHost(hostState = snackbarHostState) { data ->
-                Snackbar(
-                    snackbarData = data,
-                    containerColor = c.onSurface,
-                    contentColor = c.surfaceLowest,
-                    actionColor = c.headerArc,
-                    shape = RoundedCornerShape(11.dp)
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = c.surfaceLowest,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            bottomBar = {
+                MoneyBottomNavBar(
+                    activeTab = state.activeTab,
+                    unpaidCreditCount = state.unpaidCreditStatementsCount,
+                    onSelectTab = actions.onSelectTab
                 )
             }
-        },
-        bottomBar = {
-            MoneyBottomNavBar(
-                activeTab = state.activeTab,
-                unpaidCreditCount = state.unpaidCreditStatementsCount,
-                onSelectTab = actions.onSelectTab
-            )
-        }
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(bottom = innerPadding.calculateBottomPadding())
-        ) {
-            when (state.activeTab) {
-                MainTab.BERANDA -> BerandaScreen(
-                    state = state,
-                    onSelectPocket = actions.onSelectPocket,
-                    onTogglePrivacy = actions.onTogglePrivacy,
-                    onQuickAction = actions.onQuickAction,
-                    onNavigateTab = actions.onSelectTab,
-                    onOpenTransaction = { tx -> actions.onOpenSheet(ActiveSheet.TransactionDetail(tx)) },
-                    onOpenBills = { actions.onOpenSheet(ActiveSheet.RecurringBills) },
-                    onAddAccount = { actions.onOpenSheet(ActiveSheet.AddOrEditAccount(null)) },
-                    onEditAccount = { acc -> actions.onOpenSheet(ActiveSheet.AddOrEditAccount(acc)) },
-                    onEditBudget = { env -> actions.onOpenSheet(ActiveSheet.EditBudget(env)) },
-                    onOpenCategories = { actions.onOpenSheet(ActiveSheet.ManageCategories) },
-                    onOpenProfile = { actions.onOpenSheet(ActiveSheet.EditProfile) },
-                    onAddExpense = { actions.onOpenAddTransaction(TxType.EXPENSE) },
-                    onAddIncome = { actions.onOpenAddTransaction(TxType.INCOME) },
-                    onPayFacility = { stmt -> actions.onOpenSheet(ActiveSheet.PayFacilityBill(stmt)) },
-                    onAddFacility = { actions.onOpenSheet(ActiveSheet.AddOrEditFacility(null, CreditFacilityKind.CREDIT_CARD)) }
-                )
-                MainTab.RIWAYAT -> RiwayatScreen(
-                    state = state,
-                    onStepCycle = actions.onStepCycle,
-                    onUpdateQuery = actions.onUpdateQuery,
-                    onSelectType = actions.onSelectRiwayatType,
-                    onSelectAccount = actions.onSelectRiwayatAccount,
-                    onSelectCategory = actions.onSelectRiwayatCategory,
-                    onOpenTransaction = { tx -> actions.onOpenSheet(ActiveSheet.TransactionDetail(tx)) },
-                    onAddTransaction = { actions.onOpenAddTransaction(TxType.EXPENSE) },
-                    onExportCsv = { actions.onOpenSheet(ActiveSheet.CsvExport) }
-                )
-                MainTab.CICILAN -> CicilanScreen(
-                    state = state,
-                    onStepCycle = actions.onStepCycle,
-                    onAddFacility = { kind -> actions.onOpenSheet(ActiveSheet.AddOrEditFacility(null, kind)) },
-                    onEditFacility = { fac -> actions.onOpenSheet(ActiveSheet.AddOrEditFacility(fac, fac.kind)) },
-                    onOpenFacilityDetail = { facId -> actions.onOpenSheet(ActiveSheet.FacilityDetail(facId)) },
-                    onAddPlan = { facId, kind ->
-                        if (facId != null) {
-                            actions.onOpenSheet(ActiveSheet.AddOrEditCreditPlan(defaultFacilityId = facId, defaultKind = kind))
-                        } else {
-                            actions.onOpenAddCreditPlan(kind)
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(bottom = innerPadding.calculateBottomPadding())
+            ) {
+                when (state.activeTab) {
+                    MainTab.BERANDA -> BerandaScreen(
+                        state = state,
+                        onSelectPocket = actions.onSelectPocket,
+                        onTogglePrivacy = actions.onTogglePrivacy,
+                        onQuickAction = actions.onQuickAction,
+                        onNavigateTab = actions.onSelectTab,
+                        onOpenTransaction = { tx -> actions.onOpenSheet(ActiveSheet.TransactionDetail(tx)) },
+                        onOpenBills = { actions.onOpenSheet(ActiveSheet.DueAlerts) },
+                        onAddAccount = { actions.onOpenSheet(ActiveSheet.AddOrEditAccount(null)) },
+                        onEditAccount = { acc -> actions.onOpenSheet(ActiveSheet.AddOrEditAccount(acc)) },
+                        onEditBudget = { env -> actions.onOpenSheet(ActiveSheet.EditBudget(env)) },
+                        onOpenCategories = { actions.onOpenSheet(ActiveSheet.ManageCategories) },
+                        onOpenProfile = { actions.onOpenSheet(ActiveSheet.EditProfile) },
+                        onAddExpense = { actions.onOpenAddTransaction(TxType.EXPENSE) },
+                        onAddIncome = { actions.onOpenAddTransaction(TxType.INCOME) },
+                        onPayFacility = { stmt -> actions.onOpenSheet(ActiveSheet.PayFacilityBill(stmt)) },
+                        onAddFacility = { actions.onOpenSheet(ActiveSheet.AddOrEditFacility(null, CreditFacilityKind.CREDIT_CARD)) }
+                    )
+                    MainTab.RIWAYAT -> RiwayatScreen(
+                        state = state,
+                        onStepCycle = actions.onStepCycle,
+                        onUpdateQuery = actions.onUpdateQuery,
+                        onSelectType = actions.onSelectRiwayatType,
+                        onSelectAccount = actions.onSelectRiwayatAccount,
+                        onSelectCategory = actions.onSelectRiwayatCategory,
+                        onOpenTransaction = { tx -> actions.onOpenSheet(ActiveSheet.TransactionDetail(tx)) },
+                        onAddTransaction = { actions.onOpenAddTransaction(TxType.EXPENSE) },
+                        onExportCsv = { actions.onOpenSheet(ActiveSheet.CsvExport) }
+                    )
+                    MainTab.CICILAN -> CicilanScreen(
+                        state = state,
+                        onStepCycle = actions.onStepCycle,
+                        onAddFacility = { kind -> actions.onOpenSheet(ActiveSheet.AddOrEditFacility(null, kind)) },
+                        onEditFacility = { fac -> actions.onOpenSheet(ActiveSheet.AddOrEditFacility(fac, fac.kind)) },
+                        onOpenFacilityDetail = { facId -> actions.onOpenSheet(ActiveSheet.FacilityDetail(facId)) },
+                        onAddPlan = { facId, kind ->
+                            if (facId != null) {
+                                actions.onOpenSheet(ActiveSheet.AddOrEditCreditPlan(defaultFacilityId = facId, defaultKind = kind))
+                            } else {
+                                actions.onOpenAddCreditPlan(kind)
+                            }
+                        },
+                        onEditPlan = { plan ->
+                            actions.onOpenSheet(ActiveSheet.AddOrEditCreditPlan(defaultFacilityId = plan.facilityId, defaultKind = plan.kind, editing = plan))
+                        },
+                        onPayStatement = { stmt -> actions.onOpenSheet(ActiveSheet.PayFacilityBill(stmt)) },
+                        onOpenRecurringBills = { actions.onOpenSheet(ActiveSheet.RecurringBills) },
+                        onOpenDebts = { actions.onOpenSheet(ActiveSheet.Debts) }
+                    )
+                    MainTab.ANALISIS -> CatatanScreen(
+                        state = state,
+                        onSelectChartMode = actions.onSelectChartMode,
+                        onSelectBar = actions.onSelectBar,
+                        onStepCycle = actions.onStepCycle,
+                        onEditBudget = { env -> actions.onOpenSheet(ActiveSheet.EditBudget(env)) },
+                        onManageCategories = { actions.onOpenSheet(ActiveSheet.ManageCategories) },
+                        onAddCategory = {
+                            actions.onOpenSheet(
+                                ActiveSheet.AddOrEditCategory(editing = null, defaultIncome = false, returnToManage = false)
+                            )
                         }
-                    },
-                    onEditPlan = { plan ->
-                        actions.onOpenSheet(ActiveSheet.AddOrEditCreditPlan(defaultFacilityId = plan.facilityId, defaultKind = plan.kind, editing = plan))
-                    },
-                    onPayStatement = { stmt -> actions.onOpenSheet(ActiveSheet.PayFacilityBill(stmt)) },
-                    onOpenRecurringBills = { actions.onOpenSheet(ActiveSheet.RecurringBills) },
-                    onOpenDebts = { actions.onOpenSheet(ActiveSheet.Debts) }
-                )
-                MainTab.ANALISIS -> CatatanScreen(
-                    state = state,
-                    onSelectChartMode = actions.onSelectChartMode,
-                    onSelectBar = actions.onSelectBar,
-                    onStepCycle = actions.onStepCycle,
-                    onEditBudget = { env -> actions.onOpenSheet(ActiveSheet.EditBudget(env)) },
-                    onManageCategories = { actions.onOpenSheet(ActiveSheet.ManageCategories) },
-                    onAddCategory = {
-                        actions.onOpenSheet(
-                            ActiveSheet.AddOrEditCategory(editing = null, defaultIncome = false, returnToManage = false)
-                        )
-                    }
-                )
-                MainTab.AKUN -> AkunScreen(
-                    state = state,
-                    onOpenSheet = actions.onOpenSheet,
-                    onSelectPalette = actions.onSelectPalette,
-                    onSelectTheme = actions.onSelectTheme,
-                    onToggleBiometric = actions.onToggleBiometric,
-                    onToggleQuickActionsHome = actions.onToggleQuickActionsHome,
-                    onToggleBudgetHome = actions.onToggleBudgetHome,
-                    onTogglePrivacy = actions.onTogglePrivacy
-                )
+                    )
+                    MainTab.AKUN -> AkunScreen(
+                        state = state,
+                        onOpenSheet = actions.onOpenSheet,
+                        onSelectPalette = actions.onSelectPalette,
+                        onSelectTheme = actions.onSelectTheme,
+                        onToggleBiometric = actions.onToggleBiometric,
+                        onToggleQuickActionsHome = actions.onToggleQuickActionsHome,
+                        onToggleBudgetHome = actions.onToggleBudgetHome,
+                        onToggleAutoCheckUpdates = actions.onToggleAutoCheckUpdates,
+                        onToggleAutoDownloadUpdates = actions.onToggleAutoDownloadUpdates,
+                        onCheckUpdates = actions.onCheckUpdates,
+                        onDownloadOrInstallUpdate = {
+                            if (state.updateState.downloadedApkPath != null) actions.onInstallUpdate()
+                            else actions.onDownloadUpdate()
+                        },
+                        onTogglePrivacy = actions.onTogglePrivacy
+                    )
+                }
             }
+        }
+
+        if (state.activeSheet == null) {
+            ActionOverlayBanner(
+                notification = state.overlayNotification,
+                onActionClick = actions.onNotificationAction,
+                onDismiss = actions.onDismissNotification,
+                applyStatusBarPadding = true,
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
         }
     }
 
@@ -561,11 +624,12 @@ fun MoneyTrackerScaffold(
         state = state,
         onDismiss = actions.onCloseSheet,
         onOpenSheet = actions.onOpenSheet,
+        onDismissNotification = actions.onDismissNotification,
+        onNotificationAction = actions.onNotificationAction,
         onSaveAccount = actions.onSaveAccount,
         onDeleteAccount = actions.onDeleteAccount,
         onSaveCategory = actions.onSaveCategory,
         onDeleteCategory = actions.onDeleteCategory,
-        onAddBasicCategories = actions.onAddBasicCategories,
         onUpdateBudgetCap = actions.onUpdateBudgetCap,
         onSaveTransaction = actions.onSaveTransaction,
         onDeleteTransaction = actions.onDeleteTransaction,
@@ -592,7 +656,12 @@ fun MoneyTrackerScaffold(
         onResetAllData = actions.onResetAllData,
         onShareCsv = actions.onShareCsv,
         onExportBackup = actions.onExportBackup,
-        onImportBackup = actions.onImportBackup
+        onImportBackup = actions.onImportBackup,
+        onCheckUpdates = actions.onCheckUpdates,
+        onDownloadUpdate = actions.onDownloadUpdate,
+        onInstallUpdate = actions.onInstallUpdate,
+        onToggleAutoCheckUpdates = actions.onToggleAutoCheckUpdates,
+        onToggleAutoDownloadUpdates = actions.onToggleAutoDownloadUpdates
     )
 }
 
@@ -690,7 +759,6 @@ private fun MoneyTrackerEmptyPreview() {
     MoneyTrackerTheme(palette = AppPalette.ONYX, themePreference = ThemePreference.LIGHT) {
         MoneyTrackerScaffold(
             state = state,
-            snackbarHostState = remember { SnackbarHostState() },
             actions = MoneyActions()
         )
     }

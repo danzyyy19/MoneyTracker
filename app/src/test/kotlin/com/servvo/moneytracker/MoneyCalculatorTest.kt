@@ -1,8 +1,10 @@
 package com.servvo.moneytracker
 
+import androidx.compose.ui.text.AnnotatedString
 import com.servvo.moneytracker.domain.Account
 import com.servvo.moneytracker.domain.AccountKind
 import com.servvo.moneytracker.domain.AdminFeeMode
+import com.servvo.moneytracker.domain.AppUpdateParser
 import com.servvo.moneytracker.domain.BackupPayload
 import com.servvo.moneytracker.domain.BackupSerializer
 import com.servvo.moneytracker.domain.CategoryIconKey
@@ -19,9 +21,13 @@ import com.servvo.moneytracker.domain.RecurringBill
 import com.servvo.moneytracker.domain.SavingsGoal
 import com.servvo.moneytracker.domain.TransactionRecord
 import com.servvo.moneytracker.domain.TxType
+import com.servvo.moneytracker.ui.components.ThousandSeparatorTransformation
+import com.servvo.moneytracker.ui.components.sanitizeNumericInput
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneId
@@ -39,6 +45,70 @@ class MoneyCalculatorTest {
         assertEquals("-Rp ••••••", MoneyCalculator.formatMoney(-28_000L, signed = true, masked = true))
         assertEquals("S$ 1.250", MoneyCalculator.formatMoney(1_250L, currencySymbol = "S$"))
         assertEquals("+$ 500", MoneyCalculator.formatMoney(500L, currencySymbol = "$", signed = true))
+    }
+
+    @Test
+    fun thousandSeparatorTransformation_formatsAndMapsOffsetsSafely() {
+        val tf = ThousandSeparatorTransformation()
+
+        assertEquals("1234567890", sanitizeNumericInput("1.234.567.890"))
+        assertEquals("-1500000", sanitizeNumericInput("-1.500.000", allowNegative = true))
+        assertEquals("1500000", sanitizeNumericInput("-1.500.000", allowNegative = false))
+
+        val samples = listOf("", "1", "12", "123", "1234", "123456", "1234567", "15000000", "-1", "-1234", "-1500000")
+        val expected = listOf("", "1", "12", "123", "1.234", "123.456", "1.234.567", "15.000.000", "-1", "-1.234", "-1.500.000")
+
+        samples.forEachIndexed { idx, raw ->
+            val res = tf.filter(AnnotatedString(raw))
+            assertEquals(expected[idx], res.text.text)
+
+            var prevTrans = -1
+            for (i in 0..raw.length) {
+                val mapped = res.offsetMapping.originalToTransformed(i)
+                assertTrue("orig->trans out of bounds for '$raw' at $i", mapped in 0..res.text.text.length)
+                assertTrue("orig->trans non-monotonic for '$raw'", mapped >= prevTrans)
+                prevTrans = mapped
+            }
+
+            var prevOrig = -1
+            for (j in 0..res.text.text.length) {
+                val mapped = res.offsetMapping.transformedToOriginal(j)
+                assertTrue("trans->orig out of bounds for '${res.text.text}' at $j", mapped in 0..raw.length)
+                assertTrue("trans->orig non-monotonic for '${res.text.text}'", mapped >= prevOrig)
+                prevOrig = mapped
+            }
+        }
+    }
+
+    @Test
+    fun appUpdateParser_parsesReleaseAndComparesVersions() {
+        val json = """
+            {
+              "tag_name": "v2.2.0",
+              "name": "MoneyTracker v2.2.0",
+              "body": "Fitur baru",
+              "html_url": "https://github.com/danzyyy19/MoneyTracker/releases/tag/v2.2.0",
+              "assets": [
+                {
+                  "name": "MoneyTracker-v2.2.0.apk",
+                  "size": 2500000,
+                  "browser_download_url": "https://github.com/danzyyy19/MoneyTracker/releases/download/v2.2.0/MoneyTracker-v2.2.0.apk"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val release = AppUpdateParser.parseReleaseJson(json)
+        assertNotNull(release)
+        assertEquals("v2.2.0", release!!.tagName)
+        assertEquals(2_500_000L, release.apkSizeBytes)
+        assertTrue(release.apkDownloadUrl!!.endsWith("MoneyTracker-v2.2.0.apk"))
+
+        assertTrue(AppUpdateParser.isNewerVersion("v2.2.0", "2.1.0"))
+        assertTrue(AppUpdateParser.isNewerVersion("2.1.1", "2.1.0"))
+        assertTrue(AppUpdateParser.isNewerVersion("v3.0.0", "2.9.9"))
+        assertFalse(AppUpdateParser.isNewerVersion("v2.1.0", "2.1.0"))
+        assertFalse(AppUpdateParser.isNewerVersion("v2.0.0", "2.1.0"))
     }
 
     @Test
@@ -99,7 +169,6 @@ class MoneyCalculatorTest {
         )
 
         val plans = listOf(
-            // Item 1: 3.000.000 / 3 bln = 1.000.000/bln, 0% bunga, admin 15.000 tagihan ke-1
             CreditPlan(
                 id = "p1",
                 facilityId = "cc_tokped",
@@ -113,7 +182,6 @@ class MoneyCalculatorTest {
                 startYearMonth = "2026-11",
                 createdAtMillis = 1L
             ),
-            // Item 2: Loan on App 2.400.000 / 6 bln = 400.000 pokok + 1% bunga (24.000) + admin 60.000/6 (10.000) = 434.000/bln
             CreditPlan(
                 id = "p2",
                 facilityId = "cc_tokped",
@@ -131,7 +199,6 @@ class MoneyCalculatorTest {
 
         val novStmt = CreditCalculator.buildStatementForFacility(tokpedCard, plans, emptyList(), "2026-11")
         assertEquals(2, novStmt.activeDues.size)
-        // 1.015.000 + 434.000 = 1.449.000 + 5.000 biaya materai = 1.454.000
         assertEquals(1_449_000L, novStmt.installmentsSubtotal)
         assertEquals(5_000L, novStmt.statementFee)
         assertEquals(1_454_000L, novStmt.grossBill)
@@ -167,11 +234,6 @@ class MoneyCalculatorTest {
             createdAtMillis = 1L
         )
 
-        // Month 1 (2026-10): Gross = 1.000.000 + 5.000 = 1.005.000
-        // User OVERPAYS 1.205.000 -> Overpayment credit = 200.000!
-        // Month 2 (2026-11): Previous carry = -200.000, Installment = 1.000.000, Fee = 5.000 -> Gross = 805.000
-        // User UNDERPAYS 500.000 -> Underpayment remaining = 305.000!
-        // Month 3 (2026-12): Previous carry = +305.000, Installment = 1.000.000, Fee = 5.000 -> Gross = 1.310.000
         val payments = listOf(
             CreditPaymentRecord(1L, "cc_bca", "2026-10", 1_205_000L, "acc_1", null, 1L),
             CreditPaymentRecord(2L, "cc_bca", "2026-11", 500_000L, "acc_1", null, 2L)
@@ -180,6 +242,7 @@ class MoneyCalculatorTest {
         val octStmt = CreditCalculator.buildStatementForFacility(card, listOf(plan), payments, "2026-10")
         assertEquals(200_000L, octStmt.overpaymentCredit)
         assertEquals(0L, octStmt.remainingToPay)
+        assertEquals(1_800_000L, octStmt.usedPrincipalLimit)
 
         val novStmt = CreditCalculator.buildStatementForFacility(card, listOf(plan), payments, "2026-11")
         assertEquals(-200_000L, novStmt.previousCarry)
@@ -193,7 +256,7 @@ class MoneyCalculatorTest {
     }
 
     @Test
-    fun backupSerializer_roundTripsAllEntitiesCleanly() {
+    fun backupSerializer_roundTripsValidAndRejectsForeignJson() {
         val original = BackupPayload(
             formatVersion = 3,
             exportedAtMillis = 1764500000000L,
@@ -224,6 +287,13 @@ class MoneyCalculatorTest {
         val restored = BackupSerializer.decode(json)
         assertNotNull(restored)
         assertEquals(original, restored)
+
+        try {
+            BackupSerializer.decode("{\"hello\":\"world\"}")
+            fail("Expected foreign JSON to fail validation")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message!!.contains("MoneyTracker"))
+        }
     }
 
     @Test

@@ -507,8 +507,8 @@ fun BerandaScreen(
                                 )
                                 val statusLine = when {
                                     stmt.overpaymentCredit > 0L -> "Lebih bayar ${MoneyCalculator.formatMoney(stmt.overpaymentCredit, sym, masked = state.hideAmounts)}"
-                                    stmt.remainingToPay > 0L -> "Jatuh tempo ${CreditCalculator.formatShortDate(stmt.dueDate)} (${stmt.activeDues.size} item)"
-                                    else -> "Tidak ada tagihan belum dibayar"
+                                    stmt.remainingToPay > 0L -> "${stmt.activeDues.size} item, tempo ${CreditCalculator.formatShortDate(stmt.dueDate)}"
+                                    else -> "Lunas bulan ini"
                                 }
                                 Text(
                                     text = statusLine,
@@ -519,7 +519,10 @@ fun BerandaScreen(
                                 )
                             }
                             if (stmt.remainingToPay > 0L) {
-                                Column(horizontalAlignment = Alignment.End) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
                                     Text(
                                         text = MoneyCalculator.formatMoney(stmt.remainingToPay, sym, masked = state.hideAmounts),
                                         style = MaterialTheme.typography.titleSmall.copy(
@@ -528,15 +531,22 @@ fun BerandaScreen(
                                         ),
                                         color = c.error
                                     )
-                                    Text(
-                                        text = "Bayar",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = c.primary,
+                                    Box(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
+                                            .heightIn(min = 34.dp)
+                                            .clip(RoundedCornerShape(9.dp))
+                                            .background(c.primary)
                                             .clickable { onPayFacility(stmt) }
-                                            .padding(top = 2.dp)
-                                    )
+                                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "Bayar",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = c.onPrimary
+                                        )
+                                    }
                                 }
                             } else {
                                 Text(

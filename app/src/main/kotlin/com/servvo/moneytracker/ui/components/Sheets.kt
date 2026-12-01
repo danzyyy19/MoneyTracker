@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,6 +31,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -55,6 +56,7 @@ import com.servvo.moneytracker.domain.AdminFeeMode
 import com.servvo.moneytracker.domain.BudgetEnvelope
 import com.servvo.moneytracker.domain.CategoryIconKey
 import com.servvo.moneytracker.domain.CategoryItem
+import com.servvo.moneytracker.domain.CreditCalculator
 import com.servvo.moneytracker.domain.CreditFacility
 import com.servvo.moneytracker.domain.CreditFacilityKind
 import com.servvo.moneytracker.domain.CreditPlan
@@ -68,6 +70,7 @@ import com.servvo.moneytracker.domain.TransactionRecord
 import com.servvo.moneytracker.domain.TxType
 import com.servvo.moneytracker.ui.ActiveSheet
 import com.servvo.moneytracker.ui.MoneyTrackerUiState
+import com.servvo.moneytracker.ui.OverlayNotification
 import com.servvo.moneytracker.ui.theme.MoneyTheme
 import java.time.Instant
 import java.time.LocalTime
@@ -80,11 +83,12 @@ fun MoneyBottomSheets(
     state: MoneyTrackerUiState,
     onDismiss: () -> Unit,
     onOpenSheet: (ActiveSheet) -> Unit,
+    onDismissNotification: () -> Unit,
+    onNotificationAction: (OverlayNotification) -> Unit,
     onSaveAccount: (String?, String, String, String, AccountKind, Long) -> Unit,
     onDeleteAccount: (Account) -> Unit,
     onSaveCategory: (String?, String, Boolean, CategoryIconKey, Long, Boolean) -> Unit,
     onDeleteCategory: (CategoryItem) -> Unit,
-    onAddBasicCategories: () -> Unit,
     onUpdateBudgetCap: (String, String, Long) -> Unit,
     onSaveTransaction: (TransactionRecord?, TxType, Long, CategoryItem?, String, String, Long) -> Unit,
     onDeleteTransaction: (TransactionRecord) -> Unit,
@@ -111,7 +115,12 @@ fun MoneyBottomSheets(
     onResetAllData: () -> Unit,
     onShareCsv: (Boolean) -> Unit,
     onExportBackup: () -> Unit,
-    onImportBackup: () -> Unit
+    onImportBackup: () -> Unit,
+    onCheckUpdates: () -> Unit,
+    onDownloadUpdate: () -> Unit,
+    onInstallUpdate: () -> Unit,
+    onToggleAutoCheckUpdates: (Boolean) -> Unit,
+    onToggleAutoDownloadUpdates: (Boolean) -> Unit
 ) {
     val active = state.activeSheet ?: return
     val c = MoneyTheme.colors
@@ -124,231 +133,260 @@ fun MoneyBottomSheets(
         contentColor = c.onSurface,
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 20.dp)
-        ) {
-            when (active) {
-                is ActiveSheet.AddOrEditTransaction -> AddOrEditTransactionSheet(
-                    sheet = active,
-                    state = state,
-                    onSave = { type, amount, cat, accId, title, occurredAt ->
-                        onSaveTransaction(active.editing, type, amount, cat, accId, title, occurredAt)
-                    },
-                    onAddAccount = { onOpenSheet(ActiveSheet.AddOrEditAccount(null)) },
-                    onAddCategory = { isIncome ->
-                        onOpenSheet(ActiveSheet.AddOrEditCategory(editing = null, defaultIncome = isIncome, returnToManage = false))
-                    },
-                    onClose = onDismiss
-                )
-                is ActiveSheet.TransactionDetail -> TransactionDetailSheet(
-                    tx = active.tx,
-                    state = state,
-                    onEdit = {
-                        onOpenSheet(ActiveSheet.AddOrEditTransaction(initialType = active.tx.type, editing = active.tx))
-                    },
-                    onDelete = { onDeleteTransaction(active.tx) },
-                    onClose = onDismiss
-                )
-                ActiveSheet.Transfer -> TransferSheet(
-                    state = state,
-                    onTransfer = onTransfer,
-                    onAddAccount = { onOpenSheet(ActiveSheet.AddOrEditAccount(null)) },
-                    onClose = onDismiss
-                )
-                is ActiveSheet.AddOrEditAccount -> AddOrEditAccountSheet(
-                    editing = active.editing,
-                    currencySymbol = state.currencySymbol,
-                    onSave = { name, shortName, hint, kind, bal ->
-                        onSaveAccount(active.editing?.id, name, shortName, hint, kind, bal)
-                    },
-                    onDelete = { active.editing?.let(onDeleteAccount) },
-                    onClose = onDismiss
-                )
-                ActiveSheet.ManageCategories -> ManageCategoriesSheet(
-                    state = state,
-                    onAdd = { isInc ->
-                        onOpenSheet(ActiveSheet.AddOrEditCategory(editing = null, defaultIncome = isInc, returnToManage = true))
-                    },
-                    onEdit = { cat ->
-                        onOpenSheet(ActiveSheet.AddOrEditCategory(editing = cat, defaultIncome = cat.isIncome, returnToManage = true))
-                    },
-                    onDelete = onDeleteCategory,
-                    onAddStarter = onAddBasicCategories,
-                    onClose = onDismiss
-                )
-                is ActiveSheet.AddOrEditCategory -> AddOrEditCategorySheet(
-                    sheet = active,
-                    currencySymbol = state.currencySymbol,
-                    onSave = { name, isIncome, iconKey, cap ->
-                        onSaveCategory(active.editing?.id, name, isIncome, iconKey, cap, active.returnToManage)
-                    },
-                    onDelete = {
-                        active.editing?.let {
-                            onDeleteCategory(it)
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 22.dp)
+            ) {
+                when (active) {
+                    is ActiveSheet.AddOrEditTransaction -> AddOrEditTransactionSheet(
+                        sheet = active,
+                        state = state,
+                        onSave = { type, amount, cat, accId, title, occurredAt ->
+                            onSaveTransaction(active.editing, type, amount, cat, accId, title, occurredAt)
+                        },
+                        onAddAccount = { onOpenSheet(ActiveSheet.AddOrEditAccount(null)) },
+                        onAddCategory = { isIncome ->
+                            onOpenSheet(ActiveSheet.AddOrEditCategory(editing = null, defaultIncome = isIncome, returnToManage = false))
+                        },
+                        onClose = onDismiss
+                    )
+                    is ActiveSheet.TransactionDetail -> TransactionDetailSheet(
+                        tx = active.tx,
+                        state = state,
+                        onEdit = {
+                            onOpenSheet(ActiveSheet.AddOrEditTransaction(initialType = active.tx.type, editing = active.tx))
+                        },
+                        onDelete = { onDeleteTransaction(active.tx) },
+                        onClose = onDismiss
+                    )
+                    ActiveSheet.Transfer -> TransferSheet(
+                        state = state,
+                        onTransfer = onTransfer,
+                        onAddAccount = { onOpenSheet(ActiveSheet.AddOrEditAccount(null)) },
+                        onClose = onDismiss
+                    )
+                    is ActiveSheet.AddOrEditAccount -> AddOrEditAccountSheet(
+                        editing = active.editing,
+                        currencySymbol = state.currencySymbol,
+                        onSave = { name, shortName, hint, kind, bal ->
+                            onSaveAccount(active.editing?.id, name, shortName, hint, kind, bal)
+                        },
+                        onDelete = { active.editing?.let(onDeleteAccount) },
+                        onClose = onDismiss
+                    )
+                    ActiveSheet.ManageCategories -> ManageCategoriesSheet(
+                        state = state,
+                        onAdd = { isInc ->
+                            onOpenSheet(ActiveSheet.AddOrEditCategory(editing = null, defaultIncome = isInc, returnToManage = true))
+                        },
+                        onEdit = { cat ->
+                            onOpenSheet(ActiveSheet.AddOrEditCategory(editing = cat, defaultIncome = cat.isIncome, returnToManage = true))
+                        },
+                        onDelete = onDeleteCategory,
+                        onClose = onDismiss
+                    )
+                    is ActiveSheet.AddOrEditCategory -> AddOrEditCategorySheet(
+                        sheet = active,
+                        currencySymbol = state.currencySymbol,
+                        onSave = { name, isIncome, iconKey, cap ->
+                            onSaveCategory(active.editing?.id, name, isIncome, iconKey, cap, active.returnToManage)
+                        },
+                        onDelete = {
+                            active.editing?.let {
+                                onDeleteCategory(it)
+                                if (active.returnToManage) onOpenSheet(ActiveSheet.ManageCategories) else onDismiss()
+                            }
+                        },
+                        onClose = {
                             if (active.returnToManage) onOpenSheet(ActiveSheet.ManageCategories) else onDismiss()
                         }
-                    },
-                    onClose = {
-                        if (active.returnToManage) onOpenSheet(ActiveSheet.ManageCategories) else onDismiss()
-                    }
-                )
-                is ActiveSheet.EditBudget -> EditBudgetSheet(
-                    envelope = active.envelope,
-                    currencySymbol = state.currencySymbol,
-                    onSave = { cap ->
-                        onUpdateBudgetCap(active.envelope.category.id, active.envelope.category.name, cap)
-                    },
-                    onClose = onDismiss
-                )
-                is ActiveSheet.AddOrEditGoal -> AddOrEditGoalSheet(
-                    editing = active.editing,
-                    currencySymbol = state.currencySymbol,
-                    onSave = { name, target, saved, eta ->
-                        onSaveGoal(active.editing?.id, name, target, saved, eta)
-                    },
-                    onDelete = { active.editing?.let(onDeleteGoal) },
-                    onClose = onDismiss
-                )
-                is ActiveSheet.TopUpGoal -> TopUpGoalSheet(
-                    goal = active.goal,
-                    state = state,
-                    onTopUp = { accId, amt -> onTopUpGoal(active.goal, accId, amt) },
-                    onAddAccount = { onOpenSheet(ActiveSheet.AddOrEditAccount(null)) },
-                    onClose = onDismiss
-                )
-                ActiveSheet.RecurringBills -> RecurringBillsSheet(
-                    state = state,
-                    onAddBill = { onOpenSheet(ActiveSheet.AddOrEditBill(null)) },
-                    onEditBill = { bill -> onOpenSheet(ActiveSheet.AddOrEditBill(bill)) },
-                    onPayBill = onPayBill,
-                    onResetAll = onResetAllBills,
-                    onDeleteBill = onDeleteBill,
-                    onClose = onDismiss
-                )
-                is ActiveSheet.AddOrEditBill -> AddOrEditBillSheet(
-                    editing = active.editing,
-                    state = state,
-                    onSave = { title, due, amt, accId ->
-                        onSaveBill(active.editing?.id, title, due, amt, accId)
-                    },
-                    onDelete = {
-                        active.editing?.let(onDeleteBill)
-                        onOpenSheet(ActiveSheet.RecurringBills)
-                    },
-                    onClose = { onOpenSheet(ActiveSheet.RecurringBills) }
-                )
-                ActiveSheet.Debts -> DebtsSheet(
-                    state = state,
-                    onAddDebt = { onOpenSheet(ActiveSheet.AddOrEditDebt(null)) },
-                    onEditDebt = { debt -> onOpenSheet(ActiveSheet.AddOrEditDebt(debt)) },
-                    onInstallmentDebt = { debt -> onOpenSheet(ActiveSheet.PayDebtInstallment(debt)) },
-                    onSettleDebt = onSettleDebt,
-                    onDeleteDebt = onDeleteDebt,
-                    onClose = onDismiss
-                )
-                is ActiveSheet.AddOrEditDebt -> AddOrEditDebtSheet(
-                    editing = active.editing,
-                    currencySymbol = state.currencySymbol,
-                    onSave = { person, note, isRec, amt, dueLabel ->
-                        onSaveDebt(active.editing?.id, person, note, isRec, amt, dueLabel)
-                    },
-                    onDelete = {
-                        active.editing?.let(onDeleteDebt)
-                        onOpenSheet(ActiveSheet.Debts)
-                    },
-                    onClose = { onOpenSheet(ActiveSheet.Debts) }
-                )
-                is ActiveSheet.PayDebtInstallment -> PayDebtInstallmentSheet(
-                    debt = active.debt,
-                    currencySymbol = state.currencySymbol,
-                    onPay = { amt -> onPayDebtInstallment(active.debt, amt) },
-                    onClose = { onOpenSheet(ActiveSheet.Debts) }
-                )
-                is ActiveSheet.AddOrEditFacility -> AddOrEditFacilitySheet(
-                    editing = active.editing,
-                    defaultKind = active.defaultKind,
-                    currencySymbol = state.currencySymbol,
-                    onSave = { name, kind, limit, stmtDay, dueDays, fee, feeLabel, carry ->
-                        onSaveFacility(active.editing?.id, name, kind, limit, stmtDay, dueDays, fee, feeLabel, carry)
-                    },
-                    onDelete = { active.editing?.let(onDeleteFacility) },
-                    onClose = onDismiss
-                )
-                is ActiveSheet.FacilityDetail -> FacilityDetailSheet(
-                    facilityId = active.facilityId,
-                    state = state,
-                    onOpenSheet = onOpenSheet,
-                    onDeleteFacility = onDeleteFacility,
-                    onClose = onDismiss
-                )
-                is ActiveSheet.AddOrEditCreditPlan -> AddOrEditCreditPlanSheet(
-                    sheet = active,
-                    state = state,
-                    onSave = { facId, kind, title, principal, tenor, rate, admin, mode, startYm, disburseAcc ->
-                        onSaveCreditPlan(
-                            active.editing?.id, facId, kind, title, principal,
-                            tenor, rate, admin, mode, startYm, disburseAcc
-                        )
-                    },
-                    onDelete = {
-                        active.editing?.let {
-                            onDeleteCreditPlan(it)
-                            onDismiss()
-                        }
-                    },
-                    onAddFacility = {
-                        onOpenSheet(ActiveSheet.AddOrEditFacility(null, CreditFacilityKind.CREDIT_CARD))
-                    },
-                    onClose = onDismiss
-                )
-                is ActiveSheet.PayFacilityBill -> PayFacilityBillSheet(
-                    statement = active.statement,
-                    state = state,
-                    onPay = { amt, fromAcc -> onPayFacilityStatement(active.statement, amt, fromAcc) },
-                    onAddAccount = { onOpenSheet(ActiveSheet.AddOrEditAccount(null)) },
-                    onClose = onDismiss
-                )
-                ActiveSheet.EditProfile -> EditProfileSheet(
-                    currentName = state.displayName,
-                    currentSubtitle = state.ledgerSubtitle,
-                    onSave = onSaveProfile,
-                    onClose = onDismiss
-                )
-                ActiveSheet.PickCycleDay -> PickCycleDaySheet(
-                    currentDay = state.cycleStartDay,
-                    onSelect = onSetCycleDay,
-                    onClose = onDismiss
-                )
-                ActiveSheet.EditCurrency -> EditCurrencySheet(
-                    currentSymbol = state.currencySymbol,
-                    onSave = onSaveCurrency,
-                    onClose = onDismiss
-                )
-                ActiveSheet.BackupRestore -> BackupRestoreSheet(
-                    state = state,
-                    onExportBackup = onExportBackup,
-                    onImportBackup = onImportBackup,
-                    onClose = onDismiss
-                )
-                ActiveSheet.ConfirmResetData -> ConfirmResetDataSheet(
-                    onConfirm = onResetAllData,
-                    onClose = onDismiss
-                )
-                ActiveSheet.CsvExport -> CsvExportSheet(
-                    state = state,
-                    onShare = onShareCsv,
-                    onClose = onDismiss
-                )
-                ActiveSheet.AboutApp -> AboutAppSheet(
-                    onClose = onDismiss
-                )
+                    )
+                    is ActiveSheet.EditBudget -> EditBudgetSheet(
+                        envelope = active.envelope,
+                        currencySymbol = state.currencySymbol,
+                        onSave = { cap ->
+                            onUpdateBudgetCap(active.envelope.category.id, active.envelope.category.name, cap)
+                        },
+                        onClose = onDismiss
+                    )
+                    is ActiveSheet.AddOrEditGoal -> AddOrEditGoalSheet(
+                        editing = active.editing,
+                        currencySymbol = state.currencySymbol,
+                        onSave = { name, target, saved, eta ->
+                            onSaveGoal(active.editing?.id, name, target, saved, eta)
+                        },
+                        onDelete = { active.editing?.let(onDeleteGoal) },
+                        onClose = onDismiss
+                    )
+                    is ActiveSheet.TopUpGoal -> TopUpGoalSheet(
+                        goal = active.goal,
+                        state = state,
+                        onTopUp = { accId, amt -> onTopUpGoal(active.goal, accId, amt) },
+                        onAddAccount = { onOpenSheet(ActiveSheet.AddOrEditAccount(null)) },
+                        onClose = onDismiss
+                    )
+                    ActiveSheet.DueAlerts -> DueAlertsSheet(
+                        state = state,
+                        onPayFacility = { stmt -> onOpenSheet(ActiveSheet.PayFacilityBill(stmt)) },
+                        onPayBill = onPayBill,
+                        onManageBills = { onOpenSheet(ActiveSheet.RecurringBills) },
+                        onClose = onDismiss
+                    )
+                    ActiveSheet.RecurringBills -> RecurringBillsSheet(
+                        state = state,
+                        onAddBill = { onOpenSheet(ActiveSheet.AddOrEditBill(null)) },
+                        onEditBill = { bill -> onOpenSheet(ActiveSheet.AddOrEditBill(bill)) },
+                        onPayBill = onPayBill,
+                        onResetAll = onResetAllBills,
+                        onDeleteBill = onDeleteBill,
+                        onClose = onDismiss
+                    )
+                    is ActiveSheet.AddOrEditBill -> AddOrEditBillSheet(
+                        editing = active.editing,
+                        state = state,
+                        onSave = { title, due, amt, accId ->
+                            onSaveBill(active.editing?.id, title, due, amt, accId)
+                        },
+                        onDelete = {
+                            active.editing?.let(onDeleteBill)
+                            onOpenSheet(ActiveSheet.RecurringBills)
+                        },
+                        onClose = { onOpenSheet(ActiveSheet.RecurringBills) }
+                    )
+                    ActiveSheet.Debts -> DebtsSheet(
+                        state = state,
+                        onAddDebt = { onOpenSheet(ActiveSheet.AddOrEditDebt(null)) },
+                        onEditDebt = { debt -> onOpenSheet(ActiveSheet.AddOrEditDebt(debt)) },
+                        onInstallmentDebt = { debt -> onOpenSheet(ActiveSheet.PayDebtInstallment(debt)) },
+                        onSettleDebt = onSettleDebt,
+                        onDeleteDebt = onDeleteDebt,
+                        onClose = onDismiss
+                    )
+                    is ActiveSheet.AddOrEditDebt -> AddOrEditDebtSheet(
+                        editing = active.editing,
+                        currencySymbol = state.currencySymbol,
+                        onSave = { person, note, isRec, amt, dueLabel ->
+                            onSaveDebt(active.editing?.id, person, note, isRec, amt, dueLabel)
+                        },
+                        onDelete = {
+                            active.editing?.let(onDeleteDebt)
+                            onOpenSheet(ActiveSheet.Debts)
+                        },
+                        onClose = { onOpenSheet(ActiveSheet.Debts) }
+                    )
+                    is ActiveSheet.PayDebtInstallment -> PayDebtInstallmentSheet(
+                        debt = active.debt,
+                        currencySymbol = state.currencySymbol,
+                        onPay = { amt -> onPayDebtInstallment(active.debt, amt) },
+                        onClose = { onOpenSheet(ActiveSheet.Debts) }
+                    )
+                    is ActiveSheet.AddOrEditFacility -> AddOrEditFacilitySheet(
+                        editing = active.editing,
+                        defaultKind = active.defaultKind,
+                        currencySymbol = state.currencySymbol,
+                        onSave = { name, kind, limit, stmtDay, dueDays, fee, feeLabel, carry ->
+                            onSaveFacility(active.editing?.id, name, kind, limit, stmtDay, dueDays, fee, feeLabel, carry)
+                        },
+                        onDelete = { active.editing?.let(onDeleteFacility) },
+                        onClose = onDismiss
+                    )
+                    is ActiveSheet.FacilityDetail -> FacilityDetailSheet(
+                        facilityId = active.facilityId,
+                        state = state,
+                        onOpenSheet = onOpenSheet,
+                        onDeleteFacility = onDeleteFacility,
+                        onClose = onDismiss
+                    )
+                    is ActiveSheet.AddOrEditCreditPlan -> AddOrEditCreditPlanSheet(
+                        sheet = active,
+                        state = state,
+                        onSave = { facId, kind, title, principal, tenor, rate, admin, mode, startYm, disburseAcc ->
+                            onSaveCreditPlan(
+                                active.editing?.id, facId, kind, title, principal,
+                                tenor, rate, admin, mode, startYm, disburseAcc
+                            )
+                        },
+                        onDelete = {
+                            active.editing?.let {
+                                onDeleteCreditPlan(it)
+                                onDismiss()
+                            }
+                        },
+                        onAddFacility = {
+                            onOpenSheet(ActiveSheet.AddOrEditFacility(null, CreditFacilityKind.CREDIT_CARD))
+                        },
+                        onClose = onDismiss
+                    )
+                    is ActiveSheet.PayFacilityBill -> PayFacilityBillSheet(
+                        statement = active.statement,
+                        state = state,
+                        onPay = { amt, fromAcc -> onPayFacilityStatement(active.statement, amt, fromAcc) },
+                        onAddAccount = { onOpenSheet(ActiveSheet.AddOrEditAccount(null)) },
+                        onClose = onDismiss
+                    )
+                    ActiveSheet.EditProfile -> EditProfileSheet(
+                        currentName = state.displayName,
+                        currentSubtitle = state.ledgerSubtitle,
+                        onSave = onSaveProfile,
+                        onClose = onDismiss
+                    )
+                    ActiveSheet.PickCycleDay -> PickCycleDaySheet(
+                        currentDay = state.cycleStartDay,
+                        onSelect = onSetCycleDay,
+                        onClose = onDismiss
+                    )
+                    ActiveSheet.EditCurrency -> EditCurrencySheet(
+                        currentSymbol = state.currencySymbol,
+                        onSave = onSaveCurrency,
+                        onClose = onDismiss
+                    )
+                    ActiveSheet.BackupRestore -> BackupRestoreSheet(
+                        state = state,
+                        onExportBackup = onExportBackup,
+                        onImportBackup = onImportBackup,
+                        onClose = onDismiss
+                    )
+                    ActiveSheet.ConfirmResetData -> ConfirmResetDataSheet(
+                        onConfirm = onResetAllData,
+                        onClose = onDismiss
+                    )
+                    ActiveSheet.CsvExport -> CsvExportSheet(
+                        state = state,
+                        onShare = onShareCsv,
+                        onClose = onDismiss
+                    )
+                    ActiveSheet.ManualBook -> ManualBookSheet(
+                        onClose = onDismiss
+                    )
+                    ActiveSheet.AppUpdate -> AppUpdateSheet(
+                        state = state,
+                        onCheckNow = onCheckUpdates,
+                        onDownload = onDownloadUpdate,
+                        onInstall = onInstallUpdate,
+                        onToggleAutoCheck = onToggleAutoCheckUpdates,
+                        onToggleAutoDownload = onToggleAutoDownloadUpdates,
+                        onClose = onDismiss
+                    )
+                    ActiveSheet.AboutApp -> AboutAppSheet(
+                        versionName = state.updateState.currentVersionName,
+                        onClose = onDismiss
+                    )
+                }
             }
+
+            ActionOverlayBanner(
+                notification = state.overlayNotification,
+                onActionClick = onNotificationAction,
+                onDismiss = onDismissNotification,
+                applyStatusBarPadding = false,
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
         }
     }
 }
@@ -450,7 +488,6 @@ internal fun CleanTextField(
     value: String,
     onValueChange: (String) -> Unit,
     label: String,
-    placeholder: String = "",
     keyboardType: KeyboardType = KeyboardType.Text,
     modifier: Modifier = Modifier.fillMaxWidth()
 ) {
@@ -459,7 +496,6 @@ internal fun CleanTextField(
         value = value,
         onValueChange = onValueChange,
         label = { Text(label) },
-        placeholder = if (placeholder.isNotBlank()) ({ Text(placeholder) }) else null,
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         shape = RoundedCornerShape(11.dp),
@@ -479,12 +515,16 @@ internal fun AmountTextField(
     onValueChange: (String) -> Unit,
     label: String,
     currencySymbol: String,
+    allowNegative: Boolean = false,
     modifier: Modifier = Modifier.fillMaxWidth()
 ) {
     val c = MoneyTheme.colors
+    val transformation = remember { ThousandSeparatorTransformation() }
     OutlinedTextField(
         value = value,
-        onValueChange = onValueChange,
+        onValueChange = { raw ->
+            onValueChange(sanitizeNumericInput(raw, allowNegative = allowNegative))
+        },
         label = { Text(label) },
         prefix = {
             Text(
@@ -495,6 +535,7 @@ internal fun AmountTextField(
             )
         },
         singleLine = true,
+        visualTransformation = transformation,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         textStyle = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
         shape = RoundedCornerShape(11.dp),
@@ -545,8 +586,9 @@ private fun AddOrEditTransactionSheet(
     val matchingCategories = remember(state.categories, txType) {
         state.categories.filter { it.isIncome == (txType == TxType.INCOME) }
     }
-    var selectedCategoryId by remember(editing, matchingCategories) {
-        mutableStateOf(editing?.categoryId ?: matchingCategories.firstOrNull()?.id.orEmpty())
+    var selectedCategoryId by remember(editing, txType, matchingCategories) {
+        val candidate = editing?.categoryId?.takeIf { id -> matchingCategories.any { it.id == id } }
+        mutableStateOf(candidate ?: matchingCategories.firstOrNull()?.id.orEmpty())
     }
     var occurredMillis by remember(editing) {
         mutableLongStateOf(editing?.occurredAtMillis ?: System.currentTimeMillis())
@@ -586,7 +628,7 @@ private fun AddOrEditTransactionSheet(
     Spacer(Modifier.height(12.dp))
     AmountTextField(
         value = amountInput,
-        onValueChange = { amountInput = it.filter(Char::isDigit) },
+        onValueChange = { amountInput = it },
         label = "Nominal (${state.currencySymbol})",
         currencySymbol = state.currencySymbol
     )
@@ -595,8 +637,7 @@ private fun AddOrEditTransactionSheet(
     CleanTextField(
         value = titleInput,
         onValueChange = { titleInput = it },
-        label = "Catatan / Judul Transaksi",
-        placeholder = if (txType == TxType.EXPENSE) "Contoh: Makan siang" else "Contoh: Gaji bulanan"
+        label = "Catatan / Judul Transaksi"
     )
 
     Spacer(Modifier.height(12.dp))
@@ -751,11 +792,7 @@ private fun TransactionDetailSheet(
                 else -> MoneyCalculator.formatMoney(tx.signedAmount, sym, signed = true)
             },
             style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
-            color = when (tx.type) {
-                TxType.INCOME -> c.income
-                TxType.EXPENSE -> c.onSurface
-                TxType.TRANSFER -> c.onSurface
-            }
+            color = if (tx.type == TxType.INCOME) c.income else c.onSurface
         )
         HorizontalDivider(color = c.outlineVariant)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -852,7 +889,7 @@ private fun TransferSheet(
     Spacer(Modifier.height(12.dp))
     AmountTextField(
         value = amountInput,
-        onValueChange = { amountInput = it.filter(Char::isDigit) },
+        onValueChange = { amountInput = it },
         label = "Nominal Transfer (${state.currencySymbol})",
         currencySymbol = state.currencySymbol
     )
@@ -886,7 +923,7 @@ private fun AddOrEditAccountSheet(
 
     SheetHeader(
         title = if (editing == null) "Tambah Rekening / Dompet" else "Ubah ${editing.name}",
-        subtitle = "Kustomisasi nama bank, dompet digital, atau kas tunai",
+        subtitle = "Isi nama bank, dompet digital, atau kas tunai secara manual",
         onClose = onClose
     )
 
@@ -901,8 +938,7 @@ private fun AddOrEditAccountSheet(
     CleanTextField(
         value = name,
         onValueChange = { name = it },
-        label = "Nama Rekening / Bank",
-        placeholder = "Contoh: BCA Utama / GoPay / Kas Dompet"
+        label = "Nama Rekening / Bank"
     )
 
     Spacer(Modifier.height(10.dp))
@@ -910,15 +946,13 @@ private fun AddOrEditAccountSheet(
         CleanTextField(
             value = shortName,
             onValueChange = { shortName = it.take(8) },
-            label = "Singkatan Tab",
-            placeholder = "BCA",
+            label = "Singkatan Tab (Opsional)",
             modifier = Modifier.weight(1f)
         )
         CleanTextField(
             value = hint,
             onValueChange = { hint = it },
-            label = "Info / 4 Digit (Opsional)",
-            placeholder = "8821",
+            label = "Catatan / No. Belakang (Opsional)",
             modifier = Modifier.weight(1f)
         )
     }
@@ -926,9 +960,10 @@ private fun AddOrEditAccountSheet(
     Spacer(Modifier.height(10.dp))
     AmountTextField(
         value = balanceInput,
-        onValueChange = { balanceInput = it.filter { ch -> ch.isDigit() || ch == '-' } },
+        onValueChange = { balanceInput = it },
         label = "Saldo Saat Ini ($currencySymbol)",
-        currencySymbol = currencySymbol
+        currencySymbol = currencySymbol,
+        allowNegative = true
     )
 
     Spacer(Modifier.height(16.dp))
@@ -952,7 +987,6 @@ private fun ManageCategoriesSheet(
     onAdd: (Boolean) -> Unit,
     onEdit: (CategoryItem) -> Unit,
     onDelete: (CategoryItem) -> Unit,
-    onAddStarter: () -> Unit,
     onClose: () -> Unit
 ) {
     val c = MoneyTheme.colors
@@ -961,7 +995,7 @@ private fun ManageCategoriesSheet(
 
     SheetHeader(
         title = "Kategori & Pagu Anggaran",
-        subtitle = "Semua kategori dan batas pagu dapat dikustomisasi penuh",
+        subtitle = "Buat dan kelola kategori belanja maupun pemasukan Anda",
         onClose = onClose
     )
 
@@ -973,19 +1007,11 @@ private fun ManageCategoriesSheet(
     )
 
     Spacer(Modifier.height(10.dp))
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        PrimaryActionButton(
-            text = "+ Kategori Baru",
-            onClick = { onAdd(tabIdx == 1) },
-            modifier = Modifier.weight(1f)
-        )
-        if (state.categories.isEmpty()) {
-            SecondaryActionButton(
-                text = "Isi Dasar",
-                onClick = onAddStarter
-            )
-        }
-    }
+    PrimaryActionButton(
+        text = "+ Kategori Baru",
+        onClick = { onAdd(tabIdx == 1) },
+        modifier = Modifier.fillMaxWidth()
+    )
 
     Spacer(Modifier.height(12.dp))
     if (shown.isEmpty()) {
@@ -1066,15 +1092,14 @@ private fun AddOrEditCategorySheet(
     CleanTextField(
         value = name,
         onValueChange = { name = it },
-        label = "Nama Kategori",
-        placeholder = "Contoh: Belanja Bulanan"
+        label = "Nama Kategori"
     )
 
     if (!isIncome) {
         Spacer(Modifier.height(10.dp))
         AmountTextField(
             value = capInput,
-            onValueChange = { capInput = it.filter(Char::isDigit) },
+            onValueChange = { capInput = it },
             label = "Pagu Anggaran Bulanan Opsional ($currencySymbol)",
             currencySymbol = currencySymbol
         )
@@ -1131,7 +1156,7 @@ private fun EditBudgetSheet(
 
     AmountTextField(
         value = capInput,
-        onValueChange = { capInput = it.filter(Char::isDigit) },
+        onValueChange = { capInput = it },
         label = "Batas Pagu Bulanan ($currencySymbol)",
         currencySymbol = currencySymbol
     )
@@ -1154,7 +1179,7 @@ private fun EditBudgetSheet(
 }
 
 // ============================================================================
-// GOALS, RECURRING BILLS & DEBTS SHEETS
+// GOALS, DUE ALERTS, RECURRING BILLS & DEBTS SHEETS
 // ============================================================================
 
 @Composable
@@ -1168,7 +1193,9 @@ private fun AddOrEditGoalSheet(
     val c = MoneyTheme.colors
     var name by remember(editing) { mutableStateOf(editing?.name ?: "") }
     var targetInput by remember(editing) { mutableStateOf(editing?.targetAmount?.toString() ?: "") }
-    var savedInput by remember(editing) { mutableStateOf(editing?.savedAmount?.toString() ?: "0") }
+    var savedInput by remember(editing) {
+        mutableStateOf(if (editing != null && editing.savedAmount > 0L) editing.savedAmount.toString() else "")
+    }
     var eta by remember(editing) { mutableStateOf(editing?.etaLabel ?: "") }
 
     SheetHeader(
@@ -1176,13 +1203,13 @@ private fun AddOrEditGoalSheet(
         onClose = onClose
     )
 
-    CleanTextField(value = name, onValueChange = { name = it }, label = "Nama Target", placeholder = "Dana Darurat / Liburan")
+    CleanTextField(value = name, onValueChange = { name = it }, label = "Nama Target")
     Spacer(Modifier.height(10.dp))
-    AmountTextField(value = targetInput, onValueChange = { targetInput = it.filter(Char::isDigit) }, label = "Target Nominal ($currencySymbol)", currencySymbol = currencySymbol)
+    AmountTextField(value = targetInput, onValueChange = { targetInput = it }, label = "Target Nominal ($currencySymbol)", currencySymbol = currencySymbol)
     Spacer(Modifier.height(10.dp))
-    AmountTextField(value = savedInput, onValueChange = { savedInput = it.filter(Char::isDigit) }, label = "Dana Terkumpul Awal ($currencySymbol)", currencySymbol = currencySymbol)
+    AmountTextField(value = savedInput, onValueChange = { savedInput = it }, label = "Dana Terkumpul Awal Opsional ($currencySymbol)", currencySymbol = currencySymbol)
     Spacer(Modifier.height(10.dp))
-    CleanTextField(value = eta, onValueChange = { eta = it }, label = "Target Waktu (Opsional)", placeholder = "Des 2026")
+    CleanTextField(value = eta, onValueChange = { eta = it }, label = "Target Waktu Opsional")
 
     Spacer(Modifier.height(16.dp))
     PrimaryActionButton(
@@ -1231,7 +1258,7 @@ private fun TopUpGoalSheet(
     Spacer(Modifier.height(12.dp))
     AmountTextField(
         value = amountInput,
-        onValueChange = { amountInput = it.filter(Char::isDigit) },
+        onValueChange = { amountInput = it },
         label = "Nominal Tabungan (${state.currencySymbol})",
         currencySymbol = state.currencySymbol
     )
@@ -1240,6 +1267,105 @@ private fun TopUpGoalSheet(
     PrimaryActionButton(
         text = "Sisihkan Sekarang",
         onClick = { onTopUp(selectedAccountId, amountInput.toLongOrNull() ?: 0L) },
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+@Composable
+private fun DueAlertsSheet(
+    state: MoneyTrackerUiState,
+    onPayFacility: (FacilityStatement) -> Unit,
+    onPayBill: (RecurringBill, String?) -> Unit,
+    onManageBills: () -> Unit,
+    onClose: () -> Unit
+) {
+    val c = MoneyTheme.colors
+    val sym = state.currencySymbol
+    val unpaidStatements = state.currentFacilityStatements.filter { it.remainingToPay > 0L }
+    val unpaidBills = state.recurringBills.filter { !it.paid }
+
+    SheetHeader(
+        title = "Pengingat Jatuh Tempo",
+        subtitle = "Ringkasan tagihan Kartu Kredit, PayLater & tagihan rutin yang belum dibayar",
+        onClose = onClose
+    )
+
+    if (unpaidStatements.isEmpty() && unpaidBills.isEmpty()) {
+        Text(
+            text = "Tidak ada tagihan yang belum dibayar saat ini.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = c.onSurfaceVariant
+        )
+        Spacer(Modifier.height(12.dp))
+        SecondaryActionButton(
+            text = "Kelola Tagihan Rutin",
+            onClick = onManageBills,
+            modifier = Modifier.fillMaxWidth()
+        )
+        return
+    }
+
+    if (unpaidStatements.isNotEmpty()) {
+        Text("Kartu Kredit & PayLater (${unpaidStatements.size})", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+        Spacer(Modifier.height(6.dp))
+        unpaidStatements.forEachIndexed { idx, stmt ->
+            if (idx > 0) HorizontalDivider(color = c.outlineVariant)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                    Text(stmt.facility.name, style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+                    Text(
+                        text = "${MoneyCalculator.formatMoney(stmt.remainingToPay, sym, masked = state.hideAmounts)} • Tempo ${CreditCalculator.formatShortDate(stmt.dueDate)}",
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = c.error
+                    )
+                }
+                PrimaryActionButton(
+                    text = "Bayar",
+                    onClick = { onPayFacility(stmt) }
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+    }
+
+    if (unpaidBills.isNotEmpty()) {
+        Text("Tagihan Rutin Bulanan (${unpaidBills.size})", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+        Spacer(Modifier.height(6.dp))
+        unpaidBills.forEachIndexed { idx, bill ->
+            if (idx > 0) HorizontalDivider(color = c.outlineVariant)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                    Text(bill.title, style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+                    Text(
+                        text = "${MoneyCalculator.formatMoney(bill.amount, sym)} • ${bill.dueLabel}",
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = c.onSurfaceVariant
+                    )
+                }
+                SecondaryActionButton(
+                    text = "Bayar",
+                    onClick = { onPayBill(bill, bill.accountId.ifBlank { state.accounts.firstOrNull()?.id }) }
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+    }
+
+    SecondaryActionButton(
+        text = "Buka Semua Tagihan Rutin",
+        onClick = onManageBills,
         modifier = Modifier.fillMaxWidth()
     )
 }
@@ -1318,7 +1444,7 @@ private fun AddOrEditBillSheet(
 ) {
     val c = MoneyTheme.colors
     var title by remember(editing) { mutableStateOf(editing?.title ?: "") }
-    var dueLabel by remember(editing) { mutableStateOf(editing?.dueLabel ?: "Tiap tgl 10") }
+    var dueLabel by remember(editing) { mutableStateOf(editing?.dueLabel ?: "") }
     var amountInput by remember(editing) { mutableStateOf(editing?.amount?.toString() ?: "") }
     var accountId by remember(editing, state.accounts) {
         mutableStateOf(editing?.accountId?.takeIf { it.isNotBlank() } ?: state.accounts.firstOrNull()?.id.orEmpty())
@@ -1326,11 +1452,11 @@ private fun AddOrEditBillSheet(
 
     SheetHeader(title = if (editing == null) "Tambah Tagihan Rutin" else "Ubah Tagihan", onClose = onClose)
 
-    CleanTextField(value = title, onValueChange = { title = it }, label = "Nama Tagihan", placeholder = "Contoh: WiFi IndiHome / Listrik PLN")
+    CleanTextField(value = title, onValueChange = { title = it }, label = "Nama Tagihan")
     Spacer(Modifier.height(10.dp))
-    AmountTextField(value = amountInput, onValueChange = { amountInput = it.filter(Char::isDigit) }, label = "Nominal (${state.currencySymbol})", currencySymbol = state.currencySymbol)
+    AmountTextField(value = amountInput, onValueChange = { amountInput = it }, label = "Nominal (${state.currencySymbol})", currencySymbol = state.currencySymbol)
     Spacer(Modifier.height(10.dp))
-    CleanTextField(value = dueLabel, onValueChange = { dueLabel = it }, label = "Jadwal Jatuh Tempo", placeholder = "Tiap tgl 20")
+    CleanTextField(value = dueLabel, onValueChange = { dueLabel = it }, label = "Jadwal Jatuh Tempo Opsional")
 
     if (state.accounts.isNotEmpty()) {
         Spacer(Modifier.height(12.dp))
@@ -1472,13 +1598,13 @@ private fun AddOrEditDebtSheet(
     )
 
     Spacer(Modifier.height(10.dp))
-    CleanTextField(value = person, onValueChange = { person = it }, label = "Nama Pihak / Teman", placeholder = "Contoh: Budi")
+    CleanTextField(value = person, onValueChange = { person = it }, label = "Nama Pihak / Orang")
     Spacer(Modifier.height(10.dp))
-    AmountTextField(value = amountInput, onValueChange = { amountInput = it.filter(Char::isDigit) }, label = "Total Nominal ($currencySymbol)", currencySymbol = currencySymbol)
+    AmountTextField(value = amountInput, onValueChange = { amountInput = it }, label = "Total Nominal ($currencySymbol)", currencySymbol = currencySymbol)
     Spacer(Modifier.height(10.dp))
-    CleanTextField(value = note, onValueChange = { note = it }, label = "Keterangan", placeholder = "Pinjaman modal usaha")
+    CleanTextField(value = note, onValueChange = { note = it }, label = "Keterangan Opsional")
     Spacer(Modifier.height(10.dp))
-    CleanTextField(value = dueLabel, onValueChange = { dueLabel = it }, label = "Jatuh Tempo (Opsional)", placeholder = "25 Des 2026")
+    CleanTextField(value = dueLabel, onValueChange = { dueLabel = it }, label = "Jatuh Tempo Opsional")
 
     Spacer(Modifier.height(16.dp))
     PrimaryActionButton(
@@ -1501,7 +1627,7 @@ private fun PayDebtInstallmentSheet(
     onPay: (Long) -> Unit,
     onClose: () -> Unit
 ) {
-    var amountInput by remember(debt) { mutableStateOf(debt.remainingAmount.toString()) }
+    var amountInput by remember(debt) { mutableStateOf("") }
 
     SheetHeader(
         title = "Cicil ${debt.personName}",
@@ -1511,7 +1637,7 @@ private fun PayDebtInstallmentSheet(
 
     AmountTextField(
         value = amountInput,
-        onValueChange = { amountInput = it.filter(Char::isDigit) },
+        onValueChange = { amountInput = it },
         label = "Nominal Cicilan ($currencySymbol)",
         currencySymbol = currencySymbol
     )
@@ -1525,7 +1651,7 @@ private fun PayDebtInstallmentSheet(
 }
 
 // ============================================================================
-// PROFILE, SETTINGS, BACKUP & ABOUT SHEETS
+// PROFILE, SETTINGS, BACKUP, UPDATE & ABOUT SHEETS
 // ============================================================================
 
 @Composable
@@ -1541,7 +1667,7 @@ private fun EditProfileSheet(
     SheetHeader(title = "Profil Buku Kas", onClose = onClose)
     CleanTextField(value = name, onValueChange = { name = it }, label = "Nama Tampilan")
     Spacer(Modifier.height(10.dp))
-    CleanTextField(value = subtitle, onValueChange = { subtitle = it }, label = "Subjudul Buku Kas", placeholder = "Kas Pribadi / Keluarga")
+    CleanTextField(value = subtitle, onValueChange = { subtitle = it }, label = "Subjudul Buku Kas")
     Spacer(Modifier.height(16.dp))
     PrimaryActionButton(text = "Simpan Profil", onClick = { onSave(name, subtitle) }, modifier = Modifier.fillMaxWidth())
 }
@@ -1555,7 +1681,7 @@ private fun PickCycleDaySheet(
 ) {
     SheetHeader(
         title = "Tanggal Mulai Siklus Bulanan",
-        subtitle = "Sesuaikan dengan tanggal gajian (1 s/d 28)",
+        subtitle = "Pilih tanggal awal perhitungan bulanan (1 s/d 28)",
         onClose = onClose
     )
 
@@ -1573,7 +1699,6 @@ private fun PickCycleDaySheet(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EditCurrencySheet(
     currentSymbol: String,
@@ -1581,15 +1706,12 @@ private fun EditCurrencySheet(
     onClose: () -> Unit
 ) {
     var symbol by remember(currentSymbol) { mutableStateOf(currentSymbol) }
-    SheetHeader(title = "Simbol Mata Uang", onClose = onClose)
-
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf("Rp", "$", "USD", "SGD", "EUR", "JPY", "MYR").forEach { preset ->
-            SelectableChip(label = preset, selected = symbol == preset, onClick = { symbol = preset })
-        }
-    }
-    Spacer(Modifier.height(10.dp))
-    CleanTextField(value = symbol, onValueChange = { symbol = it.take(5) }, label = "Simbol Kustom")
+    SheetHeader(
+        title = "Simbol Mata Uang",
+        subtitle = "Ketik simbol mata uang yang digunakan pada nominal (misal Rp, IDR, USD)",
+        onClose = onClose
+    )
+    CleanTextField(value = symbol, onValueChange = { symbol = it.take(5) }, label = "Simbol Mata Uang")
     Spacer(Modifier.height(16.dp))
     PrimaryActionButton(text = "Simpan Mata Uang", onClick = { onSave(symbol) }, modifier = Modifier.fillMaxWidth())
 }
@@ -1695,10 +1817,149 @@ private fun ConfirmResetDataSheet(
 }
 
 @Composable
-private fun AboutAppSheet(onClose: () -> Unit) {
+private fun AppUpdateSheet(
+    state: MoneyTrackerUiState,
+    onCheckNow: () -> Unit,
+    onDownload: () -> Unit,
+    onInstall: () -> Unit,
+    onToggleAutoCheck: (Boolean) -> Unit,
+    onToggleAutoDownload: (Boolean) -> Unit,
+    onClose: () -> Unit
+) {
+    val c = MoneyTheme.colors
+    val up = state.updateState
+
+    SheetHeader(
+        title = "Pembaruan Aplikasi",
+        subtitle = "Versi terpasang saat ini: v${up.currentVersionName}",
+        onClose = onClose
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(c.surfaceLow)
+            .border(1.dp, c.outlineVariant, RoundedCornerShape(12.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(up.statusText, style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+
+        if (up.isDownloading) {
+            FlatProgressTrack(
+                progress = up.downloadProgressPct / 100f,
+                fillColor = c.primary
+            )
+            Text(
+                text = "Mengunduh APK: ${up.downloadProgressPct}%",
+                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                color = c.onSurfaceVariant
+            )
+        }
+
+        val rel = up.availableRelease
+        if (rel != null) {
+            HorizontalDivider(color = c.outlineVariant)
+            Text(
+                text = "Rilis Terbaru: ${rel.title}",
+                style = MaterialTheme.typography.titleSmall,
+                color = c.primary
+            )
+            if (rel.changelog.isNotBlank()) {
+                Text(
+                    text = rel.changelog,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.onSurfaceVariant
+                )
+            }
+        }
+    }
+
+    Spacer(Modifier.height(12.dp))
+    if (up.downloadedApkPath != null) {
+        PrimaryActionButton(
+            text = "Pasang Versi Baru Sekarang",
+            onClick = onInstall,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(8.dp))
+    } else if (up.availableRelease != null) {
+        PrimaryActionButton(
+            text = if (up.isDownloading) "Mengunduh (${up.downloadProgressPct}%)..." else "Unduh & Pasang ${up.availableRelease.tagName}",
+            enabled = !up.isDownloading,
+            onClick = onDownload,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(8.dp))
+    }
+
+    SecondaryActionButton(
+        text = if (up.isChecking) "Sedang Memeriksa..." else "Cek Pembaruan Sekarang",
+        onClick = onCheckNow,
+        modifier = Modifier.fillMaxWidth()
+    )
+
+    Spacer(Modifier.height(14.dp))
+    HorizontalDivider(color = c.outlineVariant)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onToggleAutoCheck(!state.autoCheckUpdates) }
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+            Text("Cek Pembaruan Otomatis", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+            Text(
+                text = "Periksa rilis terbaru otomatis setiap kali aplikasi dibuka",
+                style = MaterialTheme.typography.bodySmall,
+                color = c.onSurfaceVariant
+            )
+        }
+        Switch(
+            checked = state.autoCheckUpdates,
+            onCheckedChange = onToggleAutoCheck,
+            colors = SwitchDefaults.colors(checkedThumbColor = c.onPrimary, checkedTrackColor = c.primary)
+        )
+    }
+
+    HorizontalDivider(color = c.outlineVariant)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onToggleAutoDownload(!state.autoDownloadUpdates) }
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+            Text("Unduh Otomatis Versi Baru", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+            Text(
+                text = "Langsung unduh file APK terbaru ke cache jika ditemukan rilis lebih baru",
+                style = MaterialTheme.typography.bodySmall,
+                color = c.onSurfaceVariant
+            )
+        }
+        Switch(
+            checked = state.autoDownloadUpdates,
+            onCheckedChange = onToggleAutoDownload,
+            colors = SwitchDefaults.colors(checkedThumbColor = c.onPrimary, checkedTrackColor = c.primary)
+        )
+    }
+}
+
+@Composable
+private fun AboutAppSheet(
+    versionName: String,
+    onClose: () -> Unit
+) {
     val c = MoneyTheme.colors
     SheetHeader(
-        title = "MoneyTracker v2.0.0",
+        title = "MoneyTracker v$versionName",
         subtitle = "Manajemen Kas, Anggaran, Kartu Kredit, PayLater & Loan on App",
         onClose = onClose
     )
@@ -1712,12 +1973,12 @@ private fun AboutAppSheet(onClose: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
-            text = "100% Offline & Privasi Penuh",
+            text = "Data Keuangan 100% Lokal",
             style = MaterialTheme.typography.titleSmall,
             color = c.onSurface
         )
         Text(
-            text = "Seluruh data keuangan disimpan secara lokal di database SQLite/Room pada perangkat Anda tanpa server eksternal, tanpa iklan, dan tanpa pelacak.",
+            text = "Seluruh transaksi, saldo bank, dan catatan cicilan Anda disimpan sepenuhnya di SQLite/Room lokal perangkat tanpa server data pribadi, tanpa iklan, dan tanpa pelacak. Koneksi internet hanya digunakan bila Anda memeriksa atau mengunduh pembaruan aplikasi resmi.",
             style = MaterialTheme.typography.bodySmall,
             color = c.onSurfaceVariant
         )

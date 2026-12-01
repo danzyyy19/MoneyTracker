@@ -39,6 +39,7 @@ abstract class MoneyTrackerDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE transactions ADD COLUMN isCreditPayment INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE debt_records ADD COLUMN paidAmount INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE debt_records ADD COLUMN dueDateLabel TEXT NOT NULL DEFAULT ''")
+                db.execSQL("UPDATE debt_records SET paidAmount = amount WHERE settled = 1")
                 db.execSQL(
                     """
                     CREATE TABLE IF NOT EXISTS credit_facilities (

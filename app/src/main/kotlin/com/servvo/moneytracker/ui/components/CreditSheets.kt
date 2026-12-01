@@ -1,29 +1,24 @@
 package com.servvo.moneytracker.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -48,8 +43,8 @@ import com.servvo.moneytracker.ui.ActiveSheet
 import com.servvo.moneytracker.ui.MoneyTrackerUiState
 import com.servvo.moneytracker.ui.theme.MoneyTheme
 import java.time.YearMonth
+import kotlin.math.abs
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AddOrEditFacilitySheet(
     editing: CreditFacility?,
@@ -75,28 +70,16 @@ internal fun AddOrEditFacilitySheet(
         mutableStateOf(if (editing != null && editing.creditLimit > 0L) editing.creditLimit.toString() else "")
     }
     var statementDayInput by remember(editing) {
-        mutableStateOf((editing?.statementDay ?: 20).toString())
+        mutableStateOf(editing?.statementDay?.toString() ?: "")
     }
     var dueDaysInput by remember(editing) {
-        mutableStateOf((editing?.dueDaysAfterStatement ?: 15).toString())
+        mutableStateOf(editing?.dueDaysAfterStatement?.toString() ?: "")
     }
     var monthlyFeeInput by remember(editing) {
-        mutableStateOf(
-            when {
-                editing != null -> editing.monthlyFee.toString()
-                defaultKind == CreditFacilityKind.CREDIT_CARD -> "5000"
-                else -> "0"
-            }
-        )
+        mutableStateOf(if (editing != null && editing.monthlyFee > 0L) editing.monthlyFee.toString() else "")
     }
     var feeLabel by remember(editing) {
-        mutableStateOf(
-            editing?.feeLabel ?: if (defaultKind == CreditFacilityKind.CREDIT_CARD) {
-                "Biaya Materai / Tagihan"
-            } else {
-                "Biaya Layanan Bulanan"
-            }
-        )
+        mutableStateOf(editing?.feeLabel ?: "")
     }
     // 0 = Normal (0), 1 = Kurang Bayar (+), 2 = Lebih Bayar (-)
     var carryMode by remember(editing) {
@@ -111,72 +94,37 @@ internal fun AddOrEditFacilitySheet(
     var carryAmountInput by remember(editing) {
         mutableStateOf(
             if (editing != null && editing.initialCarryBalance != 0L) {
-                kotlin.math.abs(editing.initialCarryBalance).toString()
+                abs(editing.initialCarryBalance).toString()
             } else {
                 ""
             }
         )
     }
 
-    val presets = if (kind == CreditFacilityKind.CREDIT_CARD) {
-        listOf("Tokopedia Card", "BCA Card", "Mandiri Card", "BNI Card", "CIMB Niaga")
-    } else {
-        listOf("SPayLater", "GoPayLater", "Kredivo", "Traveloka PayLater", "Akulaku")
-    }
-
     SheetHeader(
         title = if (editing == null) "Tambah Kartu Kredit / PayLater" else "Atur ${editing.name}",
-        subtitle = "Semua cicilan pada kartu yang sama otomatis digabung per bulan",
+        subtitle = "Isi data kartu atau PayLater secara manual",
         onClose = onClose
     )
 
     SegmentedToggleRow(
         options = CreditFacilityKind.entries.map { it.label },
         selectedIndex = CreditFacilityKind.entries.indexOf(kind),
-        onSelect = { idx ->
-            val nextKind = CreditFacilityKind.entries[idx]
-            kind = nextKind
-            if (editing == null) {
-                if (nextKind == CreditFacilityKind.CREDIT_CARD && monthlyFeeInput == "0") {
-                    monthlyFeeInput = "5000"
-                    feeLabel = "Biaya Materai / Tagihan"
-                } else if (nextKind == CreditFacilityKind.PAYLATER && monthlyFeeInput == "5000") {
-                    monthlyFeeInput = "0"
-                    feeLabel = "Biaya Layanan Bulanan"
-                }
-            }
-        },
+        onSelect = { idx -> kind = CreditFacilityKind.entries[idx] },
         modifier = Modifier.fillMaxWidth()
     )
 
     Spacer(Modifier.height(12.dp))
-    SheetFieldLabel("Pilih Cepat atau Ketik Nama Kustom")
-    Spacer(Modifier.height(6.dp))
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        presets.forEach { preset ->
-            SelectableChip(
-                label = preset,
-                selected = name.equals(preset, ignoreCase = true),
-                onClick = { name = preset }
-            )
-        }
-    }
-
-    Spacer(Modifier.height(10.dp))
     CleanTextField(
         value = name,
         onValueChange = { name = it },
-        label = "Nama Kartu / PayLater",
-        placeholder = "Contoh: Tokopedia Card"
+        label = "Nama Kartu Kredit / PayLater"
     )
 
     Spacer(Modifier.height(10.dp))
     AmountTextField(
         value = limitInput,
-        onValueChange = { limitInput = it.filter(Char::isDigit) },
+        onValueChange = { limitInput = it },
         label = "Limit Kredit ($currencySymbol)",
         currencySymbol = currencySymbol
     )
@@ -188,39 +136,39 @@ internal fun AddOrEditFacilitySheet(
     ) {
         CleanTextField(
             value = statementDayInput,
-            onValueChange = { statementDayInput = it.filter(Char::isDigit).take(2) },
-            label = "Tgl Cetak (1-28)",
-            placeholder = "20",
+            onValueChange = { statementDayInput = sanitizeNumericInput(it, maxDigits = 2) },
+            label = "Tanggal Cetak (1–28)",
             keyboardType = KeyboardType.Number,
             modifier = Modifier.weight(1f)
         )
         CleanTextField(
             value = dueDaysInput,
-            onValueChange = { dueDaysInput = it.filter(Char::isDigit).take(2) },
+            onValueChange = { dueDaysInput = sanitizeNumericInput(it, maxDigits = 2) },
             label = "Jatuh Tempo (+Hari)",
-            placeholder = "15",
             keyboardType = KeyboardType.Number,
             modifier = Modifier.weight(1f)
         )
     }
 
-    val stmtDayPreview = (statementDayInput.toIntOrNull() ?: 20).coerceIn(1, 28)
-    val dueOffsetPreview = (dueDaysInput.toIntOrNull() ?: 15).coerceIn(1, 60)
-    Spacer(Modifier.height(4.dp))
-    Text(
-        text = "Tagihan terbit tgl $stmtDayPreview, jatuh tempo $dueOffsetPreview hari setelah tagihan muncul.",
-        style = MaterialTheme.typography.bodySmall,
-        color = c.onSurfaceVariant
-    )
+    val stmtDayVal = statementDayInput.toIntOrNull()
+    val dueDaysVal = dueDaysInput.toIntOrNull()
+    if (stmtDayVal != null && dueDaysVal != null && stmtDayVal in 1..28 && dueDaysVal in 1..60) {
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "Tagihan terbit tgl $stmtDayVal, jatuh tempo $dueDaysVal hari setelah tagihan muncul.",
+            style = MaterialTheme.typography.bodySmall,
+            color = c.onSurfaceVariant
+        )
+    }
 
-    Spacer(Modifier.height(12.dp))
+    Spacer(Modifier.height(10.dp))
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         AmountTextField(
             value = monthlyFeeInput,
-            onValueChange = { monthlyFeeInput = it.filter(Char::isDigit) },
+            onValueChange = { monthlyFeeInput = it },
             label = "Biaya Bulanan ($currencySymbol)",
             currencySymbol = currencySymbol,
             modifier = Modifier.weight(1f)
@@ -228,17 +176,22 @@ internal fun AddOrEditFacilitySheet(
         CleanTextField(
             value = feeLabel,
             onValueChange = { feeLabel = it },
-            label = "Nama Biaya",
-            placeholder = "Biaya Materai",
+            label = "Nama Biaya Bulanan",
             modifier = Modifier.weight(1f)
         )
     }
+    Spacer(Modifier.height(4.dp))
+    Text(
+        text = "Biaya bulanan (seperti materai Rp 5.000 pada kartu kredit) ditagihkan tiap ada tagihan aktif.",
+        style = MaterialTheme.typography.bodySmall,
+        color = c.onSurfaceVariant
+    )
 
     Spacer(Modifier.height(12.dp))
     SheetFieldLabel("Saldo Bawaan Awal (Opsional)")
     Spacer(Modifier.height(6.dp))
     SegmentedToggleRow(
-        options = listOf("Nol (Rp 0)", "Kurang Bayar", "Lebih Bayar"),
+        options = listOf("Nol", "Kurang Bayar", "Lebih Bayar"),
         selectedIndex = carryMode,
         onSelect = { carryMode = it },
         modifier = Modifier.fillMaxWidth()
@@ -248,7 +201,7 @@ internal fun AddOrEditFacilitySheet(
         Spacer(Modifier.height(8.dp))
         AmountTextField(
             value = carryAmountInput,
-            onValueChange = { carryAmountInput = it.filter(Char::isDigit) },
+            onValueChange = { carryAmountInput = it },
             label = if (carryMode == 1) "Sisa Tagihan Lalu ($currencySymbol)" else "Deposit Lebih Bayar ($currencySymbol)",
             currencySymbol = currencySymbol
         )
@@ -268,10 +221,10 @@ internal fun AddOrEditFacilitySheet(
                 name,
                 kind,
                 limitInput.toLongOrNull() ?: 0L,
-                (statementDayInput.toIntOrNull() ?: 20).coerceIn(1, 28),
-                (dueDaysInput.toIntOrNull() ?: 15).coerceIn(1, 60),
+                statementDayInput.toIntOrNull() ?: 0,
+                dueDaysInput.toIntOrNull() ?: 0,
                 monthlyFeeInput.toLongOrNull() ?: 0L,
-                feeLabel.trim().ifEmpty { "Biaya Tagihan" },
+                feeLabel.trim(),
                 signedCarry
             )
         },
@@ -304,7 +257,7 @@ internal fun FacilityDetailSheet(
     val facility = statement?.facility ?: state.facilitiesById[facilityId]
 
     if (facility == null || statement == null) {
-        onClose()
+        LaunchedEffect(facilityId) { onClose() }
         return
     }
 
@@ -495,7 +448,6 @@ internal fun FacilityDetailSheet(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AddOrEditCreditPlanSheet(
     sheet: ActiveSheet.AddOrEditCreditPlan,
@@ -549,19 +501,21 @@ internal fun AddOrEditCreditPlanSheet(
         mutableStateOf(editing?.principalAmount?.toString() ?: "")
     }
     var tenorInput by remember(editing) {
-        mutableStateOf((editing?.tenorMonths ?: 6).toString())
+        mutableStateOf(editing?.tenorMonths?.toString() ?: "")
     }
     var interestInput by remember(editing) {
         mutableStateOf(
-            if (editing != null) {
-                if (editing.interestRateMonthlyPct == 0.0) "0" else editing.interestRateMonthlyPct.toString()
+            if (editing != null && editing.interestRateMonthlyPct > 0.0) {
+                editing.interestRateMonthlyPct.toString()
             } else {
-                "0"
+                ""
             }
         )
     }
     var adminFeeInput by remember(editing) {
-        mutableStateOf(editing?.adminFee?.toString() ?: "0")
+        mutableStateOf(
+            if (editing != null && editing.adminFee > 0L) editing.adminFee.toString() else ""
+        )
     }
     var adminFeeMode by remember(editing) {
         mutableStateOf(editing?.adminFeeMode ?: AdminFeeMode.FIRST_BILL)
@@ -580,12 +534,12 @@ internal fun AddOrEditCreditPlanSheet(
         mutableStateOf(editing?.startYearMonth ?: nowYm.toString())
     }
     var disburseAccountId by remember(state.accounts) {
-        mutableStateOf<String?>(state.accounts.firstOrNull()?.id)
+        mutableStateOf<String?>(null)
     }
 
     SheetHeader(
         title = if (editing == null) "Tambah ${kind.label}" else "Ubah ${editing.title}",
-        subtitle = "Atur pokok, tenor kustom, bunga bulanan, dan biaya admin",
+        subtitle = "Isi data pokok, tenor, bunga bulanan, dan biaya admin",
         onClose = onClose
     )
 
@@ -618,45 +572,26 @@ internal fun AddOrEditCreditPlanSheet(
     CleanTextField(
         value = title,
         onValueChange = { title = it },
-        label = if (kind == CreditPlanKind.CICILAN_BARANG) "Nama Barang / Marketplace" else "Keperluan Loan on App",
-        placeholder = if (kind == CreditPlanKind.CICILAN_BARANG) "Contoh: Monitor LG di Tokopedia" else "Contoh: Tarik Dana Loan on App"
+        label = if (kind == CreditPlanKind.CICILAN_BARANG) "Nama Barang / Marketplace" else "Keperluan Loan on App"
     )
 
     Spacer(Modifier.height(10.dp))
     AmountTextField(
         value = principalInput,
-        onValueChange = { principalInput = it.filter(Char::isDigit) },
+        onValueChange = { principalInput = it },
         label = if (kind == CreditPlanKind.CICILAN_BARANG) "Harga Pokok Barang ($sym)" else "Nominal Pencairan Pokok ($sym)",
         currencySymbol = sym
     )
 
-    Spacer(Modifier.height(12.dp))
-    SheetFieldLabel("Tenor Cicilan (Bulan — Bisa Pilih atau Ketik Kustom)")
-    Spacer(Modifier.height(6.dp))
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        listOf(1, 3, 6, 12, 18, 24, 36).forEach { m ->
-            SelectableChip(
-                label = "$m bln",
-                selected = tenorInput == m.toString(),
-                onClick = { tenorInput = m.toString() }
-            )
-        }
-    }
-    Spacer(Modifier.height(8.dp))
+    Spacer(Modifier.height(10.dp))
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         CleanTextField(
             value = tenorInput,
-            onValueChange = { tenorInput = it.filter(Char::isDigit).take(3) },
-            label = "Tenor Kustom (Bln)",
-            placeholder = "6",
+            onValueChange = { tenorInput = sanitizeNumericInput(it, maxDigits = 3) },
+            label = "Tenor (Bulan)",
             keyboardType = KeyboardType.Number,
             modifier = Modifier.weight(1f)
         )
@@ -666,34 +601,17 @@ internal fun AddOrEditCreditPlanSheet(
                 val cleaned = raw.replace(',', '.').filter { it.isDigit() || it == '.' }
                 interestInput = cleaned
             },
-            label = "Bunga / Bulan (%)",
-            placeholder = "0 atau 0.99",
+            label = "Bunga / Bulan (%) Opsional",
             keyboardType = KeyboardType.Decimal,
             modifier = Modifier.weight(1f)
         )
     }
 
-    Spacer(Modifier.height(6.dp))
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        listOf("0", "0.5", "0.75", "0.99", "1.5", "1.75", "2.95").forEach { rate ->
-            SelectableChip(
-                label = "Bunga $rate%",
-                selected = interestInput == rate,
-                onClick = { interestInput = rate }
-            )
-        }
-    }
-
-    Spacer(Modifier.height(12.dp))
+    Spacer(Modifier.height(10.dp))
     AmountTextField(
         value = adminFeeInput,
-        onValueChange = { adminFeeInput = it.filter(Char::isDigit) },
-        label = "Biaya Admin ($sym)",
+        onValueChange = { adminFeeInput = it },
+        label = "Biaya Admin Opsional ($sym)",
         currencySymbol = sym
     )
 
@@ -754,17 +672,16 @@ internal fun AddOrEditCreditPlanSheet(
     }
 
     val principalVal = principalInput.toLongOrNull() ?: 0L
-    val tenorVal = (tenorInput.toIntOrNull() ?: 1).coerceIn(1, 120)
+    val rawTenor = tenorInput.toIntOrNull() ?: 0
     val rateVal = interestInput.toDoubleOrNull() ?: 0.0
-    val (firstBill, nextBill) = CreditCalculator.previewMonthlyInstallment(
-        principalAmount = principalVal,
-        tenorMonths = tenorVal,
-        interestRateMonthlyPct = rateVal,
-        adminFee = parsedAdmin,
-        adminFeeMode = adminFeeMode
-    )
-
-    if (principalVal > 0L) {
+    if (principalVal > 0L && rawTenor in 1..120) {
+        val (firstBill, nextBill) = CreditCalculator.previewMonthlyInstallment(
+            principalAmount = principalVal,
+            tenorMonths = rawTenor,
+            interestRateMonthlyPct = rateVal,
+            adminFee = parsedAdmin,
+            adminFeeMode = adminFeeMode
+        )
         Spacer(Modifier.height(12.dp))
         Column(
             modifier = Modifier
@@ -785,12 +702,12 @@ internal fun AddOrEditCreditPlanSheet(
                     color = c.onSurface
                 )
             }
-            if (tenorVal > 1 && nextBill != firstBill) {
+            if (rawTenor > 1 && nextBill != firstBill) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("Tagihan Bulan Ke-2 s/d $tenorVal", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                    Text("Tagihan Bulan Ke-2 s/d $rawTenor", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
                     Text(
                         text = "${MoneyCalculator.formatMoney(nextBill, sym)}/bln",
                         style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
@@ -810,7 +727,7 @@ internal fun AddOrEditCreditPlanSheet(
                 kind,
                 title,
                 principalVal,
-                tenorVal,
+                rawTenor,
                 rateVal,
                 parsedAdmin,
                 adminFeeMode,
@@ -867,11 +784,8 @@ internal fun PayFacilityBillSheet(
     var selectedAccountId by remember(state.accounts) {
         mutableStateOf(state.accounts.first().id)
     }
-    var amountInput by remember(statement) {
-        mutableStateOf(if (statement.remainingToPay > 0L) statement.remainingToPay.toString() else "")
-    }
+    var amountInput by remember(statement) { mutableStateOf("") }
 
-    // Statement Summary Box
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -952,34 +866,10 @@ internal fun PayFacilityBillSheet(
     }
 
     Spacer(Modifier.height(12.dp))
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        SheetFieldLabel("Nominal Bayar ($sym)")
-        if (statement.remainingToPay > 0L && amountInput != statement.remainingToPay.toString()) {
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(c.primaryContainer)
-                    .clickable { amountInput = statement.remainingToPay.toString() }
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-            ) {
-                Text(
-                    text = "Bayar Penuh",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = c.onPrimaryContainer
-                )
-            }
-        }
-    }
-    Spacer(Modifier.height(6.dp))
     AmountTextField(
         value = amountInput,
-        onValueChange = { amountInput = it.filter(Char::isDigit) },
-        label = "Nominal Pembayaran",
+        onValueChange = { amountInput = it },
+        label = "Nominal Pembayaran ($sym)",
         currencySymbol = sym
     )
 
@@ -1023,7 +913,6 @@ internal fun PayFacilityBillSheet(
     Spacer(Modifier.height(16.dp))
     PrimaryActionButton(
         text = "Konfirmasi Pembayaran",
-        enabled = typedAmount > 0L,
         onClick = { onPay(typedAmount, selectedAccountId) },
         modifier = Modifier.fillMaxWidth()
     )

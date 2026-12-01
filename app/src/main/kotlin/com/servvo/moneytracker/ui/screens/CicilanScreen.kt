@@ -69,9 +69,7 @@ fun CicilanScreen(
 ) {
     val c = MoneyTheme.colors
     val sym = state.currencySymbol
-    val viewedMonthLabel = state.viewedFacilityStatements.firstOrNull()?.cycleYearMonth?.let {
-        CreditCalculator.formatYearMonthLabel(it)
-    } ?: state.activeCycle.titleLabel
+    val viewedMonthLabel = CreditCalculator.formatYearMonthLabel(state.viewedCreditYearMonth)
 
     LazyColumn(
         modifier = Modifier

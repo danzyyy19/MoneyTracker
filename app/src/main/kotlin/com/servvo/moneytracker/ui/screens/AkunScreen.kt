@@ -44,6 +44,7 @@ import com.servvo.moneytracker.ui.components.ChevronVector
 import com.servvo.moneytracker.ui.components.EyeVector
 import com.servvo.moneytracker.ui.components.FlatProgressTrack
 import com.servvo.moneytracker.ui.components.HeaderWatermark
+import com.servvo.moneytracker.ui.components.PrimaryActionButton
 import com.servvo.moneytracker.ui.components.SecondaryActionButton
 import com.servvo.moneytracker.ui.components.SectionBand
 import com.servvo.moneytracker.ui.components.SectionHeader
@@ -59,6 +60,10 @@ fun AkunScreen(
     onToggleBiometric: (Boolean) -> Unit,
     onToggleQuickActionsHome: (Boolean) -> Unit,
     onToggleBudgetHome: (Boolean) -> Unit,
+    onToggleAutoCheckUpdates: (Boolean) -> Unit,
+    onToggleAutoDownloadUpdates: (Boolean) -> Unit,
+    onCheckUpdates: () -> Unit,
+    onDownloadOrInstallUpdate: () -> Unit,
     onTogglePrivacy: () -> Unit
 ) {
     val c = MoneyTheme.colors
@@ -177,7 +182,42 @@ fun AkunScreen(
             }
         }
 
-        // 2. Rekening & Dompet Band
+        // 2. Manual Book Banner (Prominent & Complete Guide)
+        item(key = "manual_book_band") {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(c.surfaceLowest)
+                        .clickable { onOpenSheet(ActiveSheet.ManualBook) }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = "Buku Panduan Penggunaan (Manual Book)",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = c.onSurface
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "Penjelasan lengkap seluruh fitur, cara pakai kartu kredit/PayLater, rollover, backup & auto-update.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.onSurfaceVariant
+                        )
+                    }
+                    SecondaryActionButton(
+                        text = "Buka",
+                        onClick = { onOpenSheet(ActiveSheet.ManualBook) },
+                        showTrailingChevron = true
+                    )
+                }
+                SectionBand()
+            }
+        }
+
+        // 3. Rekening & Dompet Band
         item(key = "accounts_section") {
             Column(
                 modifier = Modifier
@@ -295,7 +335,7 @@ fun AkunScreen(
             }
         }
 
-        // 3. Target Tabungan Band
+        // 4. Target Tabungan Band
         item(key = "goals_section") {
             Column(modifier = Modifier.fillMaxWidth()) {
                 SectionBand()
@@ -388,7 +428,7 @@ fun AkunScreen(
             }
         }
 
-        // 4. Tampilan & Tema Band
+        // 5. Tampilan & Tema Band
         item(key = "appearance_section") {
             Column(modifier = Modifier.fillMaxWidth()) {
                 SectionBand()
@@ -477,7 +517,90 @@ fun AkunScreen(
             }
         }
 
-        // 5. Data, Keamanan & Aplikasi Band
+        // 6. Auto-Update Aplikasi Band
+        item(key = "app_update_section") {
+            val up = state.updateState
+            Column(modifier = Modifier.fillMaxWidth()) {
+                SectionBand()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(c.surfaceLowest)
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    SectionHeader(
+                        title = "Pembaruan Aplikasi",
+                        actionLabel = "Detail",
+                        onAction = { onOpenSheet(ActiveSheet.AppUpdate) }
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(c.surfaceLow)
+                            .border(1.dp, c.outlineVariant, RoundedCornerShape(11.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text(
+                                    text = "Versi v${up.currentVersionName}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = c.onSurface
+                                )
+                                Text(
+                                    text = up.statusText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (up.availableRelease != null) c.primary else c.onSurfaceVariant
+                                )
+                            }
+                            if (up.downloadedApkPath != null || up.availableRelease != null) {
+                                PrimaryActionButton(
+                                    text = if (up.downloadedApkPath != null) "Pasang" else if (up.isDownloading) "${up.downloadProgressPct}%" else "Unduh",
+                                    enabled = !up.isDownloading,
+                                    onClick = onDownloadOrInstallUpdate
+                                )
+                            } else {
+                                SecondaryActionButton(
+                                    text = if (up.isChecking) "Memeriksa..." else "Cek Update",
+                                    onClick = onCheckUpdates
+                                )
+                            }
+                        }
+
+                        if (up.isDownloading) {
+                            FlatProgressTrack(
+                                progress = up.downloadProgressPct / 100f,
+                                fillColor = c.primary
+                            )
+                        }
+                    }
+
+                    SettingToggleRow(
+                        title = "Cek pembaruan otomatis saat buka aplikasi",
+                        checked = state.autoCheckUpdates,
+                        onCheckedChange = onToggleAutoCheckUpdates
+                    )
+
+                    HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
+
+                    SettingToggleRow(
+                        title = "Unduh otomatis APK saat ada versi terbaru",
+                        checked = state.autoDownloadUpdates,
+                        onCheckedChange = onToggleAutoDownloadUpdates
+                    )
+                }
+            }
+        }
+
+        // 7. Data, Keamanan & Aplikasi Band
         item(key = "settings_section") {
             Column(modifier = Modifier.fillMaxWidth()) {
                 SectionBand()
@@ -541,7 +664,7 @@ fun AkunScreen(
 
                     SettingNavRow(
                         title = "Tentang Aplikasi & Lisensi",
-                        value = "v2.0.0 (MIT)",
+                        value = "v${state.updateState.currentVersionName} (MIT)",
                         onClick = { onOpenSheet(ActiveSheet.AboutApp) }
                     )
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = c.outlineVariant)

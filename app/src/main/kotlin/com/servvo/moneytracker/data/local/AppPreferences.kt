@@ -23,7 +23,9 @@ data class UserPrefs(
     val hideAmounts: Boolean = false,
     val biometricLockEnabled: Boolean = false,
     val showQuickActionsOnHome: Boolean = true,
-    val showBudgetOnHome: Boolean = true
+    val showBudgetOnHome: Boolean = true,
+    val autoCheckUpdates: Boolean = true,
+    val autoDownloadUpdates: Boolean = false
 )
 
 class AppPreferences(private val context: Context) {
@@ -39,6 +41,8 @@ class AppPreferences(private val context: Context) {
         val BIOMETRIC_LOCK = booleanPreferencesKey("biometric_lock")
         val SHOW_QUICK_HOME = booleanPreferencesKey("show_quick_home")
         val SHOW_BUDGET_HOME = booleanPreferencesKey("show_budget_home")
+        val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
+        val AUTO_DOWNLOAD_UPDATES = booleanPreferencesKey("auto_download_updates")
     }
 
     val prefsFlow: Flow<UserPrefs> = context.dataStore.data.map { prefs ->
@@ -52,7 +56,9 @@ class AppPreferences(private val context: Context) {
             hideAmounts = prefs[Keys.HIDE_AMOUNTS] ?: false,
             biometricLockEnabled = prefs[Keys.BIOMETRIC_LOCK] ?: false,
             showQuickActionsOnHome = prefs[Keys.SHOW_QUICK_HOME] ?: true,
-            showBudgetOnHome = prefs[Keys.SHOW_BUDGET_HOME] ?: true
+            showBudgetOnHome = prefs[Keys.SHOW_BUDGET_HOME] ?: true,
+            autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
+            autoDownloadUpdates = prefs[Keys.AUTO_DOWNLOAD_UPDATES] ?: false
         )
     }
 
@@ -95,5 +101,13 @@ class AppPreferences(private val context: Context) {
 
     suspend fun setShowBudgetOnHome(show: Boolean) {
         context.dataStore.edit { it[Keys.SHOW_BUDGET_HOME] = show }
+    }
+
+    suspend fun setAutoCheckUpdates(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.AUTO_CHECK_UPDATES] = enabled }
+    }
+
+    suspend fun setAutoDownloadUpdates(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.AUTO_DOWNLOAD_UPDATES] = enabled }
     }
 }

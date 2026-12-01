@@ -436,7 +436,7 @@ class MoneyRepository(
             val bill = db.recurringBillDao().getById(billId)
                 ?: return@withTransaction ActionResult.Failure("Tagihan tidak ditemukan.")
             if (bill.paid) return@withTransaction ActionResult.Failure("Tagihan sudah lunas.")
-            val payAccId = overrideAccountId ?: bill.accountId
+            val payAccId = overrideAccountId?.takeIf { it.isNotBlank() } ?: bill.accountId
             val acc = db.accountDao().getById(payAccId)
                 ?: return@withTransaction ActionResult.Failure("Pilih rekening pembayar yang valid.")
             if (acc.balance < bill.amount) {
@@ -490,11 +490,7 @@ class MoneyRepository(
         val existing = existingId?.let { db.debtDao().getById(it) }
         val id = existingId ?: "debt_${UUID.randomUUID().toString().take(8)}"
         val preservedPaid = (existing?.paidAmount ?: 0L).coerceAtMost(amount)
-        val isSettled = if (existing?.settled == true && preservedPaid == 0L) {
-            true
-        } else {
-            preservedPaid >= amount
-        }
+        val isSettled = preservedPaid >= amount
         val finalPaid = if (isSettled) amount else preservedPaid
 
         db.debtDao().upsert(
@@ -546,6 +542,8 @@ class MoneyRepository(
     ): ActionResult {
         val cleanName = name.trim()
         if (cleanName.isEmpty()) return ActionResult.Failure("Nama kartu atau PayLater tidak boleh kosong.")
+        if (statementDay !in 1..28) return ActionResult.Failure("Tanggal cetak tagihan wajib diisi antara 1 sampai 28.")
+        if (dueDaysAfterStatement !in 1..60) return ActionResult.Failure("Jatuh tempo wajib diisi antara 1 sampai 60 hari.")
         val cleanFeeLabel = feeLabel.trim().ifEmpty {
             if (kind == CreditFacilityKind.CREDIT_CARD) "Biaya Materai / Tagihan" else "Biaya Layanan"
         }
@@ -843,6 +841,8 @@ class MoneyRepository(
     suspend fun setBiometricLock(enabled: Boolean) = preferences.setBiometricLock(enabled)
     suspend fun setShowQuickActionsOnHome(show: Boolean) = preferences.setShowQuickActionsOnHome(show)
     suspend fun setShowBudgetOnHome(show: Boolean) = preferences.setShowBudgetOnHome(show)
+    suspend fun setAutoCheckUpdates(enabled: Boolean) = preferences.setAutoCheckUpdates(enabled)
+    suspend fun setAutoDownloadUpdates(enabled: Boolean) = preferences.setAutoDownloadUpdates(enabled)
 
     suspend fun resetAllData() {
         db.withTransaction {
