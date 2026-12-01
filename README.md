@@ -14,7 +14,7 @@ Aplikasi manajemen keuangan pribadi lengkap untuk Android berbasis **Kotlin** da
 
 Unduh berkas installer Android (`.apk` release bertanda tangan) langsung dari halaman [**GitHub Releases**](https://github.com/danzyyy19/MoneyTracker/releases/latest), atau aktifkan **Cek & Unduh Pembaruan Otomatis** langsung dari tab **Akun** di dalam aplikasi.
 
-- **Versi Terbaru**: `v2.1.0` (`versionCode = 5`)
+- **Versi Terbaru**: `v2.1.1` (`versionCode = 6`)
 - **Minimum Android**: Android 8.0 Oreo (API 26)
 - **Target SDK**: Android 15 (API 35)
 - **Penyimpanan**: Lokal di perangkat menggunakan SQLite (**Room 2.7.0**, skema v3 dengan migrasi otomatis) dan **DataStore Preferences**.
@@ -70,7 +70,7 @@ Unduh berkas installer Android (`.apk` release bertanda tangan) langsung dari ha
 ## Arsitektur & Teknologi
 
 ```text
-app/src/main/kotlin/com/servvo/moneytracker/
+app/src/main/kotlin/com/danzyyy/moneytracker/
 ├── domain/          # Model, MoneyCalculator, CreditCalculator, BackupSerializer, AppUpdateParser
 ├── data/
 │   ├── local/       # Entitas, DAO, MoneyTrackerDatabase (Room v3), AppPreferences (DataStore)

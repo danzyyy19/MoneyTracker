@@ -1,0 +1,1995 @@
+package com.danzyyy.moneytracker.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.danzyyy.moneytracker.domain.Account
+import com.danzyyy.moneytracker.domain.AccountKind
+import com.danzyyy.moneytracker.domain.AdminFeeMode
+import com.danzyyy.moneytracker.domain.BudgetEnvelope
+import com.danzyyy.moneytracker.domain.CategoryIconKey
+import com.danzyyy.moneytracker.domain.CategoryItem
+import com.danzyyy.moneytracker.domain.CreditCalculator
+import com.danzyyy.moneytracker.domain.CreditFacility
+import com.danzyyy.moneytracker.domain.CreditFacilityKind
+import com.danzyyy.moneytracker.domain.CreditPlan
+import com.danzyyy.moneytracker.domain.CreditPlanKind
+import com.danzyyy.moneytracker.domain.DebtRecord
+import com.danzyyy.moneytracker.domain.FacilityStatement
+import com.danzyyy.moneytracker.domain.MoneyCalculator
+import com.danzyyy.moneytracker.domain.RecurringBill
+import com.danzyyy.moneytracker.domain.SavingsGoal
+import com.danzyyy.moneytracker.domain.TransactionRecord
+import com.danzyyy.moneytracker.domain.TxType
+import com.danzyyy.moneytracker.ui.ActiveSheet
+import com.danzyyy.moneytracker.ui.MoneyTrackerUiState
+import com.danzyyy.moneytracker.ui.OverlayNotification
+import com.danzyyy.moneytracker.ui.theme.MoneyTheme
+import java.time.Instant
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZoneOffset
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MoneyBottomSheets(
+    state: MoneyTrackerUiState,
+    onDismiss: () -> Unit,
+    onOpenSheet: (ActiveSheet) -> Unit,
+    onDismissNotification: () -> Unit,
+    onNotificationAction: (OverlayNotification) -> Unit,
+    onSaveAccount: (String?, String, String, String, AccountKind, Long) -> Unit,
+    onDeleteAccount: (Account) -> Unit,
+    onSaveCategory: (String?, String, Boolean, CategoryIconKey, Long, Boolean) -> Unit,
+    onDeleteCategory: (CategoryItem) -> Unit,
+    onUpdateBudgetCap: (String, String, Long) -> Unit,
+    onSaveTransaction: (TransactionRecord?, TxType, Long, CategoryItem?, String, String, Long) -> Unit,
+    onDeleteTransaction: (TransactionRecord) -> Unit,
+    onTransfer: (String, String, Long) -> Unit,
+    onSaveGoal: (String?, String, Long, Long, String) -> Unit,
+    onTopUpGoal: (SavingsGoal, String, Long) -> Unit,
+    onDeleteGoal: (SavingsGoal) -> Unit,
+    onSaveBill: (String?, String, String, Long, String) -> Unit,
+    onPayBill: (RecurringBill, String?) -> Unit,
+    onResetAllBills: () -> Unit,
+    onDeleteBill: (RecurringBill) -> Unit,
+    onSaveDebt: (String?, String, String, Boolean, Long, String) -> Unit,
+    onPayDebtInstallment: (DebtRecord, Long) -> Unit,
+    onSettleDebt: (DebtRecord) -> Unit,
+    onDeleteDebt: (DebtRecord) -> Unit,
+    onSaveFacility: (String?, String, CreditFacilityKind, Long, Int, Int, Long, String, Long) -> Unit,
+    onDeleteFacility: (CreditFacility) -> Unit,
+    onSaveCreditPlan: (String?, String, CreditPlanKind, String, Long, Int, Double, Long, AdminFeeMode, String, String?) -> Unit,
+    onDeleteCreditPlan: (CreditPlan) -> Unit,
+    onPayFacilityStatement: (FacilityStatement, Long, String) -> Unit,
+    onSaveProfile: (String, String) -> Unit,
+    onSaveCurrency: (String) -> Unit,
+    onSetCycleDay: (Int) -> Unit,
+    onResetAllData: () -> Unit,
+    onShareCsv: (Boolean) -> Unit,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit,
+    onCheckUpdates: () -> Unit,
+    onDownloadUpdate: () -> Unit,
+    onInstallUpdate: () -> Unit,
+    onToggleAutoCheckUpdates: (Boolean) -> Unit,
+    onToggleAutoDownloadUpdates: (Boolean) -> Unit
+) {
+    val active = state.activeSheet ?: return
+    val c = MoneyTheme.colors
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = c.surfaceLowest,
+        contentColor = c.onSurface,
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+    ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 22.dp)
+            ) {
+                when (active) {
+                    is ActiveSheet.AddOrEditTransaction -> AddOrEditTransactionSheet(
+                        sheet = active,
+                        state = state,
+                        onSave = { type, amount, cat, accId, title, occurredAt ->
+                            onSaveTransaction(active.editing, type, amount, cat, accId, title, occurredAt)
+                        },
+                        onAddAccount = { onOpenSheet(ActiveSheet.AddOrEditAccount(null)) },
+                        onAddCategory = { isIncome ->
+                            onOpenSheet(ActiveSheet.AddOrEditCategory(editing = null, defaultIncome = isIncome, returnToManage = false))
+                        },
+                        onClose = onDismiss
+                    )
+                    is ActiveSheet.TransactionDetail -> TransactionDetailSheet(
+                        tx = active.tx,
+                        state = state,
+                        onEdit = {
+                            onOpenSheet(ActiveSheet.AddOrEditTransaction(initialType = active.tx.type, editing = active.tx))
+                        },
+                        onDelete = { onDeleteTransaction(active.tx) },
+                        onClose = onDismiss
+                    )
+                    ActiveSheet.Transfer -> TransferSheet(
+                        state = state,
+                        onTransfer = onTransfer,
+                        onAddAccount = { onOpenSheet(ActiveSheet.AddOrEditAccount(null)) },
+                        onClose = onDismiss
+                    )
+                    is ActiveSheet.AddOrEditAccount -> AddOrEditAccountSheet(
+                        editing = active.editing,
+                        currencySymbol = state.currencySymbol,
+                        onSave = { name, shortName, hint, kind, bal ->
+                            onSaveAccount(active.editing?.id, name, shortName, hint, kind, bal)
+                        },
+                        onDelete = { active.editing?.let(onDeleteAccount) },
+                        onClose = onDismiss
+                    )
+                    ActiveSheet.ManageCategories -> ManageCategoriesSheet(
+                        state = state,
+                        onAdd = { isInc ->
+                            onOpenSheet(ActiveSheet.AddOrEditCategory(editing = null, defaultIncome = isInc, returnToManage = true))
+                        },
+                        onEdit = { cat ->
+                            onOpenSheet(ActiveSheet.AddOrEditCategory(editing = cat, defaultIncome = cat.isIncome, returnToManage = true))
+                        },
+                        onDelete = onDeleteCategory,
+                        onClose = onDismiss
+                    )
+                    is ActiveSheet.AddOrEditCategory -> AddOrEditCategorySheet(
+                        sheet = active,
+                        currencySymbol = state.currencySymbol,
+                        onSave = { name, isIncome, iconKey, cap ->
+                            onSaveCategory(active.editing?.id, name, isIncome, iconKey, cap, active.returnToManage)
+                        },
+                        onDelete = {
+                            active.editing?.let {
+                                onDeleteCategory(it)
+                                if (active.returnToManage) onOpenSheet(ActiveSheet.ManageCategories) else onDismiss()
+                            }
+                        },
+                        onClose = {
+                            if (active.returnToManage) onOpenSheet(ActiveSheet.ManageCategories) else onDismiss()
+                        }
+                    )
+                    is ActiveSheet.EditBudget -> EditBudgetSheet(
+                        envelope = active.envelope,
+                        currencySymbol = state.currencySymbol,
+                        onSave = { cap ->
+                            onUpdateBudgetCap(active.envelope.category.id, active.envelope.category.name, cap)
+                        },
+                        onClose = onDismiss
+                    )
+                    is ActiveSheet.AddOrEditGoal -> AddOrEditGoalSheet(
+                        editing = active.editing,
+                        currencySymbol = state.currencySymbol,
+                        onSave = { name, target, saved, eta ->
+                            onSaveGoal(active.editing?.id, name, target, saved, eta)
+                        },
+                        onDelete = { active.editing?.let(onDeleteGoal) },
+                        onClose = onDismiss
+                    )
+                    is ActiveSheet.TopUpGoal -> TopUpGoalSheet(
+                        goal = active.goal,
+                        state = state,
+                        onTopUp = { accId, amt -> onTopUpGoal(active.goal, accId, amt) },
+                        onAddAccount = { onOpenSheet(ActiveSheet.AddOrEditAccount(null)) },
+                        onClose = onDismiss
+                    )
+                    ActiveSheet.DueAlerts -> DueAlertsSheet(
+                        state = state,
+                        onPayFacility = { stmt -> onOpenSheet(ActiveSheet.PayFacilityBill(stmt)) },
+                        onPayBill = onPayBill,
+                        onManageBills = { onOpenSheet(ActiveSheet.RecurringBills) },
+                        onClose = onDismiss
+                    )
+                    ActiveSheet.RecurringBills -> RecurringBillsSheet(
+                        state = state,
+                        onAddBill = { onOpenSheet(ActiveSheet.AddOrEditBill(null)) },
+                        onEditBill = { bill -> onOpenSheet(ActiveSheet.AddOrEditBill(bill)) },
+                        onPayBill = onPayBill,
+                        onResetAll = onResetAllBills,
+                        onDeleteBill = onDeleteBill,
+                        onClose = onDismiss
+                    )
+                    is ActiveSheet.AddOrEditBill -> AddOrEditBillSheet(
+                        editing = active.editing,
+                        state = state,
+                        onSave = { title, due, amt, accId ->
+                            onSaveBill(active.editing?.id, title, due, amt, accId)
+                        },
+                        onDelete = {
+                            active.editing?.let(onDeleteBill)
+                            onOpenSheet(ActiveSheet.RecurringBills)
+                        },
+                        onClose = { onOpenSheet(ActiveSheet.RecurringBills) }
+                    )
+                    ActiveSheet.Debts -> DebtsSheet(
+                        state = state,
+                        onAddDebt = { onOpenSheet(ActiveSheet.AddOrEditDebt(null)) },
+                        onEditDebt = { debt -> onOpenSheet(ActiveSheet.AddOrEditDebt(debt)) },
+                        onInstallmentDebt = { debt -> onOpenSheet(ActiveSheet.PayDebtInstallment(debt)) },
+                        onSettleDebt = onSettleDebt,
+                        onDeleteDebt = onDeleteDebt,
+                        onClose = onDismiss
+                    )
+                    is ActiveSheet.AddOrEditDebt -> AddOrEditDebtSheet(
+                        editing = active.editing,
+                        currencySymbol = state.currencySymbol,
+                        onSave = { person, note, isRec, amt, dueLabel ->
+                            onSaveDebt(active.editing?.id, person, note, isRec, amt, dueLabel)
+                        },
+                        onDelete = {
+                            active.editing?.let(onDeleteDebt)
+                            onOpenSheet(ActiveSheet.Debts)
+                        },
+                        onClose = { onOpenSheet(ActiveSheet.Debts) }
+                    )
+                    is ActiveSheet.PayDebtInstallment -> PayDebtInstallmentSheet(
+                        debt = active.debt,
+                        currencySymbol = state.currencySymbol,
+                        onPay = { amt -> onPayDebtInstallment(active.debt, amt) },
+                        onClose = { onOpenSheet(ActiveSheet.Debts) }
+                    )
+                    is ActiveSheet.AddOrEditFacility -> AddOrEditFacilitySheet(
+                        editing = active.editing,
+                        defaultKind = active.defaultKind,
+                        currencySymbol = state.currencySymbol,
+                        onSave = { name, kind, limit, stmtDay, dueDays, fee, feeLabel, carry ->
+                            onSaveFacility(active.editing?.id, name, kind, limit, stmtDay, dueDays, fee, feeLabel, carry)
+                        },
+                        onDelete = { active.editing?.let(onDeleteFacility) },
+                        onClose = onDismiss
+                    )
+                    is ActiveSheet.FacilityDetail -> FacilityDetailSheet(
+                        facilityId = active.facilityId,
+                        state = state,
+                        onOpenSheet = onOpenSheet,
+                        onDeleteFacility = onDeleteFacility,
+                        onClose = onDismiss
+                    )
+                    is ActiveSheet.AddOrEditCreditPlan -> AddOrEditCreditPlanSheet(
+                        sheet = active,
+                        state = state,
+                        onSave = { facId, kind, title, principal, tenor, rate, admin, mode, startYm, disburseAcc ->
+                            onSaveCreditPlan(
+                                active.editing?.id, facId, kind, title, principal,
+                                tenor, rate, admin, mode, startYm, disburseAcc
+                            )
+                        },
+                        onDelete = {
+                            active.editing?.let {
+                                onDeleteCreditPlan(it)
+                                onDismiss()
+                            }
+                        },
+                        onAddFacility = {
+                            onOpenSheet(ActiveSheet.AddOrEditFacility(null, CreditFacilityKind.CREDIT_CARD))
+                        },
+                        onClose = onDismiss
+                    )
+                    is ActiveSheet.PayFacilityBill -> PayFacilityBillSheet(
+                        statement = active.statement,
+                        state = state,
+                        onPay = { amt, fromAcc -> onPayFacilityStatement(active.statement, amt, fromAcc) },
+                        onAddAccount = { onOpenSheet(ActiveSheet.AddOrEditAccount(null)) },
+                        onClose = onDismiss
+                    )
+                    ActiveSheet.EditProfile -> EditProfileSheet(
+                        currentName = state.displayName,
+                        currentSubtitle = state.ledgerSubtitle,
+                        onSave = onSaveProfile,
+                        onClose = onDismiss
+                    )
+                    ActiveSheet.PickCycleDay -> PickCycleDaySheet(
+                        currentDay = state.cycleStartDay,
+                        onSelect = onSetCycleDay,
+                        onClose = onDismiss
+                    )
+                    ActiveSheet.EditCurrency -> EditCurrencySheet(
+                        currentSymbol = state.currencySymbol,
+                        onSave = onSaveCurrency,
+                        onClose = onDismiss
+                    )
+                    ActiveSheet.BackupRestore -> BackupRestoreSheet(
+                        state = state,
+                        onExportBackup = onExportBackup,
+                        onImportBackup = onImportBackup,
+                        onClose = onDismiss
+                    )
+                    ActiveSheet.ConfirmResetData -> ConfirmResetDataSheet(
+                        onConfirm = onResetAllData,
+                        onClose = onDismiss
+                    )
+                    ActiveSheet.CsvExport -> CsvExportSheet(
+                        state = state,
+                        onShare = onShareCsv,
+                        onClose = onDismiss
+                    )
+                    ActiveSheet.ManualBook -> ManualBookSheet(
+                        onClose = onDismiss
+                    )
+                    ActiveSheet.AppUpdate -> AppUpdateSheet(
+                        state = state,
+                        onCheckNow = onCheckUpdates,
+                        onDownload = onDownloadUpdate,
+                        onInstall = onInstallUpdate,
+                        onToggleAutoCheck = onToggleAutoCheckUpdates,
+                        onToggleAutoDownload = onToggleAutoDownloadUpdates,
+                        onClose = onDismiss
+                    )
+                    ActiveSheet.AboutApp -> AboutAppSheet(
+                        versionName = state.updateState.currentVersionName,
+                        onClose = onDismiss
+                    )
+                }
+            }
+
+            ActionOverlayBanner(
+                notification = state.overlayNotification,
+                onActionClick = onNotificationAction,
+                onDismiss = onDismissNotification,
+                applyStatusBarPadding = false,
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
+        }
+    }
+}
+
+// ============================================================================
+// SHARED SHEET BUILDING BLOCKS
+// ============================================================================
+
+@Composable
+internal fun SheetHeader(
+    title: String,
+    subtitle: String? = null,
+    onClose: () -> Unit
+) {
+    val c = MoneyTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                color = c.onSurface
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.onSurfaceVariant
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(c.surfaceContainer)
+                .clickable(onClick = onClose),
+            contentAlignment = Alignment.Center
+        ) {
+            CloseVector(color = c.onSurface, modifier = Modifier.size(16.dp))
+        }
+    }
+}
+
+@Composable
+internal fun SheetFieldLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = MoneyTheme.colors.onSurfaceVariant
+    )
+}
+
+@Composable
+internal fun SelectableChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    leadingIcon: (@Composable () -> Unit)? = null
+) {
+    val c = MoneyTheme.colors
+    Row(
+        modifier = Modifier
+            .heightIn(min = 38.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (selected) c.primaryContainer else c.surfaceLow)
+            .border(
+                width = if (selected) 1.5.dp else 1.dp,
+                color = if (selected) c.primary else c.outlineVariant,
+                shape = RoundedCornerShape(10.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        if (leadingIcon != null) {
+            leadingIcon()
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) c.onPrimaryContainer else c.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+internal fun CleanTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    modifier: Modifier = Modifier.fillMaxWidth()
+) {
+    val c = MoneyTheme.colors
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+        shape = RoundedCornerShape(11.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = c.primary,
+            unfocusedBorderColor = c.outlineVariant,
+            focusedContainerColor = c.surfaceLowest,
+            unfocusedContainerColor = c.surfaceLowest
+        ),
+        modifier = modifier
+    )
+}
+
+@Composable
+internal fun AmountTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    currencySymbol: String,
+    allowNegative: Boolean = false,
+    modifier: Modifier = Modifier.fillMaxWidth()
+) {
+    val c = MoneyTheme.colors
+    val transformation = remember { ThousandSeparatorTransformation() }
+    OutlinedTextField(
+        value = value,
+        onValueChange = { raw ->
+            onValueChange(sanitizeNumericInput(raw, allowNegative = allowNegative))
+        },
+        label = { Text(label) },
+        prefix = {
+            Text(
+                text = "$currencySymbol ",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = c.onSurfaceVariant
+            )
+        },
+        singleLine = true,
+        visualTransformation = transformation,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        textStyle = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+        shape = RoundedCornerShape(11.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = c.primary,
+            unfocusedBorderColor = c.outlineVariant,
+            focusedContainerColor = c.surfaceLowest,
+            unfocusedContainerColor = c.surfaceLowest
+        ),
+        modifier = modifier
+    )
+}
+
+// ============================================================================
+// TRANSACTIONS & TRANSFER SHEETS
+// ============================================================================
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun AddOrEditTransactionSheet(
+    sheet: ActiveSheet.AddOrEditTransaction,
+    state: MoneyTrackerUiState,
+    onSave: (TxType, Long, CategoryItem?, String, String, Long) -> Unit,
+    onAddAccount: () -> Unit,
+    onAddCategory: (Boolean) -> Unit,
+    onClose: () -> Unit
+) {
+    val c = MoneyTheme.colors
+    val editing = sheet.editing
+    var txType by remember(editing, sheet.initialType) {
+        mutableStateOf(
+            when (editing?.type ?: sheet.initialType) {
+                TxType.INCOME -> TxType.INCOME
+                else -> TxType.EXPENSE
+            }
+        )
+    }
+    var amountInput by remember(editing) { mutableStateOf(editing?.amount?.toString() ?: "") }
+    var titleInput by remember(editing) { mutableStateOf(editing?.title ?: "") }
+    var selectedAccountId by remember(editing, state.accounts, state.selectedPocketId) {
+        mutableStateOf(
+            editing?.accountId
+                ?: state.accounts.firstOrNull { it.id == state.selectedPocketId }?.id
+                ?: state.accounts.firstOrNull()?.id.orEmpty()
+        )
+    }
+
+    val matchingCategories = remember(state.categories, txType) {
+        state.categories.filter { it.isIncome == (txType == TxType.INCOME) }
+    }
+    var selectedCategoryId by remember(editing, txType, matchingCategories) {
+        val candidate = editing?.categoryId?.takeIf { id -> matchingCategories.any { it.id == id } }
+        mutableStateOf(candidate ?: matchingCategories.firstOrNull()?.id.orEmpty())
+    }
+    var occurredMillis by remember(editing) {
+        mutableLongStateOf(editing?.occurredAtMillis ?: System.currentTimeMillis())
+    }
+    var showDatePicker by remember { mutableStateOf(false) }
+
+    SheetHeader(
+        title = if (editing == null) "Catat Transaksi" else "Ubah Transaksi",
+        subtitle = "Saldo rekening diperbarui secara otomatis",
+        onClose = onClose
+    )
+
+    if (state.accounts.isEmpty()) {
+        Text(
+            text = "Buat minimal satu rekening atau dompet sebelum mencatat transaksi.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = c.onSurfaceVariant
+        )
+        Spacer(Modifier.height(12.dp))
+        PrimaryActionButton(
+            text = "+ Tambah Rekening Pertama",
+            onClick = onAddAccount,
+            modifier = Modifier.fillMaxWidth()
+        )
+        return
+    }
+
+    SegmentedToggleRow(
+        options = listOf("Pengeluaran", "Pemasukan"),
+        selectedIndex = if (txType == TxType.EXPENSE) 0 else 1,
+        onSelect = { idx ->
+            txType = if (idx == 0) TxType.EXPENSE else TxType.INCOME
+        },
+        modifier = Modifier.fillMaxWidth()
+    )
+
+    Spacer(Modifier.height(12.dp))
+    AmountTextField(
+        value = amountInput,
+        onValueChange = { amountInput = it },
+        label = "Nominal (${state.currencySymbol})",
+        currencySymbol = state.currencySymbol
+    )
+
+    Spacer(Modifier.height(10.dp))
+    CleanTextField(
+        value = titleInput,
+        onValueChange = { titleInput = it },
+        label = "Catatan / Judul Transaksi"
+    )
+
+    Spacer(Modifier.height(12.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SheetFieldLabel("Kategori")
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .clickable { onAddCategory(txType == TxType.INCOME) }
+                .padding(horizontal = 6.dp, vertical = 2.dp)
+        ) {
+            Text("+ Kategori", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = c.primary)
+        }
+    }
+    Spacer(Modifier.height(6.dp))
+
+    if (matchingCategories.isEmpty()) {
+        SecondaryActionButton(
+            text = "+ Buat Kategori ${if (txType == TxType.INCOME) "Pemasukan" else "Pengeluaran"}",
+            onClick = { onAddCategory(txType == TxType.INCOME) }
+        )
+    } else {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            matchingCategories.forEach { cat ->
+                SelectableChip(
+                    label = cat.name,
+                    selected = cat.id == selectedCategoryId,
+                    onClick = { selectedCategoryId = cat.id },
+                    leadingIcon = {
+                        CategoryVector(iconKey = cat.iconKey, modifier = Modifier.size(16.dp))
+                    }
+                )
+            }
+        }
+    }
+
+    Spacer(Modifier.height(12.dp))
+    SheetFieldLabel("Rekening / Dompet")
+    Spacer(Modifier.height(6.dp))
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        state.accounts.forEach { acc ->
+            SelectableChip(
+                label = acc.name,
+                selected = acc.id == selectedAccountId,
+                onClick = { selectedAccountId = acc.id }
+            )
+        }
+    }
+
+    Spacer(Modifier.height(12.dp))
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(c.surfaceLow)
+            .clickable { showDatePicker = true }
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("Tanggal Transaksi", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+        Text(
+            text = MoneyCalculator.formatFullDate(MoneyCalculator.toLocalDate(occurredMillis)),
+            style = MaterialTheme.typography.titleSmall,
+            color = c.onSurface
+        )
+    }
+
+    if (showDatePicker) {
+        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = occurredMillis)
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    datePickerState.selectedDateMillis?.let { utcMillis ->
+                        val pickedDate = Instant.ofEpochMilli(utcMillis).atZone(ZoneOffset.UTC).toLocalDate()
+                        occurredMillis = pickedDate.atTime(LocalTime.now()).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                    }
+                    showDatePicker = false
+                }) {
+                    Text("Pilih")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text("Batal") }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+
+    Spacer(Modifier.height(16.dp))
+    PrimaryActionButton(
+        text = if (editing == null) "Simpan Transaksi" else "Perbarui Transaksi",
+        onClick = {
+            val chosenCat = matchingCategories.firstOrNull { it.id == selectedCategoryId }
+            onSave(
+                txType,
+                amountInput.toLongOrNull() ?: 0L,
+                chosenCat,
+                selectedAccountId,
+                titleInput,
+                occurredMillis
+            )
+        },
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+@Composable
+private fun TransactionDetailSheet(
+    tx: TransactionRecord,
+    state: MoneyTrackerUiState,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onClose: () -> Unit
+) {
+    val c = MoneyTheme.colors
+    val sym = state.currencySymbol
+    val accName = state.accountsById[tx.accountId]?.name ?: "Rekening"
+    val dstName = tx.toAccountId?.let { state.accountsById[it]?.name ?: "Tujuan" }
+
+    SheetHeader(
+        title = tx.title,
+        subtitle = MoneyCalculator.formatFullDate(MoneyCalculator.toLocalDate(tx.occurredAtMillis)) + " • " + MoneyCalculator.formatTime(tx.occurredAtMillis),
+        onClose = onClose
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(c.surfaceLow)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = when (tx.type) {
+                TxType.TRANSFER -> MoneyCalculator.formatMoney(tx.amount, sym)
+                else -> MoneyCalculator.formatMoney(tx.signedAmount, sym, signed = true)
+            },
+            style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
+            color = if (tx.type == TxType.INCOME) c.income else c.onSurface
+        )
+        HorizontalDivider(color = c.outlineVariant)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Kategori", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+            Text(tx.categoryName, style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Rekening", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+            Text(
+                text = if (dstName != null) "$accName -> $dstName" else accName,
+                style = MaterialTheme.typography.titleSmall,
+                color = c.onSurface
+            )
+        }
+        if (tx.isCreditPayment) {
+            Text(
+                text = "Transaksi pembayaran tagihan Kartu Kredit / PayLater",
+                style = MaterialTheme.typography.labelSmall,
+                color = c.primary
+            )
+        }
+    }
+
+    Spacer(Modifier.height(14.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        if (tx.type != TxType.TRANSFER && !tx.isCreditPayment) {
+            SecondaryActionButton(
+                text = "Ubah Data",
+                onClick = onEdit,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        PrimaryActionButton(
+            text = "Hapus Transaksi",
+            onClick = onDelete,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun TransferSheet(
+    state: MoneyTrackerUiState,
+    onTransfer: (String, String, Long) -> Unit,
+    onAddAccount: () -> Unit,
+    onClose: () -> Unit
+) {
+    val c = MoneyTheme.colors
+    SheetHeader(
+        title = "Transfer Antar Rekening",
+        subtitle = "Pindahkan saldo antar Bank, E-Wallet, atau Tunai",
+        onClose = onClose
+    )
+
+    if (state.accounts.size < 2) {
+        Text(
+            text = "Dibutuhkan minimal 2 rekening untuk melakukan transfer saldo.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = c.onSurfaceVariant
+        )
+        Spacer(Modifier.height(12.dp))
+        PrimaryActionButton(
+            text = "+ Tambah Rekening",
+            onClick = onAddAccount,
+            modifier = Modifier.fillMaxWidth()
+        )
+        return
+    }
+
+    var fromId by remember(state.accounts) { mutableStateOf(state.accounts[0].id) }
+    var toId by remember(state.accounts) { mutableStateOf(state.accounts[1].id) }
+    var amountInput by remember { mutableStateOf("") }
+
+    SheetFieldLabel("Dari Rekening Asal")
+    Spacer(Modifier.height(6.dp))
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        state.accounts.forEach { acc ->
+            SelectableChip(label = acc.name, selected = acc.id == fromId, onClick = { fromId = acc.id })
+        }
+    }
+
+    Spacer(Modifier.height(12.dp))
+    SheetFieldLabel("Ke Rekening Tujuan")
+    Spacer(Modifier.height(6.dp))
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        state.accounts.forEach { acc ->
+            SelectableChip(label = acc.name, selected = acc.id == toId, onClick = { toId = acc.id })
+        }
+    }
+
+    Spacer(Modifier.height(12.dp))
+    AmountTextField(
+        value = amountInput,
+        onValueChange = { amountInput = it },
+        label = "Nominal Transfer (${state.currencySymbol})",
+        currencySymbol = state.currencySymbol
+    )
+
+    Spacer(Modifier.height(16.dp))
+    PrimaryActionButton(
+        text = "Proses Transfer",
+        onClick = { onTransfer(fromId, toId, amountInput.toLongOrNull() ?: 0L) },
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+// ============================================================================
+// ACCOUNTS, CATEGORIES & BUDGETS SHEETS
+// ============================================================================
+
+@Composable
+private fun AddOrEditAccountSheet(
+    editing: Account?,
+    currencySymbol: String,
+    onSave: (String, String, String, AccountKind, Long) -> Unit,
+    onDelete: () -> Unit,
+    onClose: () -> Unit
+) {
+    val c = MoneyTheme.colors
+    var kind by remember(editing) { mutableStateOf(editing?.kind ?: AccountKind.BANK) }
+    var name by remember(editing) { mutableStateOf(editing?.name ?: "") }
+    var shortName by remember(editing) { mutableStateOf(editing?.shortName ?: "") }
+    var hint by remember(editing) { mutableStateOf(editing?.hint ?: "") }
+    var balanceInput by remember(editing) { mutableStateOf(editing?.balance?.toString() ?: "") }
+
+    SheetHeader(
+        title = if (editing == null) "Tambah Rekening / Dompet" else "Ubah ${editing.name}",
+        subtitle = "Isi nama bank, dompet digital, atau kas tunai secara manual",
+        onClose = onClose
+    )
+
+    SegmentedToggleRow(
+        options = AccountKind.entries.map { it.label },
+        selectedIndex = AccountKind.entries.indexOf(kind),
+        onSelect = { idx -> kind = AccountKind.entries[idx] },
+        modifier = Modifier.fillMaxWidth()
+    )
+
+    Spacer(Modifier.height(10.dp))
+    CleanTextField(
+        value = name,
+        onValueChange = { name = it },
+        label = "Nama Rekening / Bank"
+    )
+
+    Spacer(Modifier.height(10.dp))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        CleanTextField(
+            value = shortName,
+            onValueChange = { shortName = it.take(8) },
+            label = "Singkatan Tab (Opsional)",
+            modifier = Modifier.weight(1f)
+        )
+        CleanTextField(
+            value = hint,
+            onValueChange = { hint = it },
+            label = "Catatan / No. Belakang (Opsional)",
+            modifier = Modifier.weight(1f)
+        )
+    }
+
+    Spacer(Modifier.height(10.dp))
+    AmountTextField(
+        value = balanceInput,
+        onValueChange = { balanceInput = it },
+        label = "Saldo Saat Ini ($currencySymbol)",
+        currencySymbol = currencySymbol,
+        allowNegative = true
+    )
+
+    Spacer(Modifier.height(16.dp))
+    PrimaryActionButton(
+        text = if (editing == null) "Simpan Rekening" else "Perbarui Rekening",
+        onClick = { onSave(name, shortName, hint, kind, balanceInput.toLongOrNull() ?: 0L) },
+        modifier = Modifier.fillMaxWidth()
+    )
+
+    if (editing != null) {
+        Spacer(Modifier.height(6.dp))
+        TextButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) {
+            Text("Hapus Rekening", color = c.error, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun ManageCategoriesSheet(
+    state: MoneyTrackerUiState,
+    onAdd: (Boolean) -> Unit,
+    onEdit: (CategoryItem) -> Unit,
+    onDelete: (CategoryItem) -> Unit,
+    onClose: () -> Unit
+) {
+    val c = MoneyTheme.colors
+    var tabIdx by remember { mutableStateOf(0) }
+    val shown = state.categories.filter { it.isIncome == (tabIdx == 1) }
+
+    SheetHeader(
+        title = "Kategori & Pagu Anggaran",
+        subtitle = "Buat dan kelola kategori belanja maupun pemasukan Anda",
+        onClose = onClose
+    )
+
+    SegmentedToggleRow(
+        options = listOf("Pengeluaran", "Pemasukan"),
+        selectedIndex = tabIdx,
+        onSelect = { tabIdx = it },
+        modifier = Modifier.fillMaxWidth()
+    )
+
+    Spacer(Modifier.height(10.dp))
+    PrimaryActionButton(
+        text = "+ Kategori Baru",
+        onClick = { onAdd(tabIdx == 1) },
+        modifier = Modifier.fillMaxWidth()
+    )
+
+    Spacer(Modifier.height(12.dp))
+    if (shown.isEmpty()) {
+        Text(
+            text = "Belum ada kategori pada kelompok ini.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = c.onSurfaceVariant
+        )
+    } else {
+        shown.forEachIndexed { idx, cat ->
+            if (idx > 0) HorizontalDivider(color = c.outlineVariant)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onEdit(cat) }
+                    .padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(c.icoBg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CategoryVector(iconKey = cat.iconKey, modifier = Modifier.size(18.dp))
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(cat.name, style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+                    if (!cat.isIncome) {
+                        Text(
+                            text = if (cat.budgetCap > 0L) "Pagu ${MoneyCalculator.formatMoney(cat.budgetCap, state.currencySymbol)}" else "Tanpa batas pagu",
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                            color = c.onSurfaceVariant
+                        )
+                    }
+                }
+                TextButton(onClick = { onDelete(cat) }) {
+                    Text("Hapus", color = c.error)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AddOrEditCategorySheet(
+    sheet: ActiveSheet.AddOrEditCategory,
+    currencySymbol: String,
+    onSave: (String, Boolean, CategoryIconKey, Long) -> Unit,
+    onDelete: () -> Unit,
+    onClose: () -> Unit
+) {
+    val c = MoneyTheme.colors
+    val editing = sheet.editing
+    var isIncome by remember(editing, sheet.defaultIncome) { mutableStateOf(editing?.isIncome ?: sheet.defaultIncome) }
+    var name by remember(editing) { mutableStateOf(editing?.name ?: "") }
+    var iconKey by remember(editing) { mutableStateOf(editing?.iconKey ?: CategoryIconKey.MAKAN) }
+    var capInput by remember(editing) {
+        mutableStateOf(if (editing != null && editing.budgetCap > 0L) editing.budgetCap.toString() else "")
+    }
+
+    SheetHeader(
+        title = if (editing == null) "Buat Kategori Baru" else "Ubah Kategori",
+        onClose = onClose
+    )
+
+    SegmentedToggleRow(
+        options = listOf("Pengeluaran", "Pemasukan"),
+        selectedIndex = if (isIncome) 1 else 0,
+        onSelect = { isIncome = (it == 1) },
+        modifier = Modifier.fillMaxWidth()
+    )
+
+    Spacer(Modifier.height(10.dp))
+    CleanTextField(
+        value = name,
+        onValueChange = { name = it },
+        label = "Nama Kategori"
+    )
+
+    if (!isIncome) {
+        Spacer(Modifier.height(10.dp))
+        AmountTextField(
+            value = capInput,
+            onValueChange = { capInput = it },
+            label = "Pagu Anggaran Bulanan Opsional ($currencySymbol)",
+            currencySymbol = currencySymbol
+        )
+    }
+
+    Spacer(Modifier.height(12.dp))
+    SheetFieldLabel("Pilih Simbol Kategori")
+    Spacer(Modifier.height(6.dp))
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        CategoryIconKey.selectable.forEach { key ->
+            SelectableChip(
+                label = key.label,
+                selected = iconKey == key,
+                onClick = { iconKey = key },
+                leadingIcon = { CategoryVector(iconKey = key, modifier = Modifier.size(16.dp)) }
+            )
+        }
+    }
+
+    Spacer(Modifier.height(16.dp))
+    PrimaryActionButton(
+        text = "Simpan Kategori",
+        onClick = { onSave(name, isIncome, iconKey, if (isIncome) 0L else (capInput.toLongOrNull() ?: 0L)) },
+        modifier = Modifier.fillMaxWidth()
+    )
+
+    if (editing != null) {
+        Spacer(Modifier.height(6.dp))
+        TextButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) {
+            Text("Hapus Kategori", color = c.error, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun EditBudgetSheet(
+    envelope: BudgetEnvelope,
+    currencySymbol: String,
+    onSave: (Long) -> Unit,
+    onClose: () -> Unit
+) {
+    var capInput by remember(envelope) {
+        mutableStateOf(if (envelope.capAmount > 0L) envelope.capAmount.toString() else "")
+    }
+
+    SheetHeader(
+        title = "Atur Pagu ${envelope.category.name}",
+        subtitle = "Terpakai siklus ini: ${MoneyCalculator.formatMoney(envelope.spentAmount, currencySymbol)}",
+        onClose = onClose
+    )
+
+    AmountTextField(
+        value = capInput,
+        onValueChange = { capInput = it },
+        label = "Batas Pagu Bulanan ($currencySymbol)",
+        currencySymbol = currencySymbol
+    )
+
+    Spacer(Modifier.height(16.dp))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (envelope.capAmount > 0L) {
+            SecondaryActionButton(
+                text = "Hapus Pagu",
+                onClick = { onSave(0L) },
+                modifier = Modifier.weight(1f)
+            )
+        }
+        PrimaryActionButton(
+            text = "Simpan Pagu",
+            onClick = { onSave(capInput.toLongOrNull() ?: 0L) },
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+// ============================================================================
+// GOALS, DUE ALERTS, RECURRING BILLS & DEBTS SHEETS
+// ============================================================================
+
+@Composable
+private fun AddOrEditGoalSheet(
+    editing: SavingsGoal?,
+    currencySymbol: String,
+    onSave: (String, Long, Long, String) -> Unit,
+    onDelete: () -> Unit,
+    onClose: () -> Unit
+) {
+    val c = MoneyTheme.colors
+    var name by remember(editing) { mutableStateOf(editing?.name ?: "") }
+    var targetInput by remember(editing) { mutableStateOf(editing?.targetAmount?.toString() ?: "") }
+    var savedInput by remember(editing) {
+        mutableStateOf(if (editing != null && editing.savedAmount > 0L) editing.savedAmount.toString() else "")
+    }
+    var eta by remember(editing) { mutableStateOf(editing?.etaLabel ?: "") }
+
+    SheetHeader(
+        title = if (editing == null) "Buat Target Tabungan" else "Ubah ${editing.name}",
+        onClose = onClose
+    )
+
+    CleanTextField(value = name, onValueChange = { name = it }, label = "Nama Target")
+    Spacer(Modifier.height(10.dp))
+    AmountTextField(value = targetInput, onValueChange = { targetInput = it }, label = "Target Nominal ($currencySymbol)", currencySymbol = currencySymbol)
+    Spacer(Modifier.height(10.dp))
+    AmountTextField(value = savedInput, onValueChange = { savedInput = it }, label = "Dana Terkumpul Awal Opsional ($currencySymbol)", currencySymbol = currencySymbol)
+    Spacer(Modifier.height(10.dp))
+    CleanTextField(value = eta, onValueChange = { eta = it }, label = "Target Waktu Opsional")
+
+    Spacer(Modifier.height(16.dp))
+    PrimaryActionButton(
+        text = "Simpan Target",
+        onClick = { onSave(name, targetInput.toLongOrNull() ?: 0L, savedInput.toLongOrNull() ?: 0L, eta) },
+        modifier = Modifier.fillMaxWidth()
+    )
+    if (editing != null) {
+        Spacer(Modifier.height(6.dp))
+        TextButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) {
+            Text("Hapus Target", color = c.error, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun TopUpGoalSheet(
+    goal: SavingsGoal,
+    state: MoneyTrackerUiState,
+    onTopUp: (String, Long) -> Unit,
+    onAddAccount: () -> Unit,
+    onClose: () -> Unit
+) {
+    SheetHeader(
+        title = "Sisihkan ke ${goal.name}",
+        subtitle = "Terkumpul ${MoneyCalculator.formatMoney(goal.savedAmount, state.currencySymbol)} dari ${MoneyCalculator.formatMoney(goal.targetAmount, state.currencySymbol)}",
+        onClose = onClose
+    )
+
+    if (state.accounts.isEmpty()) {
+        PrimaryActionButton(text = "+ Tambah Rekening Dahulu", onClick = onAddAccount, modifier = Modifier.fillMaxWidth())
+        return
+    }
+
+    var selectedAccountId by remember(state.accounts) { mutableStateOf(state.accounts.first().id) }
+    var amountInput by remember { mutableStateOf("") }
+
+    SheetFieldLabel("Potong dari Rekening")
+    Spacer(Modifier.height(6.dp))
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        state.accounts.forEach { acc ->
+            SelectableChip(label = acc.name, selected = acc.id == selectedAccountId, onClick = { selectedAccountId = acc.id })
+        }
+    }
+
+    Spacer(Modifier.height(12.dp))
+    AmountTextField(
+        value = amountInput,
+        onValueChange = { amountInput = it },
+        label = "Nominal Tabungan (${state.currencySymbol})",
+        currencySymbol = state.currencySymbol
+    )
+
+    Spacer(Modifier.height(16.dp))
+    PrimaryActionButton(
+        text = "Sisihkan Sekarang",
+        onClick = { onTopUp(selectedAccountId, amountInput.toLongOrNull() ?: 0L) },
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+@Composable
+private fun DueAlertsSheet(
+    state: MoneyTrackerUiState,
+    onPayFacility: (FacilityStatement) -> Unit,
+    onPayBill: (RecurringBill, String?) -> Unit,
+    onManageBills: () -> Unit,
+    onClose: () -> Unit
+) {
+    val c = MoneyTheme.colors
+    val sym = state.currencySymbol
+    val unpaidStatements = state.currentFacilityStatements.filter { it.remainingToPay > 0L }
+    val unpaidBills = state.recurringBills.filter { !it.paid }
+
+    SheetHeader(
+        title = "Pengingat Jatuh Tempo",
+        subtitle = "Ringkasan tagihan Kartu Kredit, PayLater & tagihan rutin yang belum dibayar",
+        onClose = onClose
+    )
+
+    if (unpaidStatements.isEmpty() && unpaidBills.isEmpty()) {
+        Text(
+            text = "Tidak ada tagihan yang belum dibayar saat ini.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = c.onSurfaceVariant
+        )
+        Spacer(Modifier.height(12.dp))
+        SecondaryActionButton(
+            text = "Kelola Tagihan Rutin",
+            onClick = onManageBills,
+            modifier = Modifier.fillMaxWidth()
+        )
+        return
+    }
+
+    if (unpaidStatements.isNotEmpty()) {
+        Text("Kartu Kredit & PayLater (${unpaidStatements.size})", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+        Spacer(Modifier.height(6.dp))
+        unpaidStatements.forEachIndexed { idx, stmt ->
+            if (idx > 0) HorizontalDivider(color = c.outlineVariant)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                    Text(stmt.facility.name, style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+                    Text(
+                        text = "${MoneyCalculator.formatMoney(stmt.remainingToPay, sym, masked = state.hideAmounts)} • Tempo ${CreditCalculator.formatShortDate(stmt.dueDate)}",
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = c.error
+                    )
+                }
+                PrimaryActionButton(
+                    text = "Bayar",
+                    onClick = { onPayFacility(stmt) }
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+    }
+
+    if (unpaidBills.isNotEmpty()) {
+        Text("Tagihan Rutin Bulanan (${unpaidBills.size})", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+        Spacer(Modifier.height(6.dp))
+        unpaidBills.forEachIndexed { idx, bill ->
+            if (idx > 0) HorizontalDivider(color = c.outlineVariant)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                    Text(bill.title, style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+                    Text(
+                        text = "${MoneyCalculator.formatMoney(bill.amount, sym)} • ${bill.dueLabel}",
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = c.onSurfaceVariant
+                    )
+                }
+                SecondaryActionButton(
+                    text = "Bayar",
+                    onClick = { onPayBill(bill, bill.accountId.ifBlank { state.accounts.firstOrNull()?.id }) }
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+    }
+
+    SecondaryActionButton(
+        text = "Buka Semua Tagihan Rutin",
+        onClick = onManageBills,
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+@Composable
+private fun RecurringBillsSheet(
+    state: MoneyTrackerUiState,
+    onAddBill: () -> Unit,
+    onEditBill: (RecurringBill) -> Unit,
+    onPayBill: (RecurringBill, String?) -> Unit,
+    onResetAll: () -> Unit,
+    onDeleteBill: (RecurringBill) -> Unit,
+    onClose: () -> Unit
+) {
+    val c = MoneyTheme.colors
+    val sym = state.currencySymbol
+
+    SheetHeader(
+        title = "Tagihan Rutin Bulanan",
+        subtitle = "Listrik, internet, sewa, BPJS, atau langganan tetap",
+        onClose = onClose
+    )
+
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PrimaryActionButton(text = "+ Tagihan Baru", onClick = onAddBill, modifier = Modifier.weight(1f))
+        if (state.recurringBills.any { it.paid }) {
+            SecondaryActionButton(text = "Reset Siklus", onClick = onResetAll)
+        }
+    }
+
+    Spacer(Modifier.height(12.dp))
+    if (state.recurringBills.isEmpty()) {
+        Text("Belum ada tagihan rutin terdaftar.", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+    } else {
+        state.recurringBills.forEachIndexed { idx, bill ->
+            if (idx > 0) HorizontalDivider(color = c.outlineVariant)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onEditBill(bill) }
+                    .padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                    Text(bill.title, style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+                    Text(
+                        text = "${MoneyCalculator.formatMoney(bill.amount, sym)} • ${bill.dueLabel}",
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = c.onSurfaceVariant
+                    )
+                }
+                if (bill.paid) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Lunas", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = c.income)
+                        TextButton(onClick = { onDeleteBill(bill) }) { Text("Hapus", color = c.error) }
+                    }
+                } else {
+                    SecondaryActionButton(
+                        text = "Bayar",
+                        onClick = { onPayBill(bill, bill.accountId.ifBlank { state.accounts.firstOrNull()?.id }) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddOrEditBillSheet(
+    editing: RecurringBill?,
+    state: MoneyTrackerUiState,
+    onSave: (String, String, Long, String) -> Unit,
+    onDelete: () -> Unit,
+    onClose: () -> Unit
+) {
+    val c = MoneyTheme.colors
+    var title by remember(editing) { mutableStateOf(editing?.title ?: "") }
+    var dueLabel by remember(editing) { mutableStateOf(editing?.dueLabel ?: "") }
+    var amountInput by remember(editing) { mutableStateOf(editing?.amount?.toString() ?: "") }
+    var accountId by remember(editing, state.accounts) {
+        mutableStateOf(editing?.accountId?.takeIf { it.isNotBlank() } ?: state.accounts.firstOrNull()?.id.orEmpty())
+    }
+
+    SheetHeader(title = if (editing == null) "Tambah Tagihan Rutin" else "Ubah Tagihan", onClose = onClose)
+
+    CleanTextField(value = title, onValueChange = { title = it }, label = "Nama Tagihan")
+    Spacer(Modifier.height(10.dp))
+    AmountTextField(value = amountInput, onValueChange = { amountInput = it }, label = "Nominal (${state.currencySymbol})", currencySymbol = state.currencySymbol)
+    Spacer(Modifier.height(10.dp))
+    CleanTextField(value = dueLabel, onValueChange = { dueLabel = it }, label = "Jadwal Jatuh Tempo Opsional")
+
+    if (state.accounts.isNotEmpty()) {
+        Spacer(Modifier.height(12.dp))
+        SheetFieldLabel("Rekening Pembayar Default")
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            state.accounts.forEach { acc ->
+                SelectableChip(label = acc.name, selected = acc.id == accountId, onClick = { accountId = acc.id })
+            }
+        }
+    }
+
+    Spacer(Modifier.height(16.dp))
+    PrimaryActionButton(
+        text = "Simpan Tagihan",
+        onClick = { onSave(title, dueLabel, amountInput.toLongOrNull() ?: 0L, accountId) },
+        modifier = Modifier.fillMaxWidth()
+    )
+    if (editing != null) {
+        Spacer(Modifier.height(6.dp))
+        TextButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) {
+            Text("Hapus Tagihan", color = c.error, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun DebtsSheet(
+    state: MoneyTrackerUiState,
+    onAddDebt: () -> Unit,
+    onEditDebt: (DebtRecord) -> Unit,
+    onInstallmentDebt: (DebtRecord) -> Unit,
+    onSettleDebt: (DebtRecord) -> Unit,
+    onDeleteDebt: (DebtRecord) -> Unit,
+    onClose: () -> Unit
+) {
+    val c = MoneyTheme.colors
+    val sym = state.currencySymbol
+
+    SheetHeader(
+        title = "Catatan Hutang & Piutang",
+        subtitle = "Mendukung pembayaran cicilan bertahap maupun pelunasan penuh",
+        onClose = onClose
+    )
+
+    PrimaryActionButton(text = "+ Catat Hutang / Piutang", onClick = onAddDebt, modifier = Modifier.fillMaxWidth())
+    Spacer(Modifier.height(12.dp))
+
+    if (state.debts.isEmpty()) {
+        Text("Belum ada catatan hutang atau piutang.", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+    } else {
+        state.debts.forEachIndexed { idx, debt ->
+            if (idx > 0) HorizontalDivider(color = c.outlineVariant)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onEditDebt(debt) }
+                    .padding(vertical = 11.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                        Text(
+                            text = "${debt.personName} (${if (debt.isReceivable) "Piutang" else "Hutang"})",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = c.onSurface
+                        )
+                        val detail = buildString {
+                            if (debt.note.isNotBlank()) append(debt.note)
+                            if (debt.dueDateLabel.isNotBlank()) {
+                                if (isNotEmpty()) append(" • ")
+                                append("Tempo: ${debt.dueDateLabel}")
+                            }
+                        }
+                        if (detail.isNotBlank()) {
+                            Text(detail, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                        }
+                    }
+
+                    Text(
+                        text = MoneyCalculator.formatMoney(debt.remainingAmount, sym),
+                        style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                        color = if (debt.settled) c.income else c.onSurface
+                    )
+                }
+
+                if (debt.paidAmount > 0L && !debt.settled) {
+                    FlatProgressTrack(progress = debt.progressRatio, fillColor = c.primary)
+                    Text(
+                        text = "Tercicil ${MoneyCalculator.formatMoney(debt.paidAmount, sym)} dari ${MoneyCalculator.formatMoney(debt.amount, sym)}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = c.onSurfaceVariant
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!debt.settled) {
+                        SecondaryActionButton(text = "Cicil", onClick = { onInstallmentDebt(debt) })
+                    }
+                    SecondaryActionButton(
+                        text = if (debt.settled) "Buka Lagi" else "Tandai Lunas",
+                        onClick = { onSettleDebt(debt) }
+                    )
+                    TextButton(onClick = { onDeleteDebt(debt) }) {
+                        Text("Hapus", color = c.error)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddOrEditDebtSheet(
+    editing: DebtRecord?,
+    currencySymbol: String,
+    onSave: (String, String, Boolean, Long, String) -> Unit,
+    onDelete: () -> Unit,
+    onClose: () -> Unit
+) {
+    val c = MoneyTheme.colors
+    var isReceivable by remember(editing) { mutableStateOf(editing?.isReceivable ?: false) }
+    var person by remember(editing) { mutableStateOf(editing?.personName ?: "") }
+    var note by remember(editing) { mutableStateOf(editing?.note ?: "") }
+    var dueLabel by remember(editing) { mutableStateOf(editing?.dueDateLabel ?: "") }
+    var amountInput by remember(editing) { mutableStateOf(editing?.amount?.toString() ?: "") }
+
+    SheetHeader(title = if (editing == null) "Catat Hutang / Piutang" else "Ubah Catatan", onClose = onClose)
+
+    SegmentedToggleRow(
+        options = listOf("Hutang Saya", "Piutang (Dipinjam)"),
+        selectedIndex = if (isReceivable) 1 else 0,
+        onSelect = { isReceivable = (it == 1) },
+        modifier = Modifier.fillMaxWidth()
+    )
+
+    Spacer(Modifier.height(10.dp))
+    CleanTextField(value = person, onValueChange = { person = it }, label = "Nama Pihak / Orang")
+    Spacer(Modifier.height(10.dp))
+    AmountTextField(value = amountInput, onValueChange = { amountInput = it }, label = "Total Nominal ($currencySymbol)", currencySymbol = currencySymbol)
+    Spacer(Modifier.height(10.dp))
+    CleanTextField(value = note, onValueChange = { note = it }, label = "Keterangan Opsional")
+    Spacer(Modifier.height(10.dp))
+    CleanTextField(value = dueLabel, onValueChange = { dueLabel = it }, label = "Jatuh Tempo Opsional")
+
+    Spacer(Modifier.height(16.dp))
+    PrimaryActionButton(
+        text = "Simpan Catatan",
+        onClick = { onSave(person, note, isReceivable, amountInput.toLongOrNull() ?: 0L, dueLabel) },
+        modifier = Modifier.fillMaxWidth()
+    )
+    if (editing != null) {
+        Spacer(Modifier.height(6.dp))
+        TextButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) {
+            Text("Hapus Catatan", color = c.error, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun PayDebtInstallmentSheet(
+    debt: DebtRecord,
+    currencySymbol: String,
+    onPay: (Long) -> Unit,
+    onClose: () -> Unit
+) {
+    var amountInput by remember(debt) { mutableStateOf("") }
+
+    SheetHeader(
+        title = "Cicil ${debt.personName}",
+        subtitle = "Sisa saat ini: ${MoneyCalculator.formatMoney(debt.remainingAmount, currencySymbol)}",
+        onClose = onClose
+    )
+
+    AmountTextField(
+        value = amountInput,
+        onValueChange = { amountInput = it },
+        label = "Nominal Cicilan ($currencySymbol)",
+        currencySymbol = currencySymbol
+    )
+
+    Spacer(Modifier.height(16.dp))
+    PrimaryActionButton(
+        text = "Catat Pembayaran Cicilan",
+        onClick = { onPay(amountInput.toLongOrNull() ?: 0L) },
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+// ============================================================================
+// PROFILE, SETTINGS, BACKUP, UPDATE & ABOUT SHEETS
+// ============================================================================
+
+@Composable
+private fun EditProfileSheet(
+    currentName: String,
+    currentSubtitle: String,
+    onSave: (String, String) -> Unit,
+    onClose: () -> Unit
+) {
+    var name by remember(currentName) { mutableStateOf(currentName) }
+    var subtitle by remember(currentSubtitle) { mutableStateOf(currentSubtitle) }
+
+    SheetHeader(title = "Profil Buku Kas", onClose = onClose)
+    CleanTextField(value = name, onValueChange = { name = it }, label = "Nama Tampilan")
+    Spacer(Modifier.height(10.dp))
+    CleanTextField(value = subtitle, onValueChange = { subtitle = it }, label = "Subjudul Buku Kas")
+    Spacer(Modifier.height(16.dp))
+    PrimaryActionButton(text = "Simpan Profil", onClick = { onSave(name, subtitle) }, modifier = Modifier.fillMaxWidth())
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PickCycleDaySheet(
+    currentDay: Int,
+    onSelect: (Int) -> Unit,
+    onClose: () -> Unit
+) {
+    SheetHeader(
+        title = "Tanggal Mulai Siklus Bulanan",
+        subtitle = "Pilih tanggal awal perhitungan bulanan (1 s/d 28)",
+        onClose = onClose
+    )
+
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        (1..28).forEach { day ->
+            SelectableChip(
+                label = "$day",
+                selected = day == currentDay,
+                onClick = { onSelect(day) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun EditCurrencySheet(
+    currentSymbol: String,
+    onSave: (String) -> Unit,
+    onClose: () -> Unit
+) {
+    var symbol by remember(currentSymbol) { mutableStateOf(currentSymbol) }
+    SheetHeader(
+        title = "Simbol Mata Uang",
+        subtitle = "Ketik simbol mata uang yang digunakan pada nominal (misal Rp, IDR, USD)",
+        onClose = onClose
+    )
+    CleanTextField(value = symbol, onValueChange = { symbol = it.take(5) }, label = "Simbol Mata Uang")
+    Spacer(Modifier.height(16.dp))
+    PrimaryActionButton(text = "Simpan Mata Uang", onClick = { onSave(symbol) }, modifier = Modifier.fillMaxWidth())
+}
+
+@Composable
+private fun BackupRestoreSheet(
+    state: MoneyTrackerUiState,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit,
+    onClose: () -> Unit
+) {
+    val c = MoneyTheme.colors
+    SheetHeader(
+        title = "Backup & Pulihkan Data (.json)",
+        subtitle = "Cadangkan seluruh rekening, transaksi, kartu kredit, cicilan & pengaturan ke file lokal",
+        onClose = onClose
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(c.surfaceLow)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text("Ringkasan Data Saat Ini", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+        Text(
+            text = "${state.accounts.size} rekening • ${state.allTransactions.size} transaksi • ${state.facilities.size} kartu/PayLater • ${state.creditPlans.size} cicilan",
+            style = MaterialTheme.typography.bodySmall,
+            color = c.onSurfaceVariant
+        )
+    }
+
+    Spacer(Modifier.height(14.dp))
+    PrimaryActionButton(
+        text = "Simpan File Backup (.json)",
+        onClick = onExportBackup,
+        modifier = Modifier.fillMaxWidth()
+    )
+    Spacer(Modifier.height(8.dp))
+    SecondaryActionButton(
+        text = "Pulihkan dari File Backup (.json)",
+        onClick = onImportBackup,
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+@Composable
+private fun CsvExportSheet(
+    state: MoneyTrackerUiState,
+    onShare: (Boolean) -> Unit,
+    onClose: () -> Unit
+) {
+    SheetHeader(
+        title = "Ekspor Laporan CSV",
+        subtitle = "Bagikan mutasi ke Excel, Google Sheets, atau WhatsApp",
+        onClose = onClose
+    )
+
+    PrimaryActionButton(
+        text = "Ekspor Siklus ${state.activeCycle.titleLabel} (${state.viewedCycleStats.cycleTransactions.size} data)",
+        onClick = { onShare(true) },
+        modifier = Modifier.fillMaxWidth()
+    )
+    Spacer(Modifier.height(8.dp))
+    SecondaryActionButton(
+        text = "Ekspor Seluruh Riwayat (${state.allTransactions.size} data)",
+        onClick = { onShare(false) },
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+@Composable
+private fun ConfirmResetDataSheet(
+    onConfirm: () -> Unit,
+    onClose: () -> Unit
+) {
+    val c = MoneyTheme.colors
+    SheetHeader(
+        title = "Kosongkan Seluruh Data?",
+        subtitle = "Semua rekening, mutasi, kartu kredit, cicilan, dan target akan dihapus permanen dari perangkat ini.",
+        onClose = onClose
+    )
+
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        SecondaryActionButton(text = "Batal", onClick = onClose, modifier = Modifier.weight(1f))
+        PrimaryActionButton(
+            text = "Ya, Kosongkan",
+            onClick = {
+                onConfirm()
+                onClose()
+            },
+            modifier = Modifier.weight(1f)
+        )
+    }
+    Spacer(Modifier.height(6.dp))
+    Text(
+        text = "Tips: Gunakan menu Backup (.json) terlebih dahulu bila ingin menyimpan salinan data.",
+        style = MaterialTheme.typography.bodySmall,
+        color = c.onSurfaceVariant
+    )
+}
+
+@Composable
+private fun AppUpdateSheet(
+    state: MoneyTrackerUiState,
+    onCheckNow: () -> Unit,
+    onDownload: () -> Unit,
+    onInstall: () -> Unit,
+    onToggleAutoCheck: (Boolean) -> Unit,
+    onToggleAutoDownload: (Boolean) -> Unit,
+    onClose: () -> Unit
+) {
+    val c = MoneyTheme.colors
+    val up = state.updateState
+
+    SheetHeader(
+        title = "Pembaruan Aplikasi",
+        subtitle = "Versi terpasang saat ini: v${up.currentVersionName}",
+        onClose = onClose
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(c.surfaceLow)
+            .border(1.dp, c.outlineVariant, RoundedCornerShape(12.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(up.statusText, style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+
+        if (up.isDownloading) {
+            FlatProgressTrack(
+                progress = up.downloadProgressPct / 100f,
+                fillColor = c.primary
+            )
+            Text(
+                text = "Mengunduh APK: ${up.downloadProgressPct}%",
+                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                color = c.onSurfaceVariant
+            )
+        }
+
+        val rel = up.availableRelease
+        if (rel != null) {
+            HorizontalDivider(color = c.outlineVariant)
+            Text(
+                text = "Rilis Terbaru: ${rel.title}",
+                style = MaterialTheme.typography.titleSmall,
+                color = c.primary
+            )
+            if (rel.changelog.isNotBlank()) {
+                Text(
+                    text = rel.changelog,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.onSurfaceVariant
+                )
+            }
+        }
+    }
+
+    Spacer(Modifier.height(12.dp))
+    if (up.downloadedApkPath != null) {
+        PrimaryActionButton(
+            text = "Pasang Versi Baru Sekarang",
+            onClick = onInstall,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(8.dp))
+    } else if (up.availableRelease != null) {
+        PrimaryActionButton(
+            text = if (up.isDownloading) "Mengunduh (${up.downloadProgressPct}%)..." else "Unduh & Pasang ${up.availableRelease.tagName}",
+            enabled = !up.isDownloading,
+            onClick = onDownload,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(8.dp))
+    }
+
+    SecondaryActionButton(
+        text = if (up.isChecking) "Sedang Memeriksa..." else "Cek Pembaruan Sekarang",
+        onClick = onCheckNow,
+        modifier = Modifier.fillMaxWidth()
+    )
+
+    Spacer(Modifier.height(14.dp))
+    HorizontalDivider(color = c.outlineVariant)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onToggleAutoCheck(!state.autoCheckUpdates) }
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+            Text("Cek Pembaruan Otomatis", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+            Text(
+                text = "Periksa rilis terbaru otomatis setiap kali aplikasi dibuka",
+                style = MaterialTheme.typography.bodySmall,
+                color = c.onSurfaceVariant
+            )
+        }
+        Switch(
+            checked = state.autoCheckUpdates,
+            onCheckedChange = onToggleAutoCheck,
+            colors = SwitchDefaults.colors(checkedThumbColor = c.onPrimary, checkedTrackColor = c.primary)
+        )
+    }
+
+    HorizontalDivider(color = c.outlineVariant)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onToggleAutoDownload(!state.autoDownloadUpdates) }
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+            Text("Unduh Otomatis Versi Baru", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+            Text(
+                text = "Langsung unduh file APK terbaru ke cache jika ditemukan rilis lebih baru",
+                style = MaterialTheme.typography.bodySmall,
+                color = c.onSurfaceVariant
+            )
+        }
+        Switch(
+            checked = state.autoDownloadUpdates,
+            onCheckedChange = onToggleAutoDownload,
+            colors = SwitchDefaults.colors(checkedThumbColor = c.onPrimary, checkedTrackColor = c.primary)
+        )
+    }
+}
+
+@Composable
+private fun AboutAppSheet(
+    versionName: String,
+    onClose: () -> Unit
+) {
+    val c = MoneyTheme.colors
+    SheetHeader(
+        title = "MoneyTracker v$versionName",
+        subtitle = "Manajemen Kas, Anggaran, Kartu Kredit, PayLater & Loan on App",
+        onClose = onClose
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(c.surfaceLow)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = "Data Keuangan 100% Lokal",
+            style = MaterialTheme.typography.titleSmall,
+            color = c.onSurface
+        )
+        Text(
+            text = "Seluruh transaksi, saldo bank, dan catatan cicilan Anda disimpan sepenuhnya di SQLite/Room lokal perangkat tanpa server data pribadi, tanpa iklan, dan tanpa pelacak. Koneksi internet hanya digunakan bila Anda memeriksa atau mengunduh pembaruan aplikasi resmi.",
+            style = MaterialTheme.typography.bodySmall,
+            color = c.onSurfaceVariant
+        )
+        HorizontalDivider(color = c.outlineVariant)
+        Text(
+            text = "Lisensi Sumber Terbuka: MIT License • Copyright (c) 2026 Danzyyy",
+            style = MaterialTheme.typography.labelSmall,
+            color = c.onSurfaceVariant
+        )
+    }
+
+    Spacer(Modifier.height(14.dp))
+    PrimaryActionButton(text = "Tutup", onClick = onClose, modifier = Modifier.fillMaxWidth())
+}
