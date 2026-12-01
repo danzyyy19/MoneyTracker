@@ -31,7 +31,7 @@ object CreditCalculator {
         targetYm: YearMonth
     ): PlanInstallmentDue? {
         val startYm = parseYearMonth(plan.startYearMonth)
-        val safeTenor = plan.tenorMonths.coerceAtLeast(1)
+        val safeTenor = plan.tenorMonths.coerceIn(1, 120)
         val monthIdx = ChronoUnit.MONTHS.between(startYm, targetYm).toInt()
         if (monthIdx < 0 || monthIdx >= safeTenor) return null
 
@@ -153,7 +153,7 @@ object CreditCalculator {
         // Remaining unbilled future principal + unpaid current balance for credit limit usage
         val futurePrincipal = cardPlans.sumOf { plan ->
             val startYm = parseYearMonth(plan.startYearMonth)
-            val safeTenor = plan.tenorMonths.coerceAtLeast(1)
+            val safeTenor = plan.tenorMonths.coerceIn(1, 120)
             var rem = 0L
             for (i in 0 until safeTenor) {
                 val m = startYm.plusMonths(i.toLong())
@@ -184,5 +184,65 @@ object CreditCalculator {
             closingBalance = finalClosing,
             usedPrincipalLimit = usedLimit
         )
+    }
+
+    fun computePlanRemainingObligation(
+        plan: CreditPlan,
+        fromYm: YearMonth,
+        includeFromMonth: Boolean
+    ): Long {
+        val startYm = parseYearMonth(plan.startYearMonth)
+        val safeTenor = plan.tenorMonths.coerceIn(1, 120)
+        var total = 0L
+        for (i in 0 until safeTenor) {
+            val m = startYm.plusMonths(i.toLong())
+            val include = if (includeFromMonth) !m.isBefore(fromYm) else m.isAfter(fromYm)
+            if (include) {
+                total += computeInstallmentForMonth(plan, m)?.totalDue ?: 0L
+            }
+        }
+        return total
+    }
+
+    fun computePersonCreditSummaries(
+        plans: List<CreditPlan>,
+        statements: List<FacilityStatement>,
+        targetYearMonth: String
+    ): List<PersonCreditSummary> {
+        if (plans.isEmpty()) return emptyList()
+        val targetYm = parseYearMonth(targetYearMonth)
+        val stmtByFacility = statements.associateBy { it.facility.id }
+
+        val grouped = LinkedHashMap<String, MutableList<CreditPlan>>()
+        for (plan in plans) {
+            val key = plan.ownerDisplayLabel
+            grouped.getOrPut(key) { mutableListOf() }.add(plan)
+        }
+
+        return grouped.entries.map { (owner, ownerPlans) ->
+            var currentDue = 0L
+            var totalRemaining = 0L
+            var activeCount = 0
+            for (plan in ownerPlans) {
+                val monthDue = computeInstallmentForMonth(plan, targetYm)?.totalDue ?: 0L
+                val facilitySettledForTargetMonth = (stmtByFacility[plan.facilityId]?.remainingToPay ?: 1L) <= 0L
+                val planRem = computePlanRemainingObligation(
+                    plan = plan,
+                    fromYm = targetYm,
+                    includeFromMonth = !facilitySettledForTargetMonth
+                )
+                currentDue += monthDue
+                totalRemaining += planRem
+                if (monthDue > 0L || planRem > 0L) activeCount++
+            }
+            val isPersonal = ownerPlans.all { it.responsiblePerson.isBlank() }
+            PersonCreditSummary(
+                personName = owner,
+                isPersonal = isPersonal,
+                activePlanCount = if (activeCount > 0) activeCount else ownerPlans.size,
+                currentMonthDue = currentDue,
+                totalRemainingObligation = totalRemaining
+            )
+        }.sortedWith(compareBy<PersonCreditSummary> { !it.isPersonal }.thenBy { it.personName.lowercase() })
     }
 }

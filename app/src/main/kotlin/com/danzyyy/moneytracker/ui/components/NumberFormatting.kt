@@ -27,6 +27,36 @@ fun sanitizeNumericInput(
     return sb.toString()
 }
 
+fun sanitizeDecimalInput(raw: String, maxDigitsBeforeDot: Int = 3, maxDecimals: Int = 2): String {
+    if (raw.isEmpty()) return ""
+    val normalized = raw.replace(',', '.')
+    val sb = StringBuilder(normalized.length)
+    var seenDot = false
+    var beforeCount = 0
+    var afterCount = 0
+    for (ch in normalized) {
+        when {
+            ch in '0'..'9' && !seenDot && beforeCount < maxDigitsBeforeDot -> {
+                sb.append(ch)
+                beforeCount++
+            }
+            ch in '0'..'9' && seenDot && afterCount < maxDecimals -> {
+                sb.append(ch)
+                afterCount++
+            }
+            ch == '.' && !seenDot -> {
+                if (sb.isEmpty()) {
+                    sb.append('0')
+                    beforeCount = 1
+                }
+                sb.append('.')
+                seenDot = true
+            }
+        }
+    }
+    return sb.toString()
+}
+
 class ThousandSeparatorTransformation : VisualTransformation {
 
     override fun filter(text: AnnotatedString): TransformedText {

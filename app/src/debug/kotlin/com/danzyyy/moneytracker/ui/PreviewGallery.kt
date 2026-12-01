@@ -132,7 +132,8 @@ private fun sampleGalleryState(
             adminFee = 0L,
             adminFeeMode = AdminFeeMode.FIRST_BILL,
             startYearMonth = "2026-11",
-            createdAtMillis = 4L
+            createdAtMillis = 4L,
+            responsiblePerson = "Orang Tua"
         )
     )
 
@@ -145,6 +146,7 @@ private fun sampleGalleryState(
     val statements = facilities.map { fac ->
         CreditCalculator.buildStatementForFacility(fac, plans, payments, "2026-12")
     }
+    val personSummaries = CreditCalculator.computePersonCreditSummaries(plans, statements, "2026-12")
 
     val txs = listOf(
         TransactionRecord(1L, TxType.EXPENSE, 42_000L, "cat_makan", "Makan & Minum", CategoryIconKey.MAKAN, "acc_3", null, "Makan siang kantor", MoneyCalculator.epochMillisFor(today, 12, 35, zone)),
@@ -200,11 +202,12 @@ private fun sampleGalleryState(
         creditPlans = plans,
         currentFacilityStatements = statements,
         viewedFacilityStatements = statements,
+        creditPersonSummaries = personSummaries,
         overlayNotification = overlay,
         updateState = UpdateUiState(
-            currentVersionName = "2.2.1",
-            statusText = "Tersedia pembaruan v2.2.1",
-            availableRelease = AppReleaseInfo("v2.2.1", "MoneyTracker v2.2.1", "Pembaruan fitur", "", "https://example.com/app.apk", "MoneyTracker.apk", 2_400_000L)
+            currentVersionName = "2.2.2",
+            statusText = "Tersedia pembaruan v2.2.2",
+            availableRelease = AppReleaseInfo("v2.2.2", "MoneyTracker v2.2.2", "Pembaruan fitur", "", "https://example.com/app.apk", "MoneyTracker.apk", 2_400_000L)
         )
     )
 }

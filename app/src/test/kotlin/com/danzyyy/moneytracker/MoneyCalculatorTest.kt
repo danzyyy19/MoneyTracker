@@ -22,6 +22,7 @@ import com.danzyyy.moneytracker.domain.SavingsGoal
 import com.danzyyy.moneytracker.domain.TransactionRecord
 import com.danzyyy.moneytracker.domain.TxType
 import com.danzyyy.moneytracker.ui.components.ThousandSeparatorTransformation
+import com.danzyyy.moneytracker.ui.components.sanitizeDecimalInput
 import com.danzyyy.moneytracker.ui.components.sanitizeNumericInput
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -329,5 +330,72 @@ class MoneyCalculatorTest {
         val decPeriod = MoneyCalculator.computeCyclePeriod(dec1, 25, MoneyCalculator.computeOffsetForDate(dec1, 25, LocalDate.of(2026, 12, 28)))
         assertTrue(!LocalDate.of(2026, 12, 28).isBefore(decPeriod.startDate))
         assertTrue(!LocalDate.of(2026, 12, 28).isAfter(decPeriod.endDate))
+    }
+
+    @Test
+    fun sanitizeDecimalInput_normalizesCommaAndBlocksMultipleDots() {
+        assertEquals("1.5", sanitizeDecimalInput("1,5"))
+        assertEquals("1.52", sanitizeDecimalInput("1.5.29", maxDigitsBeforeDot = 3, maxDecimals = 2))
+        assertEquals("0.75", sanitizeDecimalInput(".75"))
+        assertEquals("", sanitizeDecimalInput("abc"))
+    }
+
+    @Test
+    fun creditCalculator_tracksPersonResponsibilitySummariesAndRemainingDebt() {
+        val cc = CreditFacility("cc1", "Tokopedia Card", CreditFacilityKind.CREDIT_CARD, 10_000_000L, 18, 15, 0L, "Materai", 0L, 0)
+        val paylater = CreditFacility("pl1", "SPayLater", CreditFacilityKind.PAYLATER, 5_000_000L, 25, 10, 0L, "Admin", 0L, 1)
+
+        val personalPlan = CreditPlan("p1", "cc1", CreditPlanKind.CICILAN_BARANG, "Meja", 1_200_000L, 3, 0.0, 0L, AdminFeeMode.FIRST_BILL, "2026-11", 1L, "")
+        val parentPlan1 = CreditPlan("p2", "cc1", CreditPlanKind.CICILAN_BARANG, "Blender", 900_000L, 3, 0.0, 0L, AdminFeeMode.FIRST_BILL, "2026-11", 2L, "Ibu")
+        val parentPlan2 = CreditPlan("p3", "pl1", CreditPlanKind.CICILAN_BARANG, "Beras", 600_000L, 2, 0.0, 0L, AdminFeeMode.FIRST_BILL, "2026-12", 3L, "Ibu")
+
+        val plans = listOf(personalPlan, parentPlan1, parentPlan2)
+        // Pay SPayLater full bill in 2026-12 (300_000); leave Tokopedia Card unpaid (700_000)
+        val payments = listOf(CreditPaymentRecord(1L, "pl1", "2026-12", 300_000L, "acc1", null, 1L))
+        val stmts = listOf(
+            CreditCalculator.buildStatementForFacility(cc, plans, payments, "2026-12"),
+            CreditCalculator.buildStatementForFacility(paylater, plans, payments, "2026-12")
+        )
+
+        val summaries = CreditCalculator.computePersonCreditSummaries(plans, stmts, "2026-12")
+        assertEquals(2, summaries.size)
+        assertEquals("Pribadi", summaries[0].personName)
+        assertEquals(400_000L, summaries[0].currentMonthDue)
+        assertEquals(800_000L, summaries[0].totalRemainingObligation) // Dec (400k) + Jan (400k) since cc1 unpaid
+
+        assertEquals("Ibu", summaries[1].personName)
+        assertEquals(600_000L, summaries[1].currentMonthDue) // Dec: 300k (cc1) + 300k (pl1)
+        // Remaining for Ibu: Blender Dec(300k)+Jan(300k)=600k (unpaid cc1), Beras Jan(300k) only (pl1 Dec already paid!) = 900k
+        assertEquals(900_000L, summaries[1].totalRemainingObligation)
+    }
+
+    @Test
+    fun backupSerializer_handlesLegacyCreditPlanWithoutResponsiblePerson() {
+        val legacyJson = """
+            {
+              "formatVersion": 3,
+              "exportedAtMillis": 1764500000000,
+              "displayName": "Budi",
+              "ledgerSubtitle": "Kas",
+              "currencySymbol": "Rp",
+              "cycleStartDay": 1,
+              "accounts": [],
+              "categories": [],
+              "transactions": [],
+              "goals": [],
+              "bills": [],
+              "debts": [],
+              "facilities": [
+                {"id":"f1","name":"BCA","kind":"CREDIT_CARD","creditLimit":5000000,"statementDay":15,"dueDaysAfterStatement":15,"monthlyFee":5000,"feeLabel":"Materai","initialCarryBalance":0,"sortOrder":0}
+              ],
+              "creditPlans": [
+                {"id":"cp1","facilityId":"f1","kind":"CICILAN_BARANG","title":"HP","principalAmount":3000000,"tenorMonths":3,"interestRateMonthlyPct":0,"adminFee":0,"adminFeeMode":"FIRST_BILL","startYearMonth":"2026-12","createdAtMillis":1}
+              ],
+              "creditPayments": []
+            }
+        """.trimIndent()
+        val decoded = BackupSerializer.decode(legacyJson)
+        assertEquals(1, decoded.creditPlans.size)
+        assertEquals("", decoded.creditPlans.first().responsiblePerson)
     }
 }

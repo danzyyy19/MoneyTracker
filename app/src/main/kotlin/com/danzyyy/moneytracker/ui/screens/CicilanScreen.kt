@@ -3,6 +3,7 @@ package com.danzyyy.moneytracker.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +50,7 @@ import com.danzyyy.moneytracker.domain.QuickActionId
 import com.danzyyy.moneytracker.ui.MoneyTrackerUiState
 import com.danzyyy.moneytracker.ui.components.ChevronVector
 import com.danzyyy.moneytracker.ui.components.CreditFacilityVector
+import com.danzyyy.moneytracker.ui.components.FilterTagChip
 import com.danzyyy.moneytracker.ui.components.FlatProgressTrack
 import com.danzyyy.moneytracker.ui.components.HeaderPeriodDropdownPill
 import com.danzyyy.moneytracker.ui.components.HeaderWatermark
@@ -64,6 +67,7 @@ import com.danzyyy.moneytracker.ui.theme.MoneyTheme
 fun CicilanScreen(
     state: MoneyTrackerUiState,
     onSelectMonthYear: (year: Int, month: Int) -> Unit,
+    onSelectPersonFilter: (String) -> Unit,
     onAddFacility: (CreditFacilityKind) -> Unit,
     onEditFacility: (CreditFacility) -> Unit,
     onOpenFacilityDetail: (String) -> Unit,
@@ -218,6 +222,21 @@ fun CicilanScreen(
             }
         }
 
+        // 1b. Person Responsibility Filter & Debt Summary
+        if (state.creditPlans.isNotEmpty() &&
+            (state.creditPersonSummaries.size > 1 || state.creditPersonSummaries.any { !it.isPersonal })
+        ) {
+            item(key = "credit_person_filter") {
+                PersonResponsibilitySection(
+                    state = state,
+                    viewedMonthLabel = viewedMonthLabel,
+                    onSelectPersonFilter = onSelectPersonFilter,
+                    onEditPlan = onEditPlan
+                )
+                SectionBand()
+            }
+        }
+
         // 2. Statements per Credit Card / PayLater
         if (state.viewedFacilityStatements.isEmpty()) {
             item(key = "empty_facilities") {
@@ -254,10 +273,18 @@ fun CicilanScreen(
                 SectionBand()
             }
         } else {
-            state.viewedFacilityStatements.forEach { stmt ->
+            val displayedStatements = if (state.creditPersonFilter == "semua") {
+                state.viewedFacilityStatements
+            } else {
+                state.viewedFacilityStatements.filter { stmt ->
+                    stmt.allFacilityPlans.any { it.ownerDisplayLabel == state.creditPersonFilter }
+                }
+            }
+            displayedStatements.forEach { stmt ->
                 item(key = "stmt_${stmt.facility.id}") {
                     FacilityStatementBlock(
                         stmt = stmt,
+                        personFilter = state.creditPersonFilter,
                         currencySymbol = sym,
                         masked = state.hideAmounts,
                         onOpenDetail = { onOpenFacilityDetail(stmt.facility.id) },
@@ -378,8 +405,208 @@ private fun HeaderActionChip(
 }
 
 @Composable
+private fun PersonResponsibilitySection(
+    state: MoneyTrackerUiState,
+    viewedMonthLabel: String,
+    onSelectPersonFilter: (String) -> Unit,
+    onEditPlan: (CreditPlan) -> Unit
+) {
+    val c = MoneyTheme.colors
+    val sym = state.currencySymbol
+    val masked = state.hideAmounts
+    val targetYm = CreditCalculator.parseYearMonth(state.viewedCreditYearMonth)
+    val stmtByFacility = state.viewedFacilityStatements.associateBy { it.facility.id }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(c.surfaceLowest)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(
+            text = "Penanggung Jawab Cicilan",
+            style = MaterialTheme.typography.titleSmall,
+            color = c.onSurface
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            FilterTagChip(
+                label = "Semua",
+                selected = state.creditPersonFilter == "semua",
+                onClick = { onSelectPersonFilter("semua") }
+            )
+            state.creditPersonSummaries.forEach { summary ->
+                FilterTagChip(
+                    label = summary.personName,
+                    selected = state.creditPersonFilter == summary.personName,
+                    onClick = { onSelectPersonFilter(summary.personName) }
+                )
+            }
+        }
+
+        if (state.creditPersonFilter == "semua") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(c.surfaceLow)
+                    .border(1.dp, c.outlineVariant, RoundedCornerShape(12.dp))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                state.creditPersonSummaries.forEachIndexed { idx, summary ->
+                    if (idx > 0) HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onSelectPersonFilter(summary.personName) }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = summary.personName,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = c.onSurface
+                            )
+                            Text(
+                                text = "${summary.activePlanCount} cicilan • Tagihan $viewedMonthLabel ${MoneyCalculator.formatMoney(summary.currentMonthDue, sym, masked = masked)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = c.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = MoneyCalculator.formatMoney(summary.totalRemainingObligation, sym, masked = masked),
+                                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                                color = c.onSurface
+                            )
+                            Text(
+                                text = "Total sisa s/d lunas",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = c.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            val selectedSummary = state.creditPersonSummaries.firstOrNull { it.personName == state.creditPersonFilter }
+            val ownerPlans = state.creditPlans.filter { it.ownerDisplayLabel == state.creditPersonFilter }
+            if (selectedSummary != null) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(c.surfaceLow)
+                        .border(1.dp, c.primary.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Tagihan $viewedMonthLabel (${selectedSummary.personName})",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = c.onSurfaceVariant
+                            )
+                            Text(
+                                text = MoneyCalculator.formatMoney(selectedSummary.currentMonthDue, sym, masked = masked),
+                                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                                color = c.onSurface
+                            )
+                        }
+                        VerticalDivider(modifier = Modifier.fillMaxHeight(), color = c.outlineVariant, thickness = 1.dp)
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(start = 12.dp)
+                        ) {
+                            Text(
+                                text = "Total sisa hutang",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = c.onSurfaceVariant
+                            )
+                            Text(
+                                text = MoneyCalculator.formatMoney(selectedSummary.totalRemainingObligation, sym, masked = masked),
+                                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                                color = c.primary
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
+
+                    ownerPlans.forEach { plan ->
+                        val facName = state.facilitiesById[plan.facilityId]?.name ?: "Kartu"
+                        val dueThisMonth = CreditCalculator.computeInstallmentForMonth(plan, targetYm)
+                        val settledThisMonth = (stmtByFacility[plan.facilityId]?.remainingToPay ?: 1L) <= 0L
+                        val itemRem = CreditCalculator.computePlanRemainingObligation(
+                            plan = plan,
+                            fromYm = targetYm,
+                            includeFromMonth = !settledThisMonth
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { onEditPlan(plan) }
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${plan.title} · $facName",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = c.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = dueThisMonth?.let { "Bulan ${it.installmentNumber}/${it.tenorMonths} (${MoneyCalculator.formatMoney(it.totalDue, sym, masked = masked)})" }
+                                        ?: "Total ${plan.tenorMonths} bln • Mulai ${CreditCalculator.formatYearMonthLabel(plan.startYearMonth)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = c.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "Sisa ${MoneyCalculator.formatMoney(itemRem, sym, masked = masked)}",
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.Bold,
+                                color = c.onSurface
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun FacilityStatementBlock(
     stmt: FacilityStatement,
+    personFilter: String,
     currencySymbol: String,
     masked: Boolean,
     onOpenDetail: () -> Unit,
@@ -508,14 +735,24 @@ private fun FacilityStatementBlock(
                 }
             }
 
-            if (stmt.activeDues.isEmpty()) {
+            val visibleDues = if (personFilter == "semua") {
+                stmt.activeDues
+            } else {
+                stmt.activeDues.filter { it.plan.ownerDisplayLabel == personFilter }
+            }
+
+            if (visibleDues.isEmpty()) {
                 Text(
-                    text = "Belum ada cicilan berjalan pada periode ini.",
+                    text = if (personFilter == "semua") {
+                        "Belum ada cicilan berjalan pada periode ini."
+                    } else {
+                        "Tidak ada cicilan atas nama $personFilter di kartu ini pada periode ini."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = c.onSurfaceVariant
                 )
             } else {
-                stmt.activeDues.take(6).forEach { due ->
+                visibleDues.take(6).forEach { due ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -536,6 +773,9 @@ private fun FacilityStatementBlock(
                             )
                             val extra = buildString {
                                 append("Bulan ${due.installmentNumber}/${due.tenorMonths}")
+                                if (due.plan.responsiblePerson.isNotBlank()) {
+                                    append(" · ${due.plan.responsiblePerson}")
+                                }
                                 if (due.interestPart > 0L) append(" + bunga")
                                 if (due.adminPart > 0L) append(" + admin")
                             }
@@ -553,13 +793,36 @@ private fun FacilityStatementBlock(
                         )
                     }
                 }
-                if (stmt.activeDues.size > 6) {
+                if (visibleDues.size > 6) {
                     Text(
-                        text = "+${stmt.activeDues.size - 6} cicilan lainnya di kartu ini (ketuk Atur)",
+                        text = "+${visibleDues.size - 6} cicilan lainnya di kartu ini (ketuk Atur)",
                         style = MaterialTheme.typography.labelMedium,
                         color = c.primary,
                         modifier = Modifier.clickable(onClick = onOpenDetail)
                     )
+                }
+                if (personFilter != "semua") {
+                    val personCardSubtotal = visibleDues.sumOf { it.totalDue }
+                    HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Bagian $personFilter di kartu ini",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = c.primary
+                        )
+                        Text(
+                            text = MoneyCalculator.formatMoney(personCardSubtotal, currencySymbol, masked = masked),
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontFeatureSettings = "tnum",
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = c.primary
+                        )
+                    }
                 }
             }
 

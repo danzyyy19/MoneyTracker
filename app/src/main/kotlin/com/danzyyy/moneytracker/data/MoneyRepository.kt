@@ -257,6 +257,9 @@ class MoneyRepository(
                     isCreditPayment = original.isCreditPayment
                 )
             )
+            if (original.isCreditPayment) {
+                db.creditPaymentDao().updateByTransactionId(original.id, newAmount, newAcc.id)
+            }
             ActionResult.Success
         }
     }
@@ -589,6 +592,7 @@ class MoneyRepository(
         adminFee: Long,
         adminFeeMode: AdminFeeMode,
         startYearMonth: String,
+        responsiblePerson: String = "",
         disburseToAccountId: String? = null
     ): ActionResult {
         val cleanTitle = title.trim()
@@ -615,7 +619,8 @@ class MoneyRepository(
                     adminFee = adminFee.coerceAtLeast(0L),
                     adminFeeMode = adminFeeMode.name,
                     startYearMonth = startYearMonth.trim(),
-                    createdAtMillis = existing?.createdAtMillis ?: now
+                    createdAtMillis = existing?.createdAtMillis ?: now,
+                    responsiblePerson = responsiblePerson.trim()
                 )
             )
 
@@ -808,7 +813,8 @@ class MoneyRepository(
                     CreditPlanEntity(
                         it.id, it.facilityId, it.kind.name, it.title,
                         it.principalAmount, it.tenorMonths, it.interestRateMonthlyPct,
-                        it.adminFee, it.adminFeeMode.name, it.startYearMonth, it.createdAtMillis
+                        it.adminFee, it.adminFeeMode.name, it.startYearMonth, it.createdAtMillis,
+                        it.responsiblePerson
                     )
                 }
             )

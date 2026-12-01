@@ -14,10 +14,10 @@ Aplikasi manajemen keuangan pribadi lengkap untuk Android berbasis **Kotlin** da
 
 Unduh berkas installer Android (`.apk` release bertanda tangan) langsung dari halaman [**GitHub Releases**](https://github.com/danzyyy19/MoneyTracker/releases/latest), atau aktifkan **Cek & Unduh Pembaruan Otomatis** langsung dari tab **Akun** di dalam aplikasi.
 
-- **Versi Terbaru**: `v2.2.1` (`versionCode = 8`)
+- **Versi Terbaru**: `v2.2.2` (`versionCode = 9`)
 - **Minimum Android**: Android 8.0 Oreo (API 26)
 - **Target SDK**: Android 15 (API 35)
-- **Penyimpanan**: Lokal di perangkat menggunakan SQLite (**Room 2.7.0**, skema v4 dengan migrasi non-destruktif) dan **DataStore Preferences**.
+- **Penyimpanan**: Lokal di perangkat menggunakan SQLite (**Room 2.7.0**, skema v5 dengan migrasi non-destruktif) dan **DataStore Preferences**.
 
 ---
 
@@ -38,6 +38,7 @@ Unduh berkas installer Android (`.apk` release bertanda tangan) langsung dari ha
 ### 1. Kartu Kredit, PayLater, Cicilan Barang & Loan on App
 - **Kustomisasi Kartu Kredit & PayLater Manual**: Tambahkan kartu kredit atau akun PayLater secara manual lengkap dengan **limit kredit**, **tanggal cetak tagihan (`1–28`)**, **jatuh tempo kustom (`+N hari` setelah tagihan muncul)**, serta **biaya bulanan/materai kustom** (seperti `Rp 5.000` saat terdapat tagihan aktif).
 - **Konsolidasi Tagihan per Kartu / PayLater**: Seluruh cicilan aktif pada kartu atau PayLater yang sama otomatis **digabung menjadi satu tagihan bulanan** per kartu.
+- **Penanggung Jawab Cicilan & Filter Hutang per Orang**: Daftarkan penanggung jawab pada tiap cicilan barang/pinjaman (misalnya ketika kartu kredit atau ShopeePay/PayLater dipakai oleh orang tua atau keluarga), lalu filter tab **Cicilan** per nama untuk melihat rincian tagihan bulan ini serta total sisa hutang hingga lunas.
 - **Cicilan Barang & Loan on App**:
   - **Cicilan Barang**: Catat pokok harga, **tenor bulan (`1–120` bulan)**, **bunga per bulan (`%`)**, serta **biaya admin** (`Tagihan Ke-1`, `Bagi per Bulan`, atau `Potong Pencairan`).
   - **Loan on App**: Pencairan dana tunai dari limit kartu kredit langsung ke rekening Bank/E-Wallet pilihan Anda (otomatis menambah saldo rekening dan mencatat mutasi pencairan).
@@ -73,7 +74,7 @@ Unduh berkas installer Android (`.apk` release bertanda tangan) langsung dari ha
 app/src/main/kotlin/com/danzyyy/moneytracker/
 ├── domain/          # Model, MoneyCalculator, CreditCalculator, BackupSerializer, AppUpdateParser
 ├── data/
-│   ├── local/       # Entitas, DAO, MoneyTrackerDatabase (Room v4), AppPreferences (DataStore)
+│   ├── local/       # Entitas, DAO, MoneyTrackerDatabase (Room v5), AppPreferences (DataStore)
 │   ├── AppUpdateManager.kt        # Pemeriksa rilis & pengunduh APK FileProvider
 │   ├── MoneyUpdateReplacedReceiver.kt # Pembersih cache installer pasca-pembaruan
 │   └── MoneyRepository.kt         # Transaksi atomik kas, kartu kredit, Loan on App & backup

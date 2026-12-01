@@ -75,9 +75,9 @@ private val manualChapters = listOf(
         functionDesc = "Mengelola berbagai kartu kredit dan akun PayLater kustom, menggabungkan semua cicilan aktif dalam satu tagihan bulanan per kartu, serta mencatat penarikan dana Loan on App.",
         steps = listOf(
             "Masuk ke tab Cicilan, lalu tekan + Kartu / PayLater. Pilih jenisnya, ketik nama kartu/PayLater manual, isi limit kredit, tanggal cetak tagihan (1–28), selisih hari jatuh tempo setelah tagihan muncul, dan biaya bulanan/materai kustom (misal 5.000 untuk Kartu Kredit).",
-            "Tekan + Barang untuk mencatat cicilan belanja marketplace: pilih kartu, tulis nama barang, harga pokok, tenor bulan (1–120), bunga per bulan (%), biaya admin, serta metode pembebanan admin (Tagihan Ke-1 atau Bagi per Bulan).",
+            "Tekan + Barang untuk mencatat cicilan belanja marketplace: pilih kartu, tulis nama barang, penanggung jawab opsional (kosongkan jika milik pribadi, atau ketik nama orang tua/keluarga jika kartu Anda dipinjam), harga pokok, tenor bulan (1–120), bunga per bulan (%), biaya admin, serta metode pembebanan admin (Tagihan Ke-1 atau Bagi per Bulan).",
             "Tekan + Loan untuk mencatat penarikan dana tunai (Loan on App). Bila Anda memilih rekening bank/e-wallet tujuan pencairan, saldo rekening tersebut otomatis bertambah setelah dipotong biaya admin (jika memilih mode Potong Pencairan).",
-            "Semua barang dan pinjaman yang memakai kartu/PayLater yang sama otomatis dikonsolidasikan menjadi satu total tagihan bulanan pada kartu tersebut."
+            "Semua barang dan pinjaman yang memakai kartu/PayLater yang sama otomatis dikonsolidasikan menjadi satu total tagihan bulanan pada kartu tersebut, serta dapat difilter berdasarkan Penanggung Jawab untuk melihat total hutang tiap orang."
         ),
         tips = "Ketuk tombol pemilih bulan di sudut kanan atas tab Cicilan, Riwayat, atau Analisis untuk langsung memilih Tahun, Bulan, dan Hari tanpa harus menggeser panah."
     ),

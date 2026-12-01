@@ -153,7 +153,8 @@ object BackupSerializer {
                 .append("\"adminFee\":").append(p.adminFee).append(",")
                 .append("\"adminFeeMode\":").append(quote(p.adminFeeMode.name)).append(",")
                 .append("\"startYearMonth\":").append(quote(p.startYearMonth)).append(",")
-                .append("\"createdAtMillis\":").append(p.createdAtMillis)
+                .append("\"createdAtMillis\":").append(p.createdAtMillis).append(",")
+                .append("\"responsiblePerson\":").append(quote(p.responsiblePerson))
                 .append("}")
         }
         sb.append(if (payload.creditPlans.isEmpty()) "],\n" else "\n  ],\n")
@@ -292,12 +293,13 @@ object BackupSerializer {
                     kind = runCatching { CreditPlanKind.valueOf(m.str("kind")) }.getOrDefault(CreditPlanKind.CICILAN_BARANG),
                     title = m.str("title"),
                     principalAmount = m.lng("principalAmount"),
-                    tenorMonths = m.int("tenorMonths", 1).coerceAtLeast(1),
+                    tenorMonths = m.int("tenorMonths", 1).coerceIn(1, 120),
                     interestRateMonthlyPct = m.dbl("interestRateMonthlyPct"),
                     adminFee = m.lng("adminFee"),
                     adminFeeMode = runCatching { AdminFeeMode.valueOf(m.str("adminFeeMode")) }.getOrDefault(AdminFeeMode.FIRST_BILL),
                     startYearMonth = m.str("startYearMonth"),
-                    createdAtMillis = m.lng("createdAtMillis")
+                    createdAtMillis = m.lng("createdAtMillis"),
+                    responsiblePerson = m.str("responsiblePerson")
                 )
             }.filter { it.id.isNotEmpty() },
             creditPayments = root.objList("creditPayments").map { m ->

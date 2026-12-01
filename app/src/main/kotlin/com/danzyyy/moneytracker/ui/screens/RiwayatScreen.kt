@@ -46,6 +46,7 @@ import com.danzyyy.moneytracker.domain.TransactionRecord
 import com.danzyyy.moneytracker.ui.MoneyTrackerUiState
 import com.danzyyy.moneytracker.ui.RiwayatTypeFilter
 import com.danzyyy.moneytracker.ui.components.CloseVector
+import com.danzyyy.moneytracker.ui.components.FilterTagChip
 import com.danzyyy.moneytracker.ui.components.HeaderPeriodDropdownPill
 import com.danzyyy.moneytracker.ui.components.HeaderWatermark
 import com.danzyyy.moneytracker.ui.components.PrimaryActionButton
@@ -396,33 +397,6 @@ private fun CycleKpiCol(
             color = color,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-@Composable
-private fun FilterTagChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    val c = MoneyTheme.colors
-    Box(
-        modifier = Modifier
-            .heightIn(min = 36.dp)
-            .clip(RoundedCornerShape(9.dp))
-            .background(if (selected) c.primary else c.surfaceLow)
-            .border(1.dp, if (selected) c.primary else c.outlineVariant, RoundedCornerShape(9.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) c.onPrimary else c.onSurface,
-            maxLines = 1
         )
     }
 }

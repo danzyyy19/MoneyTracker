@@ -30,6 +30,7 @@ import com.danzyyy.moneytracker.domain.DebtRecord
 import com.danzyyy.moneytracker.domain.FacilityStatement
 import com.danzyyy.moneytracker.domain.MainTab
 import com.danzyyy.moneytracker.domain.MoneyCalculator
+import com.danzyyy.moneytracker.domain.PersonCreditSummary
 import com.danzyyy.moneytracker.domain.RecurringBill
 import com.danzyyy.moneytracker.domain.SavingsGoal
 import com.danzyyy.moneytracker.domain.ThemePreference
@@ -83,7 +84,7 @@ data class OverlayNotification(
 )
 
 data class UpdateUiState(
-    val currentVersionName: String = "2.2.1",
+    val currentVersionName: String = "2.2.2",
     val isChecking: Boolean = false,
     val isDownloading: Boolean = false,
     val downloadProgressPct: Int = 0,
@@ -187,6 +188,8 @@ data class MoneyTrackerUiState(
     val creditPlans: List<CreditPlan> = emptyList(),
     val currentFacilityStatements: List<FacilityStatement> = emptyList(),
     val viewedFacilityStatements: List<FacilityStatement> = emptyList(),
+    val creditPersonFilter: String = "semua",
+    val creditPersonSummaries: List<PersonCreditSummary> = emptyList(),
     val activeSheet: ActiveSheet? = null,
     val overlayNotification: OverlayNotification? = null,
     val updateState: UpdateUiState = UpdateUiState()
@@ -207,6 +210,7 @@ private data class LocalNavState(
     val selectedPocketId: String = "semua",
     val cycleOffset: Int = 0,
     val creditMonthOffset: Int = 0,
+    val creditPersonFilter: String = "semua",
     val riwayatSelectedDate: LocalDate? = null,
     val riwayatQuery: String = "",
     val riwayatTypeFilter: RiwayatTypeFilter = RiwayatTypeFilter.SEMUA,
@@ -266,7 +270,8 @@ class MoneyTrackerViewModel(
             val existingApk = updateManager.findValidCachedApkAsync()
             if (existingApk != null) {
                 updateStateFlow.value = updateStateFlow.value.copy(
-                    downloadedApkPath = existingApk.absolutePath
+                    downloadedApkPath = existingApk.absolutePath,
+                    statusText = "Pembaruan siap dipasang (${existingApk.nameWithoutExtension})"
                 )
             }
         }
@@ -406,6 +411,20 @@ class MoneyTrackerViewModel(
         }
         val safeBarIdx = local.selectedChartIndex.coerceIn(0, (chartSeries.size - 1).coerceAtLeast(0))
 
+        val personSummaries = CreditCalculator.computePersonCreditSummaries(
+            plans = db.creditPlans,
+            statements = viewedStatements,
+            targetYearMonth = viewedYmKey
+        )
+        val validCreditPerson = if (
+            local.creditPersonFilter == "semua" ||
+            personSummaries.any { it.personName == local.creditPersonFilter }
+        ) {
+            local.creditPersonFilter
+        } else {
+            "semua"
+        }
+
         MoneyTrackerUiState(
             isReady = true,
             activeTab = local.activeTab,
@@ -446,6 +465,8 @@ class MoneyTrackerViewModel(
             creditPlans = db.creditPlans,
             currentFacilityStatements = currentStatements,
             viewedFacilityStatements = viewedStatements,
+            creditPersonFilter = validCreditPerson,
+            creditPersonSummaries = personSummaries,
             activeSheet = local.activeSheet,
             overlayNotification = overlayPack.notification,
             updateState = overlayPack.update
@@ -717,6 +738,10 @@ class MoneyTrackerViewModel(
         val offset = ChronoUnit.MONTHS.between(todayYm, targetYm).toInt().coerceIn(-120, 120)
         localState.value = localState.value.copy(creditMonthOffset = offset)
     }
+
+    fun selectCreditPersonFilter(person: String) {
+        localState.value = localState.value.copy(creditPersonFilter = person)
+    }
     fun updateRiwayatQuery(query: String) { localState.value = localState.value.copy(riwayatQuery = query) }
     fun selectRiwayatType(filter: RiwayatTypeFilter) { localState.value = localState.value.copy(riwayatTypeFilter = filter) }
     fun selectRiwayatAccount(accountId: String) { localState.value = localState.value.copy(riwayatAccountFilter = accountId) }
@@ -825,7 +850,17 @@ class MoneyTrackerViewModel(
             when (res) {
                 is ActionResult.Success -> {
                     closeSheet()
-                    localState.value = localState.value.copy(cycleOffset = 0)
+                    val txDate = MoneyCalculator.toLocalDate(occurredAtMillis)
+                    val targetOffset = MoneyCalculator.computeOffsetForDate(
+                        referenceDate = LocalDate.now(),
+                        cycleStartDay = uiState.value.cycleStartDay,
+                        targetDate = txDate
+                    ).coerceIn(-120, 120)
+                    val currentSelectedDay = localState.value.riwayatSelectedDate
+                    localState.value = localState.value.copy(
+                        cycleOffset = targetOffset,
+                        riwayatSelectedDate = if (currentSelectedDay != null && currentSelectedDay != txDate) txDate else currentSelectedDay
+                    )
                     val note = title.trim().ifEmpty { category?.name ?: "Transaksi" }
                     val signed = if (type == TxType.EXPENSE) -amount else amount
                     val sym = uiState.value.currencySymbol
@@ -1033,13 +1068,14 @@ class MoneyTrackerViewModel(
         adminFee: Long,
         adminFeeMode: AdminFeeMode,
         startYearMonth: String,
+        responsiblePerson: String,
         disburseToAccountId: String?
     ) {
         viewModelScope.launch {
             when (val res = repository.saveCreditPlan(
                 existingId, facilityId, kind, title, principalAmount,
                 tenorMonths, interestRateMonthlyPct, adminFee, adminFeeMode,
-                startYearMonth, disburseToAccountId
+                startYearMonth, responsiblePerson, disburseToAccountId
             )) {
                 is ActionResult.Success -> {
                     closeSheet()

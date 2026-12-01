@@ -185,7 +185,8 @@ data class CreditPlanEntity(
     val adminFee: Long,
     val adminFeeMode: String,
     val startYearMonth: String,
-    val createdAtMillis: Long
+    val createdAtMillis: Long,
+    val responsiblePerson: String = ""
 ) {
     fun toDomain() = CreditPlan(
         id = id,
@@ -198,7 +199,8 @@ data class CreditPlanEntity(
         adminFee = adminFee,
         adminFeeMode = runCatching { AdminFeeMode.valueOf(adminFeeMode) }.getOrDefault(AdminFeeMode.FIRST_BILL),
         startYearMonth = startYearMonth,
-        createdAtMillis = createdAtMillis
+        createdAtMillis = createdAtMillis,
+        responsiblePerson = responsiblePerson
     )
 }
 

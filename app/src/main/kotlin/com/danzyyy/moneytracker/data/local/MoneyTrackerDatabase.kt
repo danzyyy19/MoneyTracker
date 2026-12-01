@@ -19,7 +19,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CreditPlanEntity::class,
         CreditPaymentEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class MoneyTrackerDatabase : RoomDatabase() {
@@ -165,10 +165,14 @@ abstract class MoneyTrackerDatabase : RoomDatabase() {
                     adminFee INTEGER NOT NULL,
                     adminFeeMode TEXT NOT NULL,
                     startYearMonth TEXT NOT NULL,
-                    createdAtMillis INTEGER NOT NULL
+                    createdAtMillis INTEGER NOT NULL,
+                    responsiblePerson TEXT NOT NULL DEFAULT ''
                 )
                 """.trimIndent()
             )
+            if (!hasColumn(db, "credit_plans", "responsiblePerson")) {
+                db.execSQL("ALTER TABLE credit_plans ADD COLUMN responsiblePerson TEXT NOT NULL DEFAULT ''")
+            }
             db.execSQL(
                 """
                 CREATE TABLE IF NOT EXISTS credit_payments (
@@ -220,6 +224,30 @@ abstract class MoneyTrackerDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_1_5 = object : Migration(1, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                ensureV3TablesAndColumns(db)
+            }
+        }
+
+        val MIGRATION_2_5 = object : Migration(2, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                ensureV3TablesAndColumns(db)
+            }
+        }
+
+        val MIGRATION_3_5 = object : Migration(3, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                ensureV3TablesAndColumns(db)
+            }
+        }
+
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                ensureV3TablesAndColumns(db)
+            }
+        }
+
         fun build(context: Context): MoneyTrackerDatabase {
             return Room.databaseBuilder(
                 context.applicationContext,
@@ -230,9 +258,13 @@ abstract class MoneyTrackerDatabase : RoomDatabase() {
                     MIGRATION_1_2,
                     MIGRATION_1_3,
                     MIGRATION_1_4,
+                    MIGRATION_1_5,
                     MIGRATION_2_3,
                     MIGRATION_2_4,
-                    MIGRATION_3_4
+                    MIGRATION_2_5,
+                    MIGRATION_3_4,
+                    MIGRATION_3_5,
+                    MIGRATION_4_5
                 )
                 .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
                 .build()

@@ -47,6 +47,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import com.danzyyy.moneytracker.domain.Account
 import com.danzyyy.moneytracker.domain.AccountKind
 import com.danzyyy.moneytracker.domain.AdminFeeMode
@@ -102,7 +104,7 @@ fun MoneyBottomSheets(
     onDeleteDebt: (DebtRecord) -> Unit,
     onSaveFacility: (String?, String, CreditFacilityKind, Long, Int, Int, Long, String, Long) -> Unit,
     onDeleteFacility: (CreditFacility) -> Unit,
-    onSaveCreditPlan: (String?, String, CreditPlanKind, String, Long, Int, Double, Long, AdminFeeMode, String, String?) -> Unit,
+    onSaveCreditPlan: (String?, String, CreditPlanKind, String, Long, Int, Double, Long, AdminFeeMode, String, String, String?) -> Unit,
     onDeleteCreditPlan: (CreditPlan) -> Unit,
     onPayFacilityStatement: (FacilityStatement, Long, String) -> Unit,
     onSaveProfile: (String, String) -> Unit,
@@ -302,10 +304,10 @@ fun MoneyBottomSheets(
                     is ActiveSheet.AddOrEditCreditPlan -> AddOrEditCreditPlanSheet(
                         sheet = active,
                         state = state,
-                        onSave = { facId, kind, title, principal, tenor, rate, admin, mode, startYm, disburseAcc ->
+                        onSave = { facId, kind, title, principal, tenor, rate, admin, mode, startYm, person, disburseAcc ->
                             onSaveCreditPlan(
                                 active.editing?.id, facId, kind, title, principal,
-                                tenor, rate, admin, mode, startYm, disburseAcc
+                                tenor, rate, admin, mode, startYm, person, disburseAcc
                             )
                         },
                         onDelete = {
@@ -375,13 +377,24 @@ fun MoneyBottomSheets(
                     )
                 }
             }
+        }
+    }
 
+    if (state.overlayNotification != null) {
+        Popup(
+            alignment = Alignment.TopCenter,
+            properties = PopupProperties(
+                focusable = false,
+                clippingEnabled = false,
+                dismissOnBackPress = false,
+                dismissOnClickOutside = false
+            )
+        ) {
             ActionOverlayBanner(
                 notification = state.overlayNotification,
                 onActionClick = onNotificationAction,
                 onDismiss = onDismissNotification,
-                applyStatusBarPadding = false,
-                modifier = Modifier.align(Alignment.TopCenter)
+                applyStatusBarPadding = true
             )
         }
     }
@@ -728,7 +741,8 @@ private fun AddOrEditTransactionSheet(
                 val safeDay = (day ?: currentPickedDate.dayOfMonth)
                     .coerceIn(1, java.time.YearMonth.of(yr, mo).lengthOfMonth())
                 val pickedDate = java.time.LocalDate.of(yr, mo, safeDay)
-                occurredMillis = pickedDate.atTime(LocalTime.now()).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                val existingTime = Instant.ofEpochMilli(occurredMillis).atZone(ZoneId.systemDefault()).toLocalTime()
+                occurredMillis = pickedDate.atTime(existingTime).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
                 showDatePicker = false
             }
         )

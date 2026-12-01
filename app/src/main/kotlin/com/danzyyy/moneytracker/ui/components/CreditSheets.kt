@@ -416,10 +416,16 @@ internal fun FacilityDetailSheet(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${plan.kind.label} • ${plan.tenorMonths} bln • Bunga ${plan.interestRateMonthlyPct}% • Mulai ${CreditCalculator.formatYearMonthLabel(plan.startYearMonth)}",
+                        text = buildString {
+                            append("${plan.kind.label} • ${plan.tenorMonths} bln")
+                            if (plan.responsiblePerson.isNotBlank()) {
+                                append(" • Pemakai: ${plan.responsiblePerson}")
+                            }
+                            append(" • Bunga ${plan.interestRateMonthlyPct}% • Mulai ${CreditCalculator.formatYearMonthLabel(plan.startYearMonth)}")
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = c.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -462,6 +468,7 @@ internal fun AddOrEditCreditPlanSheet(
         adminFee: Long,
         adminFeeMode: AdminFeeMode,
         startYearMonth: String,
+        responsiblePerson: String,
         disburseToAccountId: String?
     ) -> Unit,
     onDelete: () -> Unit,
@@ -497,6 +504,7 @@ internal fun AddOrEditCreditPlanSheet(
         mutableStateOf(editing?.kind ?: sheet.defaultKind)
     }
     var title by remember(editing) { mutableStateOf(editing?.title ?: "") }
+    var responsiblePersonInput by remember(editing) { mutableStateOf(editing?.responsiblePerson ?: "") }
     var principalInput by remember(editing) {
         mutableStateOf(editing?.principalAmount?.toString() ?: "")
     }
@@ -584,6 +592,13 @@ internal fun AddOrEditCreditPlanSheet(
     )
 
     Spacer(Modifier.height(10.dp))
+    CleanTextField(
+        value = responsiblePersonInput,
+        onValueChange = { responsiblePersonInput = it },
+        label = "Penanggung Jawab (Kosongkan jika Pribadi)"
+    )
+
+    Spacer(Modifier.height(10.dp))
     AmountTextField(
         value = principalInput,
         onValueChange = { principalInput = it },
@@ -606,8 +621,7 @@ internal fun AddOrEditCreditPlanSheet(
         CleanTextField(
             value = interestInput,
             onValueChange = { raw ->
-                val cleaned = raw.replace(',', '.').filter { it.isDigit() || it == '.' }
-                interestInput = cleaned
+                interestInput = sanitizeDecimalInput(raw, maxDigitsBeforeDot = 3, maxDecimals = 2)
             },
             label = "Bunga / Bulan (%) Opsional",
             keyboardType = KeyboardType.Decimal,
@@ -751,6 +765,7 @@ internal fun AddOrEditCreditPlanSheet(
                 parsedAdmin,
                 adminFeeMode,
                 startYm,
+                responsiblePersonInput,
                 if (kind == CreditPlanKind.LOAN_ON_APP && editing == null) disburseAccountId else null
             )
         },

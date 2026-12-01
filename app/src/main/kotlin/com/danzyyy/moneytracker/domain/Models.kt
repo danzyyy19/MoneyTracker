@@ -202,7 +202,18 @@ data class CreditPlan(
     val adminFee: Long,
     val adminFeeMode: AdminFeeMode,
     val startYearMonth: String,
-    val createdAtMillis: Long
+    val createdAtMillis: Long,
+    val responsiblePerson: String = ""
+) {
+    val ownerDisplayLabel: String get() = responsiblePerson.trim().ifEmpty { "Pribadi" }
+}
+
+data class PersonCreditSummary(
+    val personName: String,
+    val isPersonal: Boolean,
+    val activePlanCount: Int,
+    val currentMonthDue: Long,
+    val totalRemainingObligation: Long
 )
 
 data class CreditPaymentRecord(

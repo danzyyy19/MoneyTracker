@@ -22,6 +22,7 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 
 sealed interface UpdateCheckResult {
     data class UpToDate(val currentVersion: String) : UpdateCheckResult
@@ -59,18 +60,64 @@ class AppUpdateManager(private val context: Context) {
     val currentVersionName: String get() = BuildConfig.VERSION_NAME
     val currentVersionCode: Int get() = BuildConfig.VERSION_CODE
 
-    private fun getPackageArchiveInfoCompat(apkPath: String): PackageInfo? {
+    private fun getPackageArchiveInfoCompat(apkPath: String, flags: Int = 0): PackageInfo? {
         return runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 context.packageManager.getPackageArchiveInfo(
                     apkPath,
-                    PackageManager.PackageInfoFlags.of(0L)
+                    PackageManager.PackageInfoFlags.of(flags.toLong())
                 )
             } else {
                 @Suppress("DEPRECATION")
-                context.packageManager.getPackageArchiveInfo(apkPath, 0)
+                context.packageManager.getPackageArchiveInfo(apkPath, flags)
             }
         }.getOrNull()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun extractCertDigests(info: PackageInfo): Set<String> {
+        val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val signingInfo = info.signingInfo
+            if (signingInfo != null) {
+                if (signingInfo.hasMultipleSigners()) signingInfo.apkContentsSigners
+                else signingInfo.signingCertificateHistory
+            } else {
+                emptyArray()
+            }
+        } else {
+            info.signatures
+        } ?: emptyArray()
+
+        if (signatures.isEmpty()) return emptySet()
+        val md = MessageDigest.getInstance("SHA-256")
+        return signatures.mapTo(mutableSetOf()) { sig ->
+            md.digest(sig.toByteArray()).joinToString("") { "%02x".format(it) }
+        }
+    }
+
+    private fun hasCompatibleSignature(apkPath: String): Boolean {
+        return runCatching {
+            val signFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                PackageManager.GET_SIGNING_CERTIFICATES
+            } else {
+                @Suppress("DEPRECATION")
+                PackageManager.GET_SIGNATURES
+            }
+            val installedInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getPackageInfo(
+                    context.packageName,
+                    PackageManager.PackageInfoFlags.of(signFlag.toLong())
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getPackageInfo(context.packageName, signFlag)
+            }
+            val archiveInfo = getPackageArchiveInfoCompat(apkPath, signFlag) ?: return@runCatching true
+            val installedDigests = extractCertDigests(installedInfo)
+            val archiveDigests = extractCertDigests(archiveInfo)
+            if (installedDigests.isEmpty() || archiveDigests.isEmpty()) return@runCatching true
+            installedDigests.any { it in archiveDigests }
+        }.getOrDefault(true)
     }
 
     fun isValidNewerMatchingApk(apkFile: File): Boolean {
@@ -78,7 +125,7 @@ class AppUpdateManager(private val context: Context) {
         val info = getPackageArchiveInfoCompat(apkFile.absolutePath) ?: return false
         if (info.packageName != context.packageName) return false
         val archiveVersionCode = PackageInfoCompat.getLongVersionCode(info)
-        return archiveVersionCode > currentVersionCode.toLong()
+        return archiveVersionCode > currentVersionCode.toLong() && hasCompatibleSignature(apkFile.absolutePath)
     }
 
     fun validateApkForInstall(apkFile: File): String? {
@@ -94,6 +141,9 @@ class AppUpdateManager(private val context: Context) {
         if (archiveVersionCode <= currentVersionCode.toLong()) {
             return "APK versi ini (${info.versionName ?: archiveVersionCode}) tidak lebih baru dari versi terpasang ($currentVersionName)."
         }
+        if (!hasCompatibleSignature(apkFile.absolutePath)) {
+            return "Tanda tangan APK tidak cocok dengan aplikasi terpasang sehingga pembaruan dibatalkan."
+        }
         return null
     }
 
@@ -101,9 +151,11 @@ class AppUpdateManager(private val context: Context) {
         try {
             val conn = (URL(LATEST_RELEASE_API).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
+                useCaches = false
                 connectTimeout = 10_000
                 readTimeout = 12_000
                 setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("Cache-Control", "no-cache")
                 setRequestProperty("User-Agent", USER_AGENT)
             }
             val code = conn.responseCode
@@ -165,7 +217,7 @@ class AppUpdateManager(private val context: Context) {
                     if (loc.isNullOrBlank()) {
                         return@withContext ApkDownloadResult.Error("Tautan unduhan tidak valid.")
                     }
-                    currentUrl = loc
+                    currentUrl = URL(URL(currentUrl), loc).toString()
                     redirects++
                 } else {
                     conn = c
@@ -313,7 +365,12 @@ class AppUpdateManager(private val context: Context) {
 
         savePendingInstallPath(null)
         return@withContext runCatching {
-            InstallLaunchResult.ViewIntent(buildViewApkIntent(apkFile))
+            val viewIntent = buildViewApkIntent(apkFile)
+            if (viewIntent.resolveActivity(context.packageManager) != null) {
+                InstallLaunchResult.ViewIntent(viewIntent)
+            } else {
+                startFallbackInstallSession(apkPath)
+            }
         }.getOrElse { err ->
             InstallLaunchResult.Error("Gagal menyiapkan file installer: ${err.message ?: "error"}")
         }
@@ -364,7 +421,6 @@ class AppUpdateManager(private val context: Context) {
             setDataAndType(contentUri, "application/vnd.android.package-archive")
             clipData = ClipData.newRawUri("", contentUri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
             putExtra(Intent.EXTRA_RETURN_RESULT, true)
         }
     }

@@ -248,6 +248,9 @@ interface CreditPaymentDao {
     @Query("DELETE FROM credit_payments WHERE id = :id")
     suspend fun deleteById(id: Long)
 
+    @Query("UPDATE credit_payments SET amount = :amount, fromAccountId = :fromAccountId WHERE transactionId = :txId")
+    suspend fun updateByTransactionId(txId: Long, amount: Long, fromAccountId: String)
+
     @Query("DELETE FROM credit_payments WHERE transactionId = :txId")
     suspend fun deleteByTransactionId(txId: Long)
 
