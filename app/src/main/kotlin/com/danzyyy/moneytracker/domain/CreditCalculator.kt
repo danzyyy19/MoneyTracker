@@ -204,6 +204,68 @@ object CreditCalculator {
         return total
     }
 
+    fun computePlanProgress(
+        plan: CreditPlan,
+        viewedYm: YearMonth,
+        facilitySettledForViewedMonth: Boolean = false
+    ): PlanProgressInfo {
+        val startYm = parseYearMonth(plan.startYearMonth)
+        val safeTenor = plan.tenorMonths.coerceIn(1, 120)
+        val endYm = startYm.plusMonths((safeTenor - 1).toLong())
+        val monthIdx = ChronoUnit.MONTHS.between(startYm, viewedYm).toInt()
+        val isCompleted = viewedYm.isAfter(endYm) || (viewedYm == endYm && facilitySettledForViewedMonth)
+        val isUpcoming = viewedYm.isBefore(startYm)
+
+        val remainingCount = when {
+            isCompleted -> 0
+            isUpcoming -> safeTenor
+            facilitySettledForViewedMonth -> (safeTenor - monthIdx - 1).coerceAtLeast(0)
+            else -> (safeTenor - monthIdx).coerceAtLeast(0)
+        }
+        val remainingAmount = if (isCompleted) {
+            0L
+        } else {
+            computePlanRemainingObligation(
+                plan = plan,
+                fromYm = viewedYm,
+                includeFromMonth = !facilitySettledForViewedMonth
+            )
+        }
+        val (firstBill, nextBill) = previewMonthlyInstallment(
+            principalAmount = plan.principalAmount,
+            tenorMonths = safeTenor,
+            interestRateMonthlyPct = plan.interestRateMonthlyPct,
+            adminFee = plan.adminFee,
+            adminFeeMode = plan.adminFeeMode
+        )
+        val currentBill = computeInstallmentForMonth(plan, viewedYm)?.totalDue
+            ?: if (isUpcoming) firstBill else nextBill
+
+        return PlanProgressInfo(
+            plan = plan,
+            startYearMonth = startYm,
+            endYearMonth = endYm,
+            currentInstallmentIndex = (monthIdx + 1).coerceIn(0, safeTenor),
+            totalTenorMonths = safeTenor,
+            isCompleted = isCompleted,
+            isUpcoming = isUpcoming,
+            remainingInstallmentsCount = remainingCount,
+            remainingTotalAmount = remainingAmount,
+            nextInstallmentAmount = currentBill
+        )
+    }
+
+    fun formatDueUrgencyBadge(dueDate: LocalDate, today: LocalDate, isSettled: Boolean): String {
+        if (isSettled) return "Lunas"
+        val days = ChronoUnit.DAYS.between(today, dueDate).toInt()
+        return when {
+            days < 0 -> "Lewat ${-days} hr"
+            days == 0 -> "Tempo hari ini"
+            days <= 7 -> "H-$days"
+            else -> "Tempo ${formatShortDate(dueDate)}"
+        }
+    }
+
     fun computePersonCreditSummaries(
         plans: List<CreditPlan>,
         statements: List<FacilityStatement>,

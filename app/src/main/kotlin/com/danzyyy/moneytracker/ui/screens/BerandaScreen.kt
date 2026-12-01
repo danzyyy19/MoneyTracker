@@ -80,6 +80,7 @@ fun BerandaScreen(
     onAddExpense: () -> Unit,
     onAddIncome: () -> Unit,
     onPayFacility: (FacilityStatement) -> Unit,
+    onOpenFacilityDetail: (String) -> Unit = {},
     onAddFacility: () -> Unit
 ) {
     val c = MoneyTheme.colors
@@ -464,18 +465,16 @@ fun BerandaScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Pantau cicilan barang & Loan on App",
+                                text = "Belum ada Kartu Kredit / PayLater",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = c.onSurface
                             )
                             Text(
-                                text = "Gabungkan tagihan bulanan per kartu atau PayLater",
+                                text = "Ketuk untuk mulai gabungkan tagihan bulanan",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = c.onSurfaceVariant
                             )
                         }
-                        Spacer(Modifier.width(10.dp))
-                        SecondaryActionButton(text = "+ Tambah", onClick = onAddFacility)
                     }
                 } else {
                     state.currentFacilityStatements.forEachIndexed { idx, stmt ->
@@ -483,7 +482,7 @@ fun BerandaScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onNavigateTab(MainTab.CICILAN) }
+                                .clickable { onOpenFacilityDetail(stmt.facility.id) }
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -583,16 +582,15 @@ fun BerandaScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clickable(onClick = onOpenCategories)
                                 .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Belum ada kategori anggaran",
+                                text = "Ketuk Atur untuk menambah kategori & pagu anggaran",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = c.onSurfaceVariant
                             )
-                            SecondaryActionButton(text = "+ Kategori", onClick = onOpenCategories)
                         }
                     } else {
                         val topFour = remember(envelopes) {
@@ -670,17 +668,12 @@ fun BerandaScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Belum ada mutasi tercatat",
+                            text = "Belum ada mutasi tercatat pada siklus ini",
                             style = MaterialTheme.typography.bodyMedium,
                             color = c.onSurfaceVariant
-                        )
-                        PrimaryActionButton(
-                            text = if (state.accounts.isEmpty()) "+ Rekening" else "+ Catat",
-                            onClick = if (state.accounts.isEmpty()) onAddAccount else onAddExpense
                         )
                     }
                 } else {

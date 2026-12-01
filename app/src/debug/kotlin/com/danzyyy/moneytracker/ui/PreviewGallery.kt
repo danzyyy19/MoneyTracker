@@ -134,6 +134,19 @@ private fun sampleGalleryState(
             startYearMonth = "2026-11",
             createdAtMillis = 4L,
             responsiblePerson = "Orang Tua"
+        ),
+        CreditPlan(
+            id = "plan_5",
+            facilityId = "fac_tokped",
+            kind = CreditPlanKind.CICILAN_BARANG,
+            title = "Keyboard Mekanik Keychron",
+            principalAmount = 1_500_000L,
+            tenorMonths = 3,
+            interestRateMonthlyPct = 0.0,
+            adminFee = 0L,
+            adminFeeMode = AdminFeeMode.FIRST_BILL,
+            startYearMonth = "2026-07",
+            createdAtMillis = 5L
         )
     )
 
@@ -200,14 +213,15 @@ private fun sampleGalleryState(
         debts = debts,
         facilities = facilities,
         creditPlans = plans,
+        creditPayments = payments,
         currentFacilityStatements = statements,
         viewedFacilityStatements = statements,
         creditPersonSummaries = personSummaries,
         overlayNotification = overlay,
         updateState = UpdateUiState(
-            currentVersionName = "2.2.2",
-            statusText = "Tersedia pembaruan v2.2.2",
-            availableRelease = AppReleaseInfo("v2.2.2", "MoneyTracker v2.2.2", "Pembaruan fitur", "", "https://example.com/app.apk", "MoneyTracker.apk", 2_400_000L)
+            currentVersionName = "2.3.0",
+            statusText = "Tersedia pembaruan v2.3.0",
+            availableRelease = AppReleaseInfo("v2.3.0", "MoneyTracker v2.3.0", "Detail kartu 4 tab & UI bersih", "", "https://example.com/app.apk", "MoneyTracker.apk", 2_400_000L)
         )
     )
 }
@@ -331,6 +345,19 @@ fun Gallery08PeriodPicker() {
             allowAllDaysOption = true,
             onDismiss = {},
             onConfirm = { _, _, _ -> }
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 396, heightDp = 960)
+@Composable
+fun Gallery09DetailKartu() {
+    val state = sampleGalleryState(tab = MainTab.CICILAN, palette = AppPalette.ONYX, theme = ThemePreference.LIGHT)
+        .copy(activeSheet = ActiveSheet.FacilityDetail("fac_tokped"))
+    MoneyTrackerTheme(palette = AppPalette.ONYX, themePreference = ThemePreference.LIGHT) {
+        MoneyTrackerScaffold(
+            state = state,
+            actions = MoneyActions()
         )
     }
 }

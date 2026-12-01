@@ -398,4 +398,60 @@ class MoneyCalculatorTest {
         assertEquals(1, decoded.creditPlans.size)
         assertEquals("", decoded.creditPlans.first().responsiblePerson)
     }
+
+    @Test
+    fun creditCalculator_computesPlanProgressAndDueUrgencyBadge() {
+        val activePlan = CreditPlan(
+            id = "cp_active",
+            facilityId = "f1",
+            kind = CreditPlanKind.CICILAN_BARANG,
+            title = "Sepatu Lari",
+            principalAmount = 1_200_000L,
+            tenorMonths = 4,
+            interestRateMonthlyPct = 0.0,
+            adminFee = 0L,
+            adminFeeMode = AdminFeeMode.FIRST_BILL,
+            startYearMonth = "2026-10",
+            createdAtMillis = 1L
+        )
+        val decYm = YearMonth.of(2026, 12)
+
+        // Dec 2026 is month 3/4; unpaid -> Dec & Jan remain (2 months = 600_000)
+        val unpaidProgress = CreditCalculator.computePlanProgress(activePlan, decYm, facilitySettledForViewedMonth = false)
+        assertEquals(3, unpaidProgress.currentInstallmentIndex)
+        assertEquals(false, unpaidProgress.isCompleted)
+        assertEquals(false, unpaidProgress.isUpcoming)
+        assertEquals(2, unpaidProgress.remainingInstallmentsCount)
+        assertEquals(600_000L, unpaidProgress.remainingTotalAmount)
+        assertEquals(300_000L, unpaidProgress.nextInstallmentAmount)
+
+        // When Dec statement is settled, only Jan (1 month = 300_000) remains
+        val settledProgress = CreditCalculator.computePlanProgress(activePlan, decYm, facilitySettledForViewedMonth = true)
+        assertEquals(1, settledProgress.remainingInstallmentsCount)
+        assertEquals(300_000L, settledProgress.remainingTotalAmount)
+
+        // Past plan (2026-07, tenor 3 -> ends 2026-09) is completed in Dec 2026
+        val pastPlan = activePlan.copy(id = "cp_past", startYearMonth = "2026-07", tenorMonths = 3)
+        val completedProgress = CreditCalculator.computePlanProgress(pastPlan, decYm)
+        assertEquals(true, completedProgress.isCompleted)
+        assertEquals(0, completedProgress.remainingInstallmentsCount)
+        assertEquals(0L, completedProgress.remainingTotalAmount)
+        assertEquals(1f, completedProgress.progressRatio, 0.001f)
+
+        // Future plan (starts 2027-02) is upcoming in Dec 2026
+        val futurePlan = activePlan.copy(id = "cp_future", startYearMonth = "2027-02")
+        val upcomingProgress = CreditCalculator.computePlanProgress(futurePlan, decYm)
+        assertEquals(true, upcomingProgress.isUpcoming)
+        assertEquals(false, upcomingProgress.isCompleted)
+        assertEquals(4, upcomingProgress.remainingInstallmentsCount)
+        assertEquals(1_200_000L, upcomingProgress.remainingTotalAmount)
+
+        val today = LocalDate.of(2026, 12, 10)
+        assertEquals("Lunas", CreditCalculator.formatDueUrgencyBadge(today.plusDays(3), today, isSettled = true))
+        assertEquals("Tempo hari ini", CreditCalculator.formatDueUrgencyBadge(today, today, isSettled = false))
+        assertEquals("H-1", CreditCalculator.formatDueUrgencyBadge(today.plusDays(1), today, isSettled = false))
+        assertEquals("H-5", CreditCalculator.formatDueUrgencyBadge(today.plusDays(5), today, isSettled = false))
+        assertEquals("Tempo 20 Des", CreditCalculator.formatDueUrgencyBadge(today.plusDays(10), today, isSettled = false))
+        assertEquals("Lewat 2 hr", CreditCalculator.formatDueUrgencyBadge(today.minusDays(2), today, isSettled = false))
+    }
 }

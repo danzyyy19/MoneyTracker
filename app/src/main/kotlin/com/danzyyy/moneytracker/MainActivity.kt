@@ -670,6 +670,7 @@ fun MoneyTrackerScaffold(
                         onAddExpense = { actions.onOpenAddTransaction(TxType.EXPENSE) },
                         onAddIncome = { actions.onOpenAddTransaction(TxType.INCOME) },
                         onPayFacility = { stmt -> actions.onOpenSheet(ActiveSheet.PayFacilityBill(stmt)) },
+                        onOpenFacilityDetail = { facId -> actions.onOpenSheet(ActiveSheet.FacilityDetail(facId)) },
                         onAddFacility = { actions.onOpenSheet(ActiveSheet.AddOrEditFacility(null, CreditFacilityKind.CREDIT_CARD)) }
                     )
                     MainTab.RIWAYAT -> RiwayatScreen(

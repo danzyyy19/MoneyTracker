@@ -1,6 +1,7 @@
 package com.danzyyy.moneytracker.domain
 
 import java.time.LocalDate
+import java.time.YearMonth
 
 enum class AppPalette(val label: String) {
     ONYX("Onyx"),
@@ -215,6 +216,29 @@ data class PersonCreditSummary(
     val currentMonthDue: Long,
     val totalRemainingObligation: Long
 )
+
+data class PlanProgressInfo(
+    val plan: CreditPlan,
+    val startYearMonth: YearMonth,
+    val endYearMonth: YearMonth,
+    val currentInstallmentIndex: Int,
+    val totalTenorMonths: Int,
+    val isCompleted: Boolean,
+    val isUpcoming: Boolean,
+    val remainingInstallmentsCount: Int,
+    val remainingTotalAmount: Long,
+    val nextInstallmentAmount: Long
+) {
+    val progressRatio: Float
+        get() = if (totalTenorMonths <= 0) 1f else {
+            val done = when {
+                isCompleted -> totalTenorMonths
+                isUpcoming -> 0
+                else -> currentInstallmentIndex
+            }
+            (done.toFloat() / totalTenorMonths.toFloat()).coerceIn(0f, 1f)
+        }
+}
 
 data class CreditPaymentRecord(
     val id: Long = 0L,

@@ -14,7 +14,7 @@ Aplikasi manajemen keuangan pribadi lengkap untuk Android berbasis **Kotlin** da
 
 Unduh berkas installer Android (`.apk` release bertanda tangan) langsung dari halaman [**GitHub Releases**](https://github.com/danzyyy19/MoneyTracker/releases/latest), atau aktifkan **Cek & Unduh Pembaruan Otomatis** langsung dari tab **Akun** di dalam aplikasi.
 
-- **Versi Terbaru**: `v2.2.2` (`versionCode = 9`)
+- **Versi Terbaru**: `v2.3.0` (`versionCode = 10`)
 - **Minimum Android**: Android 8.0 Oreo (API 26)
 - **Target SDK**: Android 15 (API 35)
 - **Penyimpanan**: Lokal di perangkat menggunakan SQLite (**Room 2.7.0**, skema v5 dengan migrasi non-destruktif) dan **DataStore Preferences**.
@@ -23,13 +23,13 @@ Unduh berkas installer Android (`.apk` release bertanda tangan) langsung dari ha
 
 ## Tangkapan Layar
 
-| Tampilan Awal (Kosong, Tanpa Data Demo) | Beranda Utama & Notifikasi Overlay | Cicilan Kartu Kredit, PayLater & Loan | Pemilih Tahun, Bulan & Hari |
+| Tampilan Awal (Kosong, Tanpa Data Demo) | Beranda Utama & Notifikasi Overlay | Cicilan Kartu Kredit, PayLater & Loan | Detail Kartu 4 Tab (`Tagihan / Berjalan / Lunas / Bayar`) |
 | :---: | :---: | :---: | :---: |
-| <img src="docs/screenshots/01-beranda-awal.png" width="200" alt="Tampilan Awal MoneyTracker"/> | <img src="docs/screenshots/02-beranda-ringkasan.png" width="200" alt="Beranda Utama MoneyTracker"/> | <img src="docs/screenshots/03-cicilan-kartu.png" width="200" alt="Cicilan Kartu Kredit dan PayLater"/> | <img src="docs/screenshots/08-pemilih-periode.png" width="200" alt="Pemilih Tahun Bulan dan Hari"/> |
+| <img src="docs/screenshots/01-beranda-awal.png" width="180" alt="Tampilan Awal MoneyTracker"/> | <img src="docs/screenshots/02-beranda-ringkasan.png" width="180" alt="Beranda Utama MoneyTracker"/> | <img src="docs/screenshots/03-cicilan-kartu.png" width="180" alt="Cicilan Kartu Kredit dan PayLater"/> | <img src="docs/screenshots/09-detail-kartu.png" width="180" alt="Detail Kartu 4 Tab MoneyTracker"/> |
 
-| Riwayat Mutasi & Filter Cicilan | Analisis Arus Kas & Komposisi | Akun, Buku Panduan & Update Otomatis | Tema Gelap (`Kopi`) |
+| Riwayat Mutasi & Filter Cicilan | Analisis Arus Kas & Komposisi | Akun, Buku Panduan & Update Otomatis | Pemilih Tahun, Bulan, Hari & Tema Kopi Gelap |
 | :---: | :---: | :---: | :---: |
-| <img src="docs/screenshots/04-riwayat-mutasi.png" width="200" alt="Riwayat Mutasi MoneyTracker"/> | <img src="docs/screenshots/05-analisis-anggaran.png" width="200" alt="Analisis dan Anggaran MoneyTracker"/> | <img src="docs/screenshots/06-akun-kustomisasi.png" width="200" alt="Akun dan Kustomisasi MoneyTracker"/> | <img src="docs/screenshots/07-tema-kopi-gelap.png" width="200" alt="Tema Gelap Kopi MoneyTracker"/> |
+| <img src="docs/screenshots/04-riwayat-mutasi.png" width="180" alt="Riwayat Mutasi MoneyTracker"/> | <img src="docs/screenshots/05-analisis-anggaran.png" width="180" alt="Analisis dan Anggaran MoneyTracker"/> | <img src="docs/screenshots/06-akun-kustomisasi.png" width="180" alt="Akun dan Kustomisasi MoneyTracker"/> | <img src="docs/screenshots/07-tema-kopi-gelap.png" width="180" alt="Tema Gelap Kopi MoneyTracker"/> |
 
 ---
 
@@ -37,6 +37,8 @@ Unduh berkas installer Android (`.apk` release bertanda tangan) langsung dari ha
 
 ### 1. Kartu Kredit, PayLater, Cicilan Barang & Loan on App
 - **Kustomisasi Kartu Kredit & PayLater Manual**: Tambahkan kartu kredit atau akun PayLater secara manual lengkap dengan **limit kredit**, **tanggal cetak tagihan (`1–28`)**, **jatuh tempo kustom (`+N hari` setelah tagihan muncul)**, serta **biaya bulanan/materai kustom** (seperti `Rp 5.000` saat terdapat tagihan aktif).
+- **Detail Kartu 4 Tab yang Dapat Diklik**: Ketuk kartu di **Beranda** atau **Cicilan** untuk melihat ringkasan sisa kredit, hitungan mundur jatuh tempo (`H-X` / `Lunas`), perkiraan tagihan bulan depan, serta 4 tab terpisah: **Tagihan**, **Berjalan** (progres & sisa angsuran), **Lunas**, dan **Bayar** (histori pembayaran).
+- **Satu Alur `+ Tambah Cicilan` + Hapus & Urungkan**: Menyatukan `+ Cicilan Barang` dan `+ Loan on App` dalam satu tombol efisien, serta mendukung hapus satu ketukan langsung dari Detail Kartu lengkap dengan tombol **Urungkan**.
 - **Konsolidasi Tagihan per Kartu / PayLater**: Seluruh cicilan aktif pada kartu atau PayLater yang sama otomatis **digabung menjadi satu tagihan bulanan** per kartu.
 - **Penanggung Jawab Cicilan & Filter Hutang per Orang**: Daftarkan penanggung jawab pada tiap cicilan barang/pinjaman (misalnya ketika kartu kredit atau ShopeePay/PayLater dipakai oleh orang tua atau keluarga), lalu filter tab **Cicilan** per nama untuk melihat rincian tagihan bulan ini serta total sisa hutang hingga lunas.
 - **Cicilan Barang & Loan on App**:

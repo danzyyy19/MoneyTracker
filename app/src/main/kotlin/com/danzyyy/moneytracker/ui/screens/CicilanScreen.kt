@@ -62,6 +62,7 @@ import com.danzyyy.moneytracker.ui.components.SectionBand
 import com.danzyyy.moneytracker.ui.components.SectionHeader
 import com.danzyyy.moneytracker.ui.components.YearMonthDayPickerDialog
 import com.danzyyy.moneytracker.ui.theme.MoneyTheme
+import java.time.LocalDate
 
 @Composable
 fun CicilanScreen(
@@ -69,7 +70,7 @@ fun CicilanScreen(
     onSelectMonthYear: (year: Int, month: Int) -> Unit,
     onSelectPersonFilter: (String) -> Unit,
     onAddFacility: (CreditFacilityKind) -> Unit,
-    onEditFacility: (CreditFacility) -> Unit,
+    @Suppress("UNUSED_PARAMETER") onEditFacility: (CreditFacility) -> Unit,
     onOpenFacilityDetail: (String) -> Unit,
     onAddPlan: (String?, CreditPlanKind) -> Unit,
     onEditPlan: (CreditPlan) -> Unit,
@@ -193,28 +194,22 @@ fun CicilanScreen(
                             }
                         }
 
-                        // 3 Direct Creation Shortcuts
+                        // 2 Direct Creation Shortcuts
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             HeaderActionChip(
                                 label = "+ Kartu / PayLater",
                                 accent = true,
                                 onClick = { onAddFacility(CreditFacilityKind.CREDIT_CARD) },
-                                modifier = Modifier.weight(1.1f)
+                                modifier = Modifier.weight(1f)
                             )
                             HeaderActionChip(
-                                label = "+ Barang",
+                                label = "+ Tambah Cicilan",
                                 accent = false,
                                 onClick = { onAddPlan(state.facilities.firstOrNull()?.id, CreditPlanKind.CICILAN_BARANG) },
-                                modifier = Modifier.weight(0.95f)
-                            )
-                            HeaderActionChip(
-                                label = "+ Loan",
-                                accent = false,
-                                onClick = { onAddPlan(state.facilities.firstOrNull()?.id, CreditPlanKind.LOAN_ON_APP) },
-                                modifier = Modifier.weight(0.95f)
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
@@ -240,35 +235,31 @@ fun CicilanScreen(
         // 2. Statements per Credit Card / PayLater
         if (state.viewedFacilityStatements.isEmpty()) {
             item(key = "empty_facilities") {
-                Column(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(c.surfaceLowest)
+                        .clickable { onAddFacility(CreditFacilityKind.CREDIT_CARD) }
                         .padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
-                        text = "Belum ada Kartu Kredit atau PayLater",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = c.onSurface
-                    )
-                    Text(
-                        text = "Tambahkan kartu kredit (misal Tokopedia Card, BCA, Mandiri) atau akun PayLater untuk menggabungkan banyak cicilan barang maupun Loan on App dalam satu tagihan bulanan.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = c.onSurfaceVariant
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PrimaryActionButton(
-                            text = "+ Kartu Kredit",
-                            onClick = { onAddFacility(CreditFacilityKind.CREDIT_CARD) },
-                            modifier = Modifier.weight(1f)
+                    Column(
+                        modifier = Modifier.weight(1f).padding(end = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "Belum ada Kartu Kredit atau PayLater",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = c.onSurface
                         )
-                        SecondaryActionButton(
-                            text = "+ PayLater",
-                            onClick = { onAddFacility(CreditFacilityKind.PAYLATER) },
-                            modifier = Modifier.weight(1f).heightIn(min = 46.dp)
+                        Text(
+                            text = "Tap untuk menambahkan kartu atau PayLater.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.onSurfaceVariant
                         )
                     }
+                    ChevronVector(color = c.primary, sizeDp = 16.dp)
                 }
                 SectionBand()
             }
@@ -288,9 +279,7 @@ fun CicilanScreen(
                         currencySymbol = sym,
                         masked = state.hideAmounts,
                         onOpenDetail = { onOpenFacilityDetail(stmt.facility.id) },
-                        onEditFacility = { onEditFacility(stmt.facility) },
-                        onAddBarang = { onAddPlan(stmt.facility.id, CreditPlanKind.CICILAN_BARANG) },
-                        onAddLoan = { onAddPlan(stmt.facility.id, CreditPlanKind.LOAN_ON_APP) },
+                        onAddPlan = { onAddPlan(stmt.facility.id, CreditPlanKind.CICILAN_BARANG) },
                         onEditPlan = onEditPlan,
                         onPayBill = { onPayStatement(stmt) }
                     )
@@ -610,23 +599,40 @@ private fun FacilityStatementBlock(
     currencySymbol: String,
     masked: Boolean,
     onOpenDetail: () -> Unit,
-    onEditFacility: () -> Unit,
-    onAddBarang: () -> Unit,
-    onAddLoan: () -> Unit,
+    onAddPlan: () -> Unit,
     onEditPlan: (CreditPlan) -> Unit,
     onPayBill: () -> Unit
 ) {
     val c = MoneyTheme.colors
     val fac = stmt.facility
+    val dueBadge = CreditCalculator.formatDueUrgencyBadge(
+        dueDate = stmt.dueDate,
+        today = LocalDate.now(),
+        isSettled = stmt.isSettledThisCycle
+    )
+    val dueBadgeUrgent = !stmt.isSettledThisCycle && (
+        dueBadge.startsWith("Lewat") || dueBadge == "Tempo hari ini" || dueBadge == "H-1" || dueBadge == "H-2" || dueBadge == "H-3"
+    )
+    val dueBadgeBg = when {
+        stmt.isSettledThisCycle -> c.income.copy(alpha = 0.12f)
+        dueBadgeUrgent -> c.error.copy(alpha = 0.12f)
+        else -> c.icoBg
+    }
+    val dueBadgeFg = when {
+        stmt.isSettledThisCycle -> c.income
+        dueBadgeUrgent -> c.error
+        else -> c.primary
+    }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .background(c.surfaceLowest)
+            .clickable(onClick = onOpenDetail)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Card Title & Dates
+        // Card Title, Urgency & Detail CTA
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -636,46 +642,76 @@ private fun FacilityStatementBlock(
                 modifier = Modifier
                     .size(44.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(c.icoBg)
-                    .clickable(onClick = onEditFacility),
+                    .background(c.icoBg),
                 contentAlignment = Alignment.Center
             ) {
                 CreditFacilityVector(kind = fac.kind, modifier = Modifier.size(24.dp))
             }
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = fac.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = c.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Text(
-                        text = fac.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = c.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(5.dp))
                             .background(c.surfaceContainer)
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .padding(horizontal = 5.dp, vertical = 2.dp)
                     ) {
                         Text(
                             text = fac.kind.label,
                             style = MaterialTheme.typography.labelSmall,
-                            color = c.onSurfaceVariant
+                            color = c.onSurfaceVariant,
+                            maxLines = 1
                         )
                     }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(dueBadgeBg)
+                            .padding(horizontal = 5.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = dueBadge,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = dueBadgeFg,
+                            maxLines = 1
+                        )
+                    }
+                    Text(
+                        text = "Cetak ${CreditCalculator.formatShortDate(stmt.statementDate)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = c.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
-                Text(
-                    text = "Terbit ${CreditCalculator.formatShortDate(stmt.statementDate)} · Jatuh tempo ${CreditCalculator.formatShortDate(stmt.dueDate)} (+${fac.dueDaysAfterStatement} hr)",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = c.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
-            SecondaryActionButton(text = "Atur", onClick = onOpenDetail)
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(c.icoBg)
+                    .clickable(onClick = onOpenDetail)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = "Detail",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = c.primary
+                )
+                ChevronVector(color = c.primary, sizeDp = 12.dp)
+            }
         }
 
         // Limit bar if configured
@@ -795,7 +831,7 @@ private fun FacilityStatementBlock(
                 }
                 if (visibleDues.size > 6) {
                     Text(
-                        text = "+${visibleDues.size - 6} cicilan lainnya di kartu ini (ketuk Atur)",
+                        text = "+${visibleDues.size - 6} cicilan lainnya · lihat Detail",
                         style = MaterialTheme.typography.labelMedium,
                         color = c.primary,
                         modifier = Modifier.clickable(onClick = onOpenDetail)
@@ -903,10 +939,7 @@ private fun FacilityStatementBlock(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                SecondaryActionButton(text = "+ Barang", onClick = onAddBarang)
-                if (fac.kind == CreditFacilityKind.CREDIT_CARD) {
-                    SecondaryActionButton(text = "+ Loan", onClick = onAddLoan)
-                }
+                SecondaryActionButton(text = "+ Cicilan", onClick = onAddPlan)
                 if (stmt.remainingToPay > 0L || stmt.activeDues.isNotEmpty()) {
                     PrimaryActionButton(
                         text = "Bayar",

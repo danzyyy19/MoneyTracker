@@ -485,6 +485,25 @@ fun CloseVector(color: Color, modifier: Modifier = Modifier.size(18.dp)) {
     }
 }
 
+@Composable
+fun TrashVector(color: Color, modifier: Modifier = Modifier.size(18.dp)) {
+    Canvas(modifier = modifier) {
+        val s = size.width / 24f
+        val stroke = Stroke(1.9f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        drawLine(color, Offset(4.5f * s, 6.5f * s), Offset(19.5f * s, 6.5f * s), strokeWidth = 1.9f * s, cap = StrokeCap.Round)
+        val handle = Path().apply {
+            moveTo(9.5f * s, 6.5f * s); lineTo(9.5f * s, 4.2f * s); lineTo(14.5f * s, 4.2f * s); lineTo(14.5f * s, 6.5f * s)
+        }
+        drawPath(handle, color, style = stroke)
+        val body = Path().apply {
+            moveTo(6.5f * s, 6.5f * s); lineTo(7.5f * s, 19.5f * s); lineTo(16.5f * s, 19.5f * s); lineTo(17.5f * s, 6.5f * s)
+        }
+        drawPath(body, color, style = stroke)
+        drawLine(color, Offset(10.3f * s, 10.5f * s), Offset(10.5f * s, 16f * s), strokeWidth = 1.7f * s, cap = StrokeCap.Round)
+        drawLine(color, Offset(13.7f * s, 10.5f * s), Offset(13.5f * s, 16f * s), strokeWidth = 1.7f * s, cap = StrokeCap.Round)
+    }
+}
+
 private fun DrawScope.drawArrowTopRight(s: Float, color: Color) {
     val arrow = Path().apply {
         moveTo(14.5f * s, 9.5f * s); lineTo(21f * s, 3f * s)

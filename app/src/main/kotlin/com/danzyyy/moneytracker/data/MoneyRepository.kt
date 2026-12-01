@@ -662,6 +662,25 @@ class MoneyRepository(
         db.creditPlanDao().deleteById(planId)
     }
 
+    suspend fun restoreCreditPlan(plan: CreditPlan) {
+        db.creditPlanDao().upsert(
+            CreditPlanEntity(
+                id = plan.id,
+                facilityId = plan.facilityId,
+                kind = plan.kind.name,
+                title = plan.title,
+                principalAmount = plan.principalAmount,
+                tenorMonths = plan.tenorMonths,
+                interestRateMonthlyPct = plan.interestRateMonthlyPct,
+                adminFee = plan.adminFee,
+                adminFeeMode = plan.adminFeeMode.name,
+                startYearMonth = plan.startYearMonth,
+                createdAtMillis = plan.createdAtMillis,
+                responsiblePerson = plan.responsiblePerson
+            )
+        )
+    }
+
     suspend fun payFacilityStatement(
         facilityId: String,
         cycleYearMonth: String,

@@ -196,13 +196,13 @@ fun AkunScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                         Text(
-                            text = "Buku Panduan Penggunaan (Manual Book)",
+                            text = "Buku Panduan",
                             style = MaterialTheme.typography.titleMedium,
                             color = c.onSurface
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            text = "Penjelasan lengkap seluruh fitur, cara pakai kartu kredit/PayLater, rollover, backup & auto-update.",
+                            text = "Panduan ringkas semua fitur & cara pakai",
                             style = MaterialTheme.typography.bodySmall,
                             color = c.onSurfaceVariant
                         )
@@ -237,26 +237,22 @@ fun AkunScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                            .clickable { onOpenSheet(ActiveSheet.AddOrEditAccount(null)) }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Belum ada rekening terdaftar",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = c.onSurface
                             )
                             Text(
-                                text = "Tambahkan Bank, E-Wallet, atau Kas Tunai sesuai kebutuhan Anda.",
+                                text = "Ketuk + Rekening di atas untuk menambahkan.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = c.onSurfaceVariant
                             )
                         }
-                        SecondaryActionButton(
-                            text = "+ Tambah",
-                            onClick = { onOpenSheet(ActiveSheet.AddOrEditAccount(null)) }
-                        )
                     }
                 } else {
                     state.accounts.forEachIndexed { idx, acc ->
@@ -357,18 +353,14 @@ fun AkunScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                                .clickable { onOpenSheet(ActiveSheet.AddOrEditGoal(null)) }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Belum ada target tabungan aktif.",
+                                text = "Ketuk + Target di atas untuk membuat target tabungan.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = c.onSurfaceVariant
-                            )
-                            SecondaryActionButton(
-                                text = "+ Buat Target",
-                                onClick = { onOpenSheet(ActiveSheet.AddOrEditGoal(null)) }
                             )
                         }
                     } else {

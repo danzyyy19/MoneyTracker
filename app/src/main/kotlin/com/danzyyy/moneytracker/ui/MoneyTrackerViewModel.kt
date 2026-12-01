@@ -79,12 +79,13 @@ data class OverlayNotification(
     val actionLabel: String? = null,
     val progressPct: Int? = null,
     val undoTx: TransactionRecord? = null,
+    val undoPlan: CreditPlan? = null,
     val isUpdateInstall: Boolean = false,
     val isUpdateDownload: Boolean = false
 )
 
 data class UpdateUiState(
-    val currentVersionName: String = "2.2.2",
+    val currentVersionName: String = "2.3.0",
     val isChecking: Boolean = false,
     val isDownloading: Boolean = false,
     val downloadProgressPct: Int = 0,
@@ -186,6 +187,7 @@ data class MoneyTrackerUiState(
     val debts: List<DebtRecord> = emptyList(),
     val facilities: List<CreditFacility> = emptyList(),
     val creditPlans: List<CreditPlan> = emptyList(),
+    val creditPayments: List<CreditPaymentRecord> = emptyList(),
     val currentFacilityStatements: List<FacilityStatement> = emptyList(),
     val viewedFacilityStatements: List<FacilityStatement> = emptyList(),
     val creditPersonFilter: String = "semua",
@@ -463,6 +465,7 @@ class MoneyTrackerViewModel(
             debts = db.debts,
             facilities = db.facilities,
             creditPlans = db.creditPlans,
+            creditPayments = db.creditPayments,
             currentFacilityStatements = currentStatements,
             viewedFacilityStatements = viewedStatements,
             creditPersonFilter = validCreditPerson,
@@ -485,6 +488,7 @@ class MoneyTrackerViewModel(
         actionLabel: String? = null,
         progressPct: Int? = null,
         undoTx: TransactionRecord? = null,
+        undoPlan: CreditPlan? = null,
         isUpdateInstall: Boolean = false,
         isUpdateDownload: Boolean = false,
         autoDismissMs: Long = 3_400L
@@ -499,6 +503,7 @@ class MoneyTrackerViewModel(
             actionLabel = actionLabel,
             progressPct = progressPct,
             undoTx = undoTx,
+            undoPlan = undoPlan,
             isUpdateInstall = isUpdateInstall,
             isUpdateDownload = isUpdateDownload
         )
@@ -521,6 +526,7 @@ class MoneyTrackerViewModel(
         dismissNotification()
         when {
             item.undoTx != null -> restoreTransaction(item.undoTx)
+            item.undoPlan != null -> restoreCreditPlan(item.undoPlan)
             item.isUpdateInstall -> triggerInstallDownloadedApk()
             item.isUpdateDownload -> startDownloadAndInstall()
         }
@@ -1089,7 +1095,21 @@ class MoneyTrackerViewModel(
     fun deleteCreditPlan(plan: CreditPlan) {
         viewModelScope.launch {
             repository.deleteCreditPlan(plan.id)
-            postNotification(NotifyKind.SUCCESS, "Cicilan Dihapus", "Cicilan \"${plan.title}\" telah dihapus.")
+            postNotification(
+                kind = NotifyKind.SUCCESS,
+                title = "Cicilan Dihapus",
+                message = "\"${plan.title}\" dihapus dari daftar tagihan.",
+                actionLabel = "Urungkan",
+                undoPlan = plan,
+                autoDismissMs = 5_000L
+            )
+        }
+    }
+
+    fun restoreCreditPlan(plan: CreditPlan) {
+        viewModelScope.launch {
+            repository.restoreCreditPlan(plan)
+            postNotification(NotifyKind.SUCCESS, "Cicilan Dipulihkan", "\"${plan.title}\" dikembalikan ke tagihan kartu.")
         }
     }
 

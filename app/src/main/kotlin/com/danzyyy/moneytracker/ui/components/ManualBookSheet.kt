@@ -75,9 +75,9 @@ private val manualChapters = listOf(
         functionDesc = "Mengelola berbagai kartu kredit dan akun PayLater kustom, menggabungkan semua cicilan aktif dalam satu tagihan bulanan per kartu, serta mencatat penarikan dana Loan on App.",
         steps = listOf(
             "Masuk ke tab Cicilan, lalu tekan + Kartu / PayLater. Pilih jenisnya, ketik nama kartu/PayLater manual, isi limit kredit, tanggal cetak tagihan (1–28), selisih hari jatuh tempo setelah tagihan muncul, dan biaya bulanan/materai kustom (misal 5.000 untuk Kartu Kredit).",
-            "Tekan + Barang untuk mencatat cicilan belanja marketplace: pilih kartu, tulis nama barang, penanggung jawab opsional (kosongkan jika milik pribadi, atau ketik nama orang tua/keluarga jika kartu Anda dipinjam), harga pokok, tenor bulan (1–120), bunga per bulan (%), biaya admin, serta metode pembebanan admin (Tagihan Ke-1 atau Bagi per Bulan).",
-            "Tekan + Loan untuk mencatat penarikan dana tunai (Loan on App). Bila Anda memilih rekening bank/e-wallet tujuan pencairan, saldo rekening tersebut otomatis bertambah setelah dipotong biaya admin (jika memilih mode Potong Pencairan).",
-            "Semua barang dan pinjaman yang memakai kartu/PayLater yang sama otomatis dikonsolidasikan menjadi satu total tagihan bulanan pada kartu tersebut, serta dapat difilter berdasarkan Penanggung Jawab untuk melihat total hutang tiap orang."
+            "Tekan satu tombol + Tambah Cicilan (atau + Cicilan di tiap kartu), lalu pilih Cicilan Barang atau Loan on App. Isi nama barang/keperluan, penanggung jawab opsional (kosongkan jika pribadi, atau ketik nama orang tua/keluarga), harga pokok, tenor (1–120 bulan), bunga per bulan (%), dan biaya admin.",
+            "Untuk Loan on App, Anda dapat memilih rekening bank/e-wallet tujuan pencairan sehingga saldo rekening otomatis bertambah setelah dipotong biaya admin (bila memilih mode Potong Pencairan).",
+            "Ketuk kartu kredit atau PayLater mana saja (di Beranda atau Cicilan) untuk membuka Detail Kartu 4 tab: Tagihan (rincian bulan ini + perkiraan bulan depan), Berjalan (progres & sisa cicilan), Lunas (riwayat cicilan selesai), dan Bayar (histori pembayaran). Tekan baris cicilan untuk merevisi, atau ketuk ikon hapus dan gunakan Urungkan jika salah hapus."
         ),
         tips = "Ketuk tombol pemilih bulan di sudut kanan atas tab Cicilan, Riwayat, atau Analisis untuk langsung memilih Tahun, Bulan, dan Hari tanpa harus menggeser panah."
     ),
@@ -85,12 +85,12 @@ private val manualChapters = listOf(
         number = "Bab 4",
         title = "Pembayaran Tagihan Kartu & Rollover Lebih/Kurang Bayar",
         topic = ManualTopic.KARTU,
-        functionDesc = "Membayar tagihan bulanan per kartu kredit atau PayLater langsung dari rekening kas Anda dengan penanganan otomatis apabila Anda membayar lebih atau kurang dari tagihan.",
+        functionDesc = "Membayar tagihan bulanan per kartu kredit atau PayLater langsung dari rekening kas Anda sekaligus memantau histori bayar dan rollover saldo.",
         steps = listOf(
-            "Tekan tombol Bayar pada kartu di tab Beranda atau Cicilan.",
+            "Tekan tombol Bayar pada kartu di tab Beranda, Cicilan, atau langsung di dalam Detail Kartu.",
             "Pilih rekening bank/dompet sumber dana pembayaran, lalu ketik nominal yang dibayarkan.",
-            "Jika Anda membayar lebih besar dari tagihan bulan ini, selisih kelebihannya menjadi kredit pengurang otomatis pada tagihan bulan berikutnya.",
-            "Jika Anda membayar kurang dari tagihan bulan ini, sisa tagihan otomatis digulirkan menjadi kurang bayar pada tagihan bulan berikutnya."
+            "Jika Anda membayar lebih besar dari tagihan bulan ini, selisih kelebihannya otomatis menjadi pengurang tagihan pada bulan berikutnya.",
+            "Jika Anda membayar kurang dari tagihan bulan ini, sisa kekurangan otomatis ditambahkan ke tagihan bulan berikutnya. Seluruh histori pembayaran tersimpan di tab Bayar pada Detail Kartu."
         ),
         tips = "Setiap pembayaran kartu tercatat sebagai transaksi pengeluaran kategori Cicilan agar terhitung di Analisis dan tab Riwayat filter Cicilan."
     ),

@@ -419,26 +419,22 @@ fun CatatanScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                                .clickable(onClick = onAddCategory)
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "Belum ada kategori pengeluaran",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = c.onSurface
                                 )
                                 Text(
-                                    text = "Buat kategori kustom dan tentukan batas pagu bulanan.",
+                                    text = "Ketuk + Kategori di atas untuk membuat pagu bulanan.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = c.onSurfaceVariant
                                 )
                             }
-                            SecondaryActionButton(
-                                text = "+ Kategori",
-                                onClick = onAddCategory
-                            )
                         }
                     } else {
                         expenseEnvelopes.forEachIndexed { idx, env ->

@@ -299,6 +299,7 @@ fun MoneyBottomSheets(
                         state = state,
                         onOpenSheet = onOpenSheet,
                         onDeleteFacility = onDeleteFacility,
+                        onDeleteCreditPlan = onDeleteCreditPlan,
                         onClose = onDismiss
                     )
                     is ActiveSheet.AddOrEditCreditPlan -> AddOrEditCreditPlanSheet(
