@@ -1,0 +1,135 @@
+package com.servvo.moneytracker.data.local
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+import com.servvo.moneytracker.domain.Account
+import com.servvo.moneytracker.domain.AccountKind
+import com.servvo.moneytracker.domain.CategoryIconKey
+import com.servvo.moneytracker.domain.CategoryItem
+import com.servvo.moneytracker.domain.DebtRecord
+import com.servvo.moneytracker.domain.RecurringBill
+import com.servvo.moneytracker.domain.SavingsGoal
+import com.servvo.moneytracker.domain.TransactionRecord
+import com.servvo.moneytracker.domain.TxType
+
+@Entity(tableName = "accounts")
+data class AccountEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val shortName: String,
+    val hint: String,
+    val kind: String,
+    val balance: Long,
+    val sortOrder: Int
+) {
+    fun toDomain() = Account(
+        id = id,
+        name = name,
+        shortName = shortName,
+        hint = hint,
+        kind = runCatching { AccountKind.valueOf(kind) }.getOrDefault(AccountKind.BANK),
+        balance = balance,
+        sortOrder = sortOrder
+    )
+}
+
+@Entity(tableName = "categories")
+data class CategoryEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val isIncome: Boolean,
+    val iconKey: String,
+    val budgetCap: Long,
+    val sortOrder: Int
+) {
+    fun toDomain() = CategoryItem(
+        id = id,
+        name = name,
+        isIncome = isIncome,
+        iconKey = runCatching { CategoryIconKey.valueOf(iconKey) }.getOrDefault(CategoryIconKey.LAINNYA),
+        budgetCap = budgetCap,
+        sortOrder = sortOrder
+    )
+}
+
+@Entity(tableName = "transactions")
+data class TransactionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val type: String,
+    val amount: Long,
+    val categoryId: String,
+    val categoryName: String,
+    val iconKey: String,
+    val accountId: String,
+    val toAccountId: String?,
+    val title: String,
+    val occurredAtMillis: Long
+) {
+    fun toDomain() = TransactionRecord(
+        id = id,
+        type = runCatching { TxType.valueOf(type) }.getOrDefault(TxType.EXPENSE),
+        amount = amount,
+        categoryId = categoryId,
+        categoryName = categoryName,
+        iconKey = runCatching { CategoryIconKey.valueOf(iconKey) }.getOrDefault(CategoryIconKey.LAINNYA),
+        accountId = accountId,
+        toAccountId = toAccountId,
+        title = title,
+        occurredAtMillis = occurredAtMillis
+    )
+}
+
+@Entity(tableName = "savings_goals")
+data class SavingsGoalEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val savedAmount: Long,
+    val targetAmount: Long,
+    val etaLabel: String
+) {
+    fun toDomain() = SavingsGoal(
+        id = id,
+        name = name,
+        savedAmount = savedAmount,
+        targetAmount = targetAmount,
+        etaLabel = etaLabel
+    )
+}
+
+@Entity(tableName = "recurring_bills")
+data class RecurringBillEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val dueLabel: String,
+    val amount: Long,
+    val accountId: String,
+    val paid: Boolean
+) {
+    fun toDomain() = RecurringBill(
+        id = id,
+        title = title,
+        dueLabel = dueLabel,
+        amount = amount,
+        accountId = accountId,
+        paid = paid
+    )
+}
+
+@Entity(tableName = "debt_records")
+data class DebtRecordEntity(
+    @PrimaryKey val id: String,
+    val personName: String,
+    val note: String,
+    val isReceivable: Boolean,
+    val amount: Long,
+    val settled: Boolean
+) {
+    fun toDomain() = DebtRecord(
+        id = id,
+        personName = personName,
+        note = note,
+        isReceivable = isReceivable,
+        amount = amount,
+        settled = settled
+    )
+}
