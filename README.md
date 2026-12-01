@@ -14,9 +14,10 @@ Aplikasi manajemen keuangan pribadi lengkap untuk Android berbasis **Kotlin** da
 
 Unduh berkas installer Android (`.apk` release bertanda tangan) langsung dari halaman [**GitHub Releases**](https://github.com/danzyyy19/MoneyTracker/releases/latest), atau aktifkan **Cek & Unduh Pembaruan Otomatis** langsung dari tab **Akun** di dalam aplikasi.
 
-- **Versi Terbaru**: `v2.3.0` (`versionCode = 10`)
+- **Versi Terbaru**: `v2.4.0` (`versionCode = 11`)
 - **Minimum Android**: Android 8.0 Oreo (API 26)
 - **Target SDK**: Android 15 (API 35)
+- **Tipografi & Desain**: **Plus Jakarta Sans** (`tnum`), grid 4dp, motion taktil non-bouncy, navigasi adaptif (`NavigationRail` untuk tablet/foldable ≥ 600dp), serta 4 palet terang/gelap (**Onyx**, **Zamrud**, **Marun**, **Kopi**).
 - **Penyimpanan**: Lokal di perangkat menggunakan SQLite (**Room 2.7.0**, skema v5 dengan migrasi non-destruktif) dan **DataStore Preferences**.
 
 ---

@@ -17,11 +17,15 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,13 +37,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.danzyyy.moneytracker.ui.theme.MoneyMotion
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
@@ -636,24 +646,17 @@ fun MoneyTrackerScaffold(
         actions.onSelectTab(MainTab.BERANDA)
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Scaffold(
-            containerColor = c.surfaceLowest,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            bottomBar = {
-                MoneyBottomNavBar(
-                    activeTab = state.activeTab,
-                    unpaidCreditCount = state.unpaidCreditStatementsCount,
-                    onSelectTab = actions.onSelectTab
-                )
-            }
-        ) { innerPadding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(bottom = innerPadding.calculateBottomPadding())
-            ) {
-                when (state.activeTab) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isExpandedWidth = maxWidth >= 600.dp
+
+        val tabContent: @Composable (Modifier) -> Unit = { contentModifier ->
+            Crossfade(
+                targetState = state.activeTab,
+                animationSpec = MoneyMotion.mediumTween(),
+                modifier = contentModifier,
+                label = "mainTabCrossfade"
+            ) { tab ->
+                when (tab) {
                     MainTab.BERANDA -> BerandaScreen(
                         state = state,
                         onSelectPocket = actions.onSelectPocket,
@@ -740,6 +743,52 @@ fun MoneyTrackerScaffold(
             }
         }
 
+        if (isExpandedWidth) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(c.surface)
+            ) {
+                MoneyNavigationRail(
+                    activeTab = state.activeTab,
+                    unpaidCreditCount = state.unpaidCreditStatementsCount,
+                    onSelectTab = actions.onSelectTab
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .navigationBarsPadding(),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    tabContent(
+                        Modifier
+                            .fillMaxHeight()
+                            .widthIn(max = 840.dp)
+                            .fillMaxWidth()
+                    )
+                }
+            }
+        } else {
+            Scaffold(
+                containerColor = c.surfaceLowest,
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                bottomBar = {
+                    MoneyBottomNavBar(
+                        activeTab = state.activeTab,
+                        unpaidCreditCount = state.unpaidCreditStatementsCount,
+                        onSelectTab = actions.onSelectTab
+                    )
+                }
+            ) { innerPadding ->
+                tabContent(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(bottom = innerPadding.calculateBottomPadding())
+                )
+            }
+        }
+
         if (state.activeSheet == null) {
             ActionOverlayBanner(
                 notification = state.overlayNotification,
@@ -797,12 +846,88 @@ fun MoneyTrackerScaffold(
 }
 
 @Composable
+private fun MoneyNavigationRail(
+    activeTab: MainTab,
+    unpaidCreditCount: Int,
+    onSelectTab: (MainTab) -> Unit
+) {
+    val c = MoneyTheme.colors
+    val haptics = LocalHapticFeedback.current
+    Row(modifier = Modifier.fillMaxHeight()) {
+        Column(
+            modifier = Modifier
+                .width(88.dp)
+                .fillMaxHeight()
+                .background(c.surfaceLowest)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(vertical = 16.dp, horizontal = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            BrandLogoMark(modifier = Modifier.size(40.dp))
+            Spacer(Modifier.height(12.dp))
+            MainTab.entries.forEach { tab ->
+                val active = activeTab == tab
+                val bg by animateColorAsState(
+                    targetValue = if (active) c.primaryContainer else c.surfaceLowest,
+                    animationSpec = MoneyMotion.fastTween(),
+                    label = "railBg"
+                )
+                val labelColor by animateColorAsState(
+                    targetValue = if (active) c.primary else c.onSurfaceVariant,
+                    animationSpec = MoneyMotion.fastTween(),
+                    label = "railFg"
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(bg)
+                        .clickable {
+                            if (!active) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelectTab(tab)
+                            }
+                        }
+                        .padding(vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Box {
+                        NavTabVector(tab = tab, active = active, modifier = Modifier.size(22.dp))
+                        if (tab == MainTab.CICILAN && unpaidCreditCount > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(c.error)
+                            )
+                        }
+                    }
+                    Text(
+                        text = tab.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        color = labelColor,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+        VerticalDivider(thickness = 1.dp, color = c.outlineVariant)
+    }
+}
+
+@Composable
 private fun MoneyBottomNavBar(
     activeTab: MainTab,
     unpaidCreditCount: Int,
     onSelectTab: (MainTab) -> Unit
 ) {
     val c = MoneyTheme.colors
+    val haptics = LocalHapticFeedback.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -813,25 +938,40 @@ private fun MoneyBottomNavBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(62.dp)
+                .height(64.dp)
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             MainTab.entries.forEach { tab ->
                 val active = activeTab == tab
+                val indicatorWidth by animateDpAsState(
+                    targetValue = if (active) 28.dp else 0.dp,
+                    animationSpec = MoneyMotion.crispSpring(),
+                    label = "navIndicator"
+                )
+                val labelColor by animateColorAsState(
+                    targetValue = if (active) c.primary else c.onSurfaceVariant,
+                    animationSpec = MoneyMotion.fastTween(),
+                    label = "navLabel"
+                )
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { onSelectTab(tab) },
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable {
+                            if (!active) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelectTab(tab)
+                            }
+                        },
                     contentAlignment = Alignment.Center
                 ) {
-                    if (active) {
+                    if (indicatorWidth > 0.dp) {
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
-                                .width(28.dp)
+                                .width(indicatorWidth)
                                 .height(3.dp)
                                 .clip(RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 3.dp))
                                 .background(c.primary)
@@ -841,7 +981,7 @@ private fun MoneyBottomNavBar(
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
-                            .padding(top = 10.dp)
+                            .padding(top = 12.dp)
                     ) {
                         NavTabVector(
                             tab = tab,
@@ -863,7 +1003,7 @@ private fun MoneyBottomNavBar(
                         text = tab.label,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                        color = if (active) c.primary else c.onSurfaceVariant,
+                        color = labelColor,
                         maxLines = 1,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)

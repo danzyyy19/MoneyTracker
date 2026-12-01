@@ -219,9 +219,9 @@ private fun sampleGalleryState(
         creditPersonSummaries = personSummaries,
         overlayNotification = overlay,
         updateState = UpdateUiState(
-            currentVersionName = "2.3.0",
-            statusText = "Tersedia pembaruan v2.3.0",
-            availableRelease = AppReleaseInfo("v2.3.0", "MoneyTracker v2.3.0", "Detail kartu 4 tab & UI bersih", "", "https://example.com/app.apk", "MoneyTracker.apk", 2_400_000L)
+            currentVersionName = "2.4.0",
+            statusText = "Aplikasi sudah versi terbaru v2.4.0",
+            availableRelease = AppReleaseInfo("v2.4.0", "MoneyTracker v2.4.0", "Overhaul UI Plus Jakarta Sans, grafik proporsional & navigasi adaptif", "", "https://example.com/app.apk", "MoneyTracker.apk", 2_400_000L)
         )
     )
 }

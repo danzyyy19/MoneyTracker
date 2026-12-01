@@ -310,4 +310,79 @@ object MoneyCalculator {
     fun epochMillisFor(date: LocalDate, hour: Int, minute: Int, zoneId: ZoneId = ZoneId.systemDefault()): Long {
         return date.atTime(LocalTime.of(hour, minute)).atZone(zoneId).toInstant().toEpochMilli()
     }
+
+    /**
+     * Net cashflow for a grouped list of transactions (Income - Expense; Transfers excluded).
+     */
+    fun computeDayNetTotal(transactions: List<TransactionRecord>): Long {
+        var net = 0L
+        for (tx in transactions) {
+            when (tx.type) {
+                TxType.INCOME -> net += tx.amount
+                TxType.EXPENSE -> net -= tx.amount
+                TxType.TRANSFER -> Unit
+            }
+        }
+        return net
+    }
+
+    /**
+     * Percentage of income retained (saved) in a cycle; returns null when totalIncome <= 0.
+     */
+    fun computeSavingsRatePercent(totalIncome: Long, totalExpense: Long): Int? {
+        if (totalIncome <= 0L) return null
+        val saved = totalIncome - totalExpense
+        return ((saved * 100.0) / totalIncome.toDouble()).toInt().coerceIn(-999, 100)
+    }
+
+    /**
+     * Average daily expense across elapsed days in [cycle] up to [today] (at least 1 day).
+     */
+    fun computeDailyAverageExpense(
+        totalExpense: Long,
+        cycle: CyclePeriod,
+        today: LocalDate
+    ): Long {
+        if (totalExpense <= 0L) return 0L
+        val effectiveEnd = when {
+            today.isBefore(cycle.startDate) -> cycle.startDate
+            today.isAfter(cycle.endDate) -> cycle.endDate
+            else -> today
+        }
+        val elapsedDays = (ChronoUnit.DAYS.between(cycle.startDate, effectiveEnd) + 1L).coerceAtLeast(1L)
+        return totalExpense / elapsedDays
+    }
+
+    /**
+     * Determines whether a cashflow chart series has an extreme outlier (e.g., payday vs daily coffee)
+     * where proportional square-root scaling improves readability.
+     */
+    fun shouldUseProportionalChartScale(series: List<ChartPoint>): Boolean {
+        val nonZero = series
+            .flatMap { listOf(it.income, it.expense) }
+            .filter { it > 0L }
+            .sorted()
+        if (nonZero.size < 2) return false
+        val maxVal = nonZero.last()
+        val median = nonZero[nonZero.size / 2].coerceAtLeast(1L)
+        return maxVal >= median * 8L
+    }
+
+    /**
+     * Computes normalized bar height ratio in [0f, 1f], supporting optional square-root compression
+     * for skewed series so smaller daily bars remain legible alongside large inflows.
+     */
+    fun computeScaledChartHeightRatio(
+        value: Long,
+        maxValue: Long,
+        useProportionalScale: Boolean
+    ): Float {
+        if (value <= 0L || maxValue <= 0L) return 0f
+        val linear = (value.toDouble() / maxValue.toDouble()).coerceIn(0.0, 1.0)
+        return if (useProportionalScale) {
+            kotlin.math.sqrt(linear).toFloat()
+        } else {
+            linear.toFloat()
+        }
+    }
 }

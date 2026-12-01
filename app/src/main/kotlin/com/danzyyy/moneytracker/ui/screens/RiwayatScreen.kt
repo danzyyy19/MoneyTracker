@@ -47,9 +47,9 @@ import com.danzyyy.moneytracker.ui.MoneyTrackerUiState
 import com.danzyyy.moneytracker.ui.RiwayatTypeFilter
 import com.danzyyy.moneytracker.ui.components.CloseVector
 import com.danzyyy.moneytracker.ui.components.FilterTagChip
+import com.danzyyy.moneytracker.ui.components.GuidedEmptyState
 import com.danzyyy.moneytracker.ui.components.HeaderPeriodDropdownPill
 import com.danzyyy.moneytracker.ui.components.HeaderWatermark
-import com.danzyyy.moneytracker.ui.components.PrimaryActionButton
 import com.danzyyy.moneytracker.ui.components.SearchVector
 import com.danzyyy.moneytracker.ui.components.SecondaryActionButton
 import com.danzyyy.moneytracker.ui.components.SectionBand
@@ -79,6 +79,12 @@ fun RiwayatScreen(
         ?.let { MoneyCalculator.formatFullDate(it) }
         ?: state.activeCycle.titleLabel
 
+    val hasActiveFilters = state.riwayatQuery.isNotBlank() ||
+        state.riwayatTypeFilter != RiwayatTypeFilter.SEMUA ||
+        state.riwayatAccountFilter != "semua" ||
+        state.riwayatCategoryFilter != "semua" ||
+        state.riwayatSelectedDate != null
+
     if (showPeriodPicker) {
         val anchorDate = state.riwayatSelectedDate ?: state.activeCycle.startDate
         YearMonthDayPickerDialog(
@@ -100,7 +106,7 @@ fun RiwayatScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(c.surfaceLowest),
-        contentPadding = PaddingValues(bottom = 18.dp)
+        contentPadding = PaddingValues(bottom = 24.dp)
     ) {
         item(key = "riwayat_header") {
             Box(
@@ -115,7 +121,7 @@ fun RiwayatScreen(
                         .fillMaxWidth()
                         .statusBarsPadding()
                         .padding(horizontal = 16.dp)
-                        .padding(top = 12.dp, bottom = 14.dp),
+                        .padding(top = 12.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(
@@ -130,7 +136,7 @@ fun RiwayatScreen(
                                 color = c.headerFg
                             )
                             Text(
-                                text = state.riwayatSelectedDate?.let { "Filter tanggal: ${MoneyCalculator.formatFullDate(it)}" }
+                                text = state.riwayatSelectedDate?.let { "Filter tanggal · ${MoneyCalculator.formatFullDate(it)}" }
                                     ?: state.activeCycle.rangeLabel,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = c.headerMuted
@@ -146,9 +152,9 @@ fun RiwayatScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .background(c.headerChip)
-                            .border(1.dp, c.headerBorder, RoundedCornerShape(12.dp))
+                            .border(1.dp, c.headerBorder, RoundedCornerShape(14.dp))
                             .height(IntrinsicSize.Min)
                             .padding(vertical = 12.dp, horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -156,7 +162,7 @@ fun RiwayatScreen(
                         CycleKpiCol(
                             label = "Pemasukan",
                             value = MoneyCalculator.formatMoney(state.viewedCycleStats.totalIncome, sym, masked = state.hideAmounts),
-                            color = Color(0xFF6CE0B3),
+                            color = c.headerIncome,
                             modifier = Modifier.weight(1f)
                         )
                         VerticalDivider(modifier = Modifier.fillMaxHeight(), color = c.headerBorder, thickness = 1.dp)
@@ -188,7 +194,7 @@ fun RiwayatScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(c.surfaceLowest)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
@@ -199,11 +205,11 @@ fun RiwayatScreen(
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 44.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
                             .background(c.surfaceLow)
-                            .border(1.dp, c.outlineVariant, RoundedCornerShape(10.dp))
-                            .padding(horizontal = 12.dp),
+                            .border(1.dp, c.outlineVariant, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -211,7 +217,7 @@ fun RiwayatScreen(
                         Box(modifier = Modifier.weight(1f)) {
                             if (state.riwayatQuery.isEmpty()) {
                                 Text(
-                                    text = "Cari mutasi atau kategori...",
+                                    text = "Cari mutasi atau kategori",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = c.onSurfaceVariant
                                 )
@@ -226,19 +232,22 @@ fun RiwayatScreen(
                             )
                         }
                         if (state.riwayatQuery.isNotEmpty()) {
-                            CloseVector(
-                                color = c.onSurfaceVariant,
+                            Box(
                                 modifier = Modifier
-                                    .size(16.dp)
-                                    .clickable { onUpdateQuery("") }
-                            )
+                                    .size(28.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { onUpdateQuery("") },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CloseVector(color = c.onSurfaceVariant, modifier = Modifier.size(14.dp))
+                            }
                         }
                     }
 
                     SecondaryActionButton(
                         text = "CSV",
                         onClick = onExportCsv,
-                        modifier = Modifier.heightIn(min = 44.dp)
+                        modifier = Modifier.heightIn(min = 48.dp)
                     )
                 }
 
@@ -249,12 +258,13 @@ fun RiwayatScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                if (state.riwayatSelectedDate != null || state.accounts.isNotEmpty() || state.categories.isNotEmpty()) {
+                // Account & Date Filter Strip
+                if (state.riwayatSelectedDate != null || state.accounts.isNotEmpty()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         state.riwayatSelectedDate?.let { d ->
                             FilterTagChip(
@@ -275,20 +285,28 @@ fun RiwayatScreen(
                                 onClick = { onSelectAccount(acc.id) }
                             )
                         }
-                        if (state.categories.isNotEmpty()) {
-                            Spacer(Modifier.width(4.dp))
+                    }
+                }
+
+                // Separate Category Filter Strip (prevents accounts and categories from blending together)
+                if (state.categories.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterTagChip(
+                            label = "Semua Kategori",
+                            selected = state.riwayatCategoryFilter == "semua",
+                            onClick = { onSelectCategory("semua") }
+                        )
+                        state.categories.forEach { cat ->
                             FilterTagChip(
-                                label = "Semua Kategori",
-                                selected = state.riwayatCategoryFilter == "semua",
-                                onClick = { onSelectCategory("semua") }
+                                label = cat.name,
+                                selected = state.riwayatCategoryFilter == cat.id,
+                                onClick = { onSelectCategory(cat.id) }
                             )
-                            state.categories.forEach { cat ->
-                                FilterTagChip(
-                                    label = cat.name,
-                                    selected = state.riwayatCategoryFilter == cat.id,
-                                    onClick = { onSelectCategory(cat.id) }
-                                )
-                            }
                         }
                     }
                 }
@@ -296,31 +314,37 @@ fun RiwayatScreen(
             SectionBand()
         }
 
-        // Grouped Ledger List
+        // Grouped Ledger List with Daily Net Totals
         if (state.filteredRiwayatGroups.isEmpty()) {
             item(key = "riwayat_empty") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(c.surfaceLowest)
-                        .padding(horizontal = 16.dp, vertical = 20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "Tidak ada mutasi pada filter ini",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = c.onSurfaceVariant
-                    )
-                    PrimaryActionButton(
-                        text = "+ Catat",
-                        onClick = onAddTransaction
-                    )
+                Box(modifier = Modifier.padding(16.dp)) {
+                    if (hasActiveFilters) {
+                        GuidedEmptyState(
+                            title = "Tidak ada mutasi yang cocok",
+                            subtitle = "Coba ubah kata kunci atau bersihkan filter aktif untuk melihat seluruh mutasi",
+                            actionLabel = "Reset Filter",
+                            onAction = {
+                                onUpdateQuery("")
+                                onSelectType(RiwayatTypeFilter.SEMUA)
+                                onSelectAccount("semua")
+                                onSelectCategory("semua")
+                                onClearSelectedDate()
+                            }
+                        )
+                    } else {
+                        GuidedEmptyState(
+                            title = "Belum ada mutasi pada periode ini",
+                            subtitle = "Catat pemasukan, pengeluaran, atau transfer untuk mulai mengisi buku kas",
+                            actionLabel = "Catat Transaksi",
+                            onAction = onAddTransaction
+                        )
+                    }
                 }
             }
         } else {
             state.filteredRiwayatGroups.forEach { (dateLabel, items) ->
                 item(key = "grp_$dateLabel") {
+                    val dayNet = remember(items) { MoneyCalculator.computeDayNetTotal(items) }
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -330,7 +354,7 @@ fun RiwayatScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .background(c.surfaceLow)
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -340,18 +364,39 @@ fun RiwayatScreen(
                                 fontWeight = FontWeight.Bold,
                                 color = c.onSurface
                             )
-                            Text(
-                                text = "${items.size} mutasi",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = c.onSurfaceVariant
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "${items.size} mutasi",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = c.onSurfaceVariant
+                                )
+                                if (dayNet != 0L) {
+                                    Text(
+                                        text = MoneyCalculator.formatMoney(dayNet, sym, signed = true, masked = state.hideAmounts),
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontFeatureSettings = "tnum",
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = if (dayNet > 0L) c.income else c.onSurface
+                                    )
+                                }
+                            }
                         }
                         items.forEachIndexed { idx, tx ->
-                            if (idx > 0) HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
+                            if (idx > 0) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    color = c.outlineVariant,
+                                    thickness = 1.dp
+                                )
+                            }
                             val accLabel = if (tx.toAccountId != null) {
                                 val from = state.accountsById[tx.accountId]?.shortName ?: "?"
                                 val to = state.accountsById[tx.toAccountId]?.shortName ?: "?"
-                                "$from ke $to"
+                                "$from → $to"
                             } else {
                                 state.accountsById[tx.accountId]?.shortName ?: "Rekening"
                             }
@@ -390,7 +435,7 @@ private fun CycleKpiCol(
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.titleSmall.copy(
+            style = MaterialTheme.typography.labelMedium.copy(
                 fontFeatureSettings = "tnum",
                 fontWeight = FontWeight.Bold
             ),

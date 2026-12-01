@@ -85,7 +85,7 @@ data class OverlayNotification(
 )
 
 data class UpdateUiState(
-    val currentVersionName: String = "2.3.0",
+    val currentVersionName: String = "2.4.0",
     val isChecking: Boolean = false,
     val isDownloading: Boolean = false,
     val downloadProgressPct: Int = 0,

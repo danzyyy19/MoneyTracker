@@ -52,16 +52,20 @@ import com.danzyyy.moneytracker.ui.components.ChevronVector
 import com.danzyyy.moneytracker.ui.components.CreditFacilityVector
 import com.danzyyy.moneytracker.ui.components.FilterTagChip
 import com.danzyyy.moneytracker.ui.components.FlatProgressTrack
+import com.danzyyy.moneytracker.ui.components.GuidedEmptyState
 import com.danzyyy.moneytracker.ui.components.HeaderPeriodDropdownPill
 import com.danzyyy.moneytracker.ui.components.HeaderWatermark
-import com.danzyyy.moneytracker.ui.components.PlusVector
+import com.danzyyy.moneytracker.ui.components.PlanKindBadge
 import com.danzyyy.moneytracker.ui.components.PrimaryActionButton
 import com.danzyyy.moneytracker.ui.components.QuickActionVector
 import com.danzyyy.moneytracker.ui.components.SecondaryActionButton
 import com.danzyyy.moneytracker.ui.components.SectionBand
 import com.danzyyy.moneytracker.ui.components.SectionHeader
+import com.danzyyy.moneytracker.ui.components.StatusPill
 import com.danzyyy.moneytracker.ui.components.YearMonthDayPickerDialog
+import com.danzyyy.moneytracker.ui.theme.AnimatedCurrencyText
 import com.danzyyy.moneytracker.ui.theme.MoneyTheme
+import com.danzyyy.moneytracker.ui.theme.tactileClickable
 import java.time.LocalDate
 
 @Composable
@@ -102,7 +106,7 @@ fun CicilanScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(c.surfaceLowest),
-        contentPadding = PaddingValues(bottom = 18.dp)
+        contentPadding = PaddingValues(bottom = 24.dp)
     ) {
         // 1. Header & Consolidated Monthly Credit Summary
         item(key = "cicilan_header") {
@@ -118,7 +122,7 @@ fun CicilanScreen(
                         .fillMaxWidth()
                         .statusBarsPadding()
                         .padding(horizontal = 16.dp)
-                        .padding(top = 12.dp, bottom = 14.dp),
+                        .padding(top = 12.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(
@@ -151,11 +155,11 @@ fun CicilanScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(16.dp))
                             .background(c.headerChip)
-                            .border(1.dp, c.headerBorder, RoundedCornerShape(14.dp))
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .border(1.dp, c.headerBorder, RoundedCornerShape(16.dp))
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Row(
                             modifier = Modifier
@@ -163,13 +167,13 @@ fun CicilanScreen(
                                 .height(IntrinsicSize.Min),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
                                     text = "Sisa tagihan $viewedMonthLabel",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = c.headerMuted
                                 )
-                                Text(
+                                AnimatedCurrencyText(
                                     text = MoneyCalculator.formatMoney(state.totalViewedCreditRemaining, sym, masked = state.hideAmounts),
                                     style = MaterialTheme.typography.headlineSmall,
                                     color = c.headerFg
@@ -179,14 +183,15 @@ fun CicilanScreen(
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .padding(start = 12.dp)
+                                    .padding(start = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 Text(
-                                    text = "Pengeluaran cicilan",
+                                    text = "Dibayar siklus ini",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = c.headerMuted
                                 )
-                                Text(
+                                AnimatedCurrencyText(
                                     text = MoneyCalculator.formatMoney(state.viewedCycleStats.installmentExpense, sym, masked = state.hideAmounts),
                                     style = MaterialTheme.typography.titleLarge,
                                     color = c.headerArc
@@ -235,31 +240,13 @@ fun CicilanScreen(
         // 2. Statements per Credit Card / PayLater
         if (state.viewedFacilityStatements.isEmpty()) {
             item(key = "empty_facilities") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(c.surfaceLowest)
-                        .clickable { onAddFacility(CreditFacilityKind.CREDIT_CARD) }
-                        .padding(20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f).padding(end = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = "Belum ada Kartu Kredit atau PayLater",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = c.onSurface
-                        )
-                        Text(
-                            text = "Tap untuk menambahkan kartu atau PayLater.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = c.onSurfaceVariant
-                        )
-                    }
-                    ChevronVector(color = c.primary, sizeDp = 16.dp)
+                Box(modifier = Modifier.padding(16.dp)) {
+                    GuidedEmptyState(
+                        title = "Belum ada Kartu Kredit atau PayLater",
+                        subtitle = "Tambahkan kartu kredit atau akun PayLater untuk menggabungkan cicilan barang dan pinjaman ke satu tagihan bulanan",
+                        actionLabel = "Tambah Kartu / PayLater",
+                        onAction = { onAddFacility(CreditFacilityKind.CREDIT_CARD) }
+                    )
                 }
                 SectionBand()
             }
@@ -304,6 +291,7 @@ fun CicilanScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 64.dp)
                         .clickable(onClick = onOpenRecurringBills)
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -311,14 +299,14 @@ fun CicilanScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(42.dp)
-                            .clip(RoundedCornerShape(11.dp))
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
                             .background(c.icoBg),
                         contentAlignment = Alignment.Center
                     ) {
                         QuickActionVector(action = QuickActionId.TAGIHAN, modifier = Modifier.size(20.dp))
                     }
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("Tagihan Bulanan Rutin", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
                         Text(
                             text = if (state.recurringBills.isEmpty()) "Listrik, internet, langganan" else "${state.unpaidBillsCount} belum dibayar dari ${state.recurringBills.size} tagihan",
@@ -329,11 +317,16 @@ fun CicilanScreen(
                     ChevronVector(color = c.onSurfaceVariant, sizeDp = 15.dp)
                 }
 
-                HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    color = c.outlineVariant,
+                    thickness = 1.dp
+                )
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 64.dp)
                         .clickable(onClick = onOpenDebts)
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -341,18 +334,18 @@ fun CicilanScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(42.dp)
-                            .clip(RoundedCornerShape(11.dp))
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
                             .background(c.icoBg),
                         contentAlignment = Alignment.Center
                     ) {
                         QuickActionVector(action = QuickActionId.HUTANG, modifier = Modifier.size(20.dp))
                     }
                     val activeDebts = state.debts.count { !it.settled }
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("Hutang & Piutang Pribadi", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
                         Text(
-                            text = if (state.debts.isEmpty()) "Catat pinjaman & cicilan bertahap" else "$activeDebts catatan belum lunas",
+                            text = if (state.debts.isEmpty()) "Catat pinjaman & pelunasan bertahap" else "$activeDebts catatan belum lunas",
                             style = MaterialTheme.typography.bodySmall,
                             color = c.onSurfaceVariant
                         )
@@ -374,17 +367,17 @@ private fun HeaderActionChip(
     val c = MoneyTheme.colors
     Box(
         modifier = modifier
-            .heightIn(min = 38.dp)
-            .clip(RoundedCornerShape(9.dp))
+            .heightIn(min = 44.dp)
+            .clip(RoundedCornerShape(12.dp))
             .background(if (accent) c.headerArc else c.headerBg)
-            .border(1.dp, if (accent) c.headerArc else c.headerBorder, RoundedCornerShape(9.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 6.dp),
+            .border(1.dp, if (accent) c.headerArc else c.headerBorder, RoundedCornerShape(12.dp))
+            .tactileClickable(haptic = true, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
             color = if (accent) Color(0xFF171307) else c.headerFg,
             maxLines = 1,
@@ -411,11 +404,11 @@ private fun PersonResponsibilitySection(
             .fillMaxWidth()
             .background(c.surfaceLowest)
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
             text = "Penanggung Jawab Cicilan",
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.titleMedium,
             color = c.onSurface
         )
 
@@ -423,7 +416,7 @@ private fun PersonResponsibilitySection(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             FilterTagChip(
                 label = "Semua",
@@ -443,11 +436,11 @@ private fun PersonResponsibilitySection(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(16.dp))
                     .background(c.surfaceLow)
-                    .border(1.dp, c.outlineVariant, RoundedCornerShape(12.dp))
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .border(1.dp, c.outlineVariant, RoundedCornerShape(16.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 state.creditPersonSummaries.forEachIndexed { idx, summary ->
                     if (idx > 0) HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
@@ -460,15 +453,15 @@ private fun PersonResponsibilitySection(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 text = summary.personName,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = c.onSurface
                             )
                             Text(
-                                text = "${summary.activePlanCount} cicilan • Tagihan $viewedMonthLabel ${MoneyCalculator.formatMoney(summary.currentMonthDue, sym, masked = masked)}",
-                                style = MaterialTheme.typography.labelSmall,
+                                text = "${summary.activePlanCount} cicilan · $viewedMonthLabel ${MoneyCalculator.formatMoney(summary.currentMonthDue, sym, masked = masked)}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                 color = c.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -478,7 +471,7 @@ private fun PersonResponsibilitySection(
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
                                 text = MoneyCalculator.formatMoney(summary.totalRemainingObligation, sym, masked = masked),
-                                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Bold),
                                 color = c.onSurface
                             )
                             Text(
@@ -497,18 +490,18 @@ private fun PersonResponsibilitySection(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(16.dp))
                         .background(c.surfaceLow)
-                        .border(1.dp, c.primary.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                        .border(1.dp, c.primary.copy(alpha = 0.28f), RoundedCornerShape(16.dp))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(IntrinsicSize.Min)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 text = "Tagihan $viewedMonthLabel (${selectedSummary.personName})",
                                 style = MaterialTheme.typography.labelSmall,
@@ -524,7 +517,8 @@ private fun PersonResponsibilitySection(
                         Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .padding(start = 12.dp)
+                                .padding(start = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Text(
                                 text = "Total sisa hutang",
@@ -553,24 +547,31 @@ private fun PersonResponsibilitySection(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(RoundedCornerShape(8.dp))
                                 .clickable { onEditPlan(plan) }
-                                .padding(vertical = 2.dp),
+                                .padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    PlanKindBadge(kind = plan.kind)
+                                    Text(
+                                        text = plan.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = c.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                }
                                 Text(
-                                    text = "${plan.title} · $facName",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = c.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = dueThisMonth?.let { "Bulan ${it.installmentNumber}/${it.tenorMonths} (${MoneyCalculator.formatMoney(it.totalDue, sym, masked = masked)})" }
-                                        ?: "Total ${plan.tenorMonths} bln • Mulai ${CreditCalculator.formatYearMonthLabel(plan.startYearMonth)}",
+                                    text = dueThisMonth?.let { "$facName · Bln ${it.installmentNumber}/${it.tenorMonths} (${MoneyCalculator.formatMoney(it.totalDue, sym, masked = masked)})" }
+                                        ?: "$facName · ${plan.tenorMonths} bln · Mulai ${CreditCalculator.formatYearMonthLabel(plan.startYearMonth)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = c.onSurfaceVariant,
                                     maxLines = 1,
@@ -612,15 +613,15 @@ private fun FacilityStatementBlock(
     )
     val dueBadgeUrgent = !stmt.isSettledThisCycle && (
         dueBadge.startsWith("Lewat") || dueBadge == "Tempo hari ini" || dueBadge == "H-1" || dueBadge == "H-2" || dueBadge == "H-3"
-    )
+        )
     val dueBadgeBg = when {
-        stmt.isSettledThisCycle -> c.income.copy(alpha = 0.12f)
-        dueBadgeUrgent -> c.error.copy(alpha = 0.12f)
-        else -> c.icoBg
+        stmt.isSettledThisCycle -> c.incomeContainer
+        dueBadgeUrgent -> c.errorContainer
+        else -> c.surfaceLow
     }
     val dueBadgeFg = when {
-        stmt.isSettledThisCycle -> c.income
-        dueBadgeUrgent -> c.error
+        stmt.isSettledThisCycle -> c.onIncomeContainer
+        dueBadgeUrgent -> c.onErrorContainer
         else -> c.primary
     }
 
@@ -630,7 +631,7 @@ private fun FacilityStatementBlock(
             .background(c.surfaceLowest)
             .clickable(onClick = onOpenDetail)
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Card Title, Urgency & Detail CTA
         Row(
@@ -645,7 +646,7 @@ private fun FacilityStatementBlock(
                     .background(c.icoBg),
                 contentAlignment = Alignment.Center
             ) {
-                CreditFacilityVector(kind = fac.kind, modifier = Modifier.size(24.dp))
+                CreditFacilityVector(kind = fac.kind, modifier = Modifier.size(22.dp))
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
@@ -659,47 +660,25 @@ private fun FacilityStatementBlock(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(c.surfaceContainer)
-                            .padding(horizontal = 5.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = fac.kind.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = c.onSurfaceVariant,
-                            maxLines = 1
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(dueBadgeBg)
-                            .padding(horizontal = 5.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = dueBadge,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = dueBadgeFg,
-                            maxLines = 1
-                        )
-                    }
-                    Text(
-                        text = "Cetak ${CreditCalculator.formatShortDate(stmt.statementDate)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = c.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                    StatusPill(
+                        text = fac.kind.label,
+                        containerColor = c.surfaceContainer,
+                        contentColor = c.onSurfaceVariant
+                    )
+                    StatusPill(
+                        text = dueBadge,
+                        containerColor = dueBadgeBg,
+                        contentColor = dueBadgeFg
                     )
                 }
             }
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(c.icoBg)
-                    .clickable(onClick = onOpenDetail)
+                    .heightIn(min = 38.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(c.surfaceLow)
+                    .border(1.dp, c.outlineVariant, RoundedCornerShape(10.dp))
+                    .tactileClickable(onClick = onOpenDetail)
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -714,45 +693,52 @@ private fun FacilityStatementBlock(
             }
         }
 
-        // Limit bar if configured
+        // Limit bar with exact usage percentage & statement date
         if (fac.creditLimit > 0L) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val pctUsed = (stmt.limitUsageRatio * 100f).toInt().coerceIn(0, 100)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Limit tersedia ${MoneyCalculator.formatMoney(stmt.availableLimit, currencySymbol, masked = masked)}",
+                        text = "Sisa limit ${MoneyCalculator.formatMoney(stmt.availableLimit, currencySymbol, masked = masked)}",
                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                         color = c.onSurfaceVariant
                     )
                     Text(
-                        text = "Total ${MoneyCalculator.formatCompact(fac.creditLimit)}",
+                        text = "Cetak ${CreditCalculator.formatShortDate(stmt.statementDate)} · $pctUsed%",
                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                        color = c.onSurfaceVariant
+                        color = if (stmt.limitUsageRatio >= 0.85f) c.error else c.onSurfaceVariant
                     )
                 }
                 FlatProgressTrack(
                     progress = stmt.limitUsageRatio,
-                    fillColor = if (stmt.limitUsageRatio >= 0.85f) c.error else c.primary
+                    fillColor = when {
+                        stmt.limitUsageRatio >= 0.85f -> c.error
+                        stmt.limitUsageRatio >= 0.65f -> c.warning
+                        else -> c.primary
+                    }
                 )
             }
         }
 
-        // Consolidated Items Box
+        // Consolidated Items Box (Clean nested radius 12dp, zero raw [Barang]/[Loan] prefixes)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
                 .background(c.surfaceLow)
                 .border(1.dp, c.outlineVariant, RoundedCornerShape(12.dp))
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (stmt.previousCarry != 0L) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = if (stmt.previousCarry > 0L) "Kurang bayar bulan lalu" else "Potongan lebih bayar bulan lalu",
@@ -769,6 +755,7 @@ private fun FacilityStatementBlock(
                         color = if (stmt.previousCarry > 0L) c.error else c.income
                     )
                 }
+                HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
             }
 
             val visibleDues = if (personFilter == "semua") {
@@ -780,51 +767,63 @@ private fun FacilityStatementBlock(
             if (visibleDues.isEmpty()) {
                 Text(
                     text = if (personFilter == "semua") {
-                        "Belum ada cicilan berjalan pada periode ini."
+                        "Belum ada cicilan berjalan pada periode ini"
                     } else {
-                        "Tidak ada cicilan atas nama $personFilter di kartu ini pada periode ini."
+                        "Tidak ada cicilan atas nama $personFilter di kartu ini"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = c.onSurfaceVariant
                 )
             } else {
-                visibleDues.take(6).forEach { due ->
+                visibleDues.take(6).forEachIndexed { idx, due ->
+                    if (idx > 0) HorizontalDivider(color = c.outlineVariant.copy(alpha = 0.7f), thickness = 1.dp)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(8.dp))
                             .clickable { onEditPlan(due.plan) }
                             .padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            val tag = if (due.plan.kind == CreditPlanKind.LOAN_ON_APP) "[Loan]" else "[Barang]"
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
-                                text = "$tag ${due.plan.title}",
+                                text = due.plan.title,
                                 style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
                                 color = c.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            val extra = buildString {
-                                append("Bulan ${due.installmentNumber}/${due.tenorMonths}")
-                                if (due.plan.responsiblePerson.isNotBlank()) {
-                                    append(" · ${due.plan.responsiblePerson}")
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                PlanKindBadge(kind = due.plan.kind)
+                                val extra = buildString {
+                                    append("Bln ${due.installmentNumber}/${due.tenorMonths}")
+                                    if (due.plan.responsiblePerson.isNotBlank()) {
+                                        append(" · ${due.plan.responsiblePerson}")
+                                    }
+                                    if (due.interestPart > 0L) append(" · bunga")
+                                    if (due.adminPart > 0L) append(" · admin")
                                 }
-                                if (due.interestPart > 0L) append(" + bunga")
-                                if (due.adminPart > 0L) append(" + admin")
+                                Text(
+                                    text = extra,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = c.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
-                            Text(
-                                text = extra,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = c.onSurfaceVariant
-                            )
                         }
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(10.dp))
                         Text(
                             text = MoneyCalculator.formatMoney(due.totalDue, currencySymbol, masked = masked),
-                            style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontFeatureSettings = "tnum",
+                                fontWeight = FontWeight.Bold
+                            ),
                             color = c.onSurface
                         )
                     }
@@ -930,7 +929,7 @@ private fun FacilityStatementBlock(
                         text = if (stmt.remainingToPay > 0L) {
                             MoneyCalculator.formatMoney(stmt.remainingToPay, currencySymbol, masked = masked)
                         } else {
-                            "Lunas / Rp 0"
+                            "Lunas · $currencySymbol 0"
                         },
                         style = MaterialTheme.typography.titleLarge,
                         color = if (stmt.remainingToPay > 0L) c.onSurface else c.income
@@ -938,7 +937,7 @@ private fun FacilityStatementBlock(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SecondaryActionButton(text = "+ Cicilan", onClick = onAddPlan)
                 if (stmt.remainingToPay > 0L || stmt.activeDues.isNotEmpty()) {
                     PrimaryActionButton(

@@ -43,13 +43,18 @@ import com.danzyyy.moneytracker.ui.components.BrandLogoMark
 import com.danzyyy.moneytracker.ui.components.ChevronVector
 import com.danzyyy.moneytracker.ui.components.EyeVector
 import com.danzyyy.moneytracker.ui.components.FlatProgressTrack
+import com.danzyyy.moneytracker.ui.components.GuidedEmptyState
+import com.danzyyy.moneytracker.ui.components.HeaderIconButton
 import com.danzyyy.moneytracker.ui.components.HeaderWatermark
 import com.danzyyy.moneytracker.ui.components.PrimaryActionButton
 import com.danzyyy.moneytracker.ui.components.SecondaryActionButton
 import com.danzyyy.moneytracker.ui.components.SectionBand
 import com.danzyyy.moneytracker.ui.components.SectionHeader
 import com.danzyyy.moneytracker.ui.components.SegmentedToggleRow
+import com.danzyyy.moneytracker.ui.components.StatusPill
+import com.danzyyy.moneytracker.ui.theme.AnimatedCurrencyText
 import com.danzyyy.moneytracker.ui.theme.MoneyTheme
+import com.danzyyy.moneytracker.ui.theme.tactileClickable
 
 @Composable
 fun AkunScreen(
@@ -73,7 +78,7 @@ fun AkunScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(c.surfaceLowest),
-        contentPadding = PaddingValues(bottom = 18.dp)
+        contentPadding = PaddingValues(bottom = 24.dp)
     ) {
         // 1. Integrated Dark Profile & Total Assets Header
         item(key = "akun_header") {
@@ -89,7 +94,7 @@ fun AkunScreen(
                         .fillMaxWidth()
                         .statusBarsPadding()
                         .padding(horizontal = 16.dp)
-                        .padding(top = 12.dp, bottom = 14.dp),
+                        .padding(top = 12.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(
@@ -99,12 +104,13 @@ fun AkunScreen(
                         Row(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { onOpenSheet(ActiveSheet.EditProfile) },
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { onOpenSheet(ActiveSheet.EditProfile) }
+                                .padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            BrandLogoMark(modifier = Modifier.size(36.dp))
+                            BrandLogoMark(modifier = Modifier.size(40.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = state.displayName,
@@ -123,14 +129,9 @@ fun AkunScreen(
                             }
                         }
 
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(c.headerChip)
-                                .border(1.dp, c.headerBorder, RoundedCornerShape(10.dp))
-                                .clickable(onClick = onTogglePrivacy),
-                            contentAlignment = Alignment.Center
+                        HeaderIconButton(
+                            onClick = onTogglePrivacy,
+                            contentDescriptionText = if (state.hideAmounts) "Tampilkan nominal" else "Sembunyikan nominal"
                         ) {
                             EyeVector(hidden = state.hideAmounts, color = c.headerFg, modifier = Modifier.size(18.dp))
                         }
@@ -139,35 +140,32 @@ fun AkunScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(16.dp))
                             .background(c.headerChip)
-                            .border(1.dp, c.headerBorder, RoundedCornerShape(12.dp))
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                            .border(1.dp, c.headerBorder, RoundedCornerShape(16.dp))
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 text = "Total Kas & Rekening",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = c.headerMuted
                             )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
+                            AnimatedCurrencyText(
                                 text = MoneyCalculator.formatMoney(state.totalCashBalance, sym, masked = state.hideAmounts),
-                                style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
-                                color = c.headerFg,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = c.headerFg
                             )
                         }
                         Box(
                             modifier = Modifier
-                                .heightIn(min = 36.dp)
-                                .clip(RoundedCornerShape(9.dp))
+                                .heightIn(min = 40.dp)
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(c.headerArc)
-                                .clickable { onOpenSheet(ActiveSheet.EditProfile) }
-                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                                .tactileClickable(haptic = true, onClick = { onOpenSheet(ActiveSheet.EditProfile) })
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -182,25 +180,25 @@ fun AkunScreen(
             }
         }
 
-        // 2. Manual Book Banner (Prominent & Complete Guide)
+        // 2. Manual Book Banner
         item(key = "manual_book_band") {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 68.dp)
                         .background(c.surfaceLowest)
                         .clickable { onOpenSheet(ActiveSheet.ManualBook) }
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = "Buku Panduan",
                             style = MaterialTheme.typography.titleMedium,
                             color = c.onSurface
                         )
-                        Spacer(Modifier.height(2.dp))
                         Text(
                             text = "Panduan ringkas semua fitur & cara pakai",
                             style = MaterialTheme.typography.bodySmall,
@@ -223,7 +221,7 @@ fun AkunScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(c.surfaceLowest)
-                    .padding(top = 14.dp, bottom = 6.dp)
+                    .padding(top = 16.dp, bottom = 8.dp)
             ) {
                 SectionHeader(
                     title = "Rekening & Dompet",
@@ -231,28 +229,16 @@ fun AkunScreen(
                     onAction = { onOpenSheet(ActiveSheet.AddOrEditAccount(null)) },
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(8.dp))
 
                 if (state.accounts.isEmpty()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onOpenSheet(ActiveSheet.AddOrEditAccount(null)) }
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Belum ada rekening terdaftar",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = c.onSurface
-                            )
-                            Text(
-                                text = "Ketuk + Rekening di atas untuk menambahkan.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = c.onSurfaceVariant
-                            )
-                        }
+                    Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        GuidedEmptyState(
+                            title = "Belum ada rekening terdaftar",
+                            subtitle = "Tambahkan rekening bank, e-wallet, atau kas tunai untuk mulai mencatat saldo",
+                            actionLabel = "Tambah Rekening",
+                            onAction = { onOpenSheet(ActiveSheet.AddOrEditAccount(null)) }
+                        )
                     }
                 } else {
                     state.accounts.forEachIndexed { idx, acc ->
@@ -266,22 +252,22 @@ fun AkunScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 60.dp)
+                                .heightIn(min = 64.dp)
                                 .clickable { onOpenSheet(ActiveSheet.AddOrEditAccount(acc)) }
-                                .padding(horizontal = 16.dp, vertical = 11.dp),
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(42.dp)
-                                    .clip(RoundedCornerShape(11.dp))
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(12.dp))
                                     .background(c.icoBg),
                                 contentAlignment = Alignment.Center
                             ) {
                                 AccountKindVector(kind = acc.kind, modifier = Modifier.size(21.dp))
                             }
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(
                                     text = acc.name,
                                     style = MaterialTheme.typography.titleSmall,
@@ -293,18 +279,11 @@ fun AkunScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(5.dp))
-                                            .background(c.surfaceLow)
-                                            .padding(horizontal = 6.dp, vertical = 1.dp)
-                                    ) {
-                                        Text(
-                                            text = acc.kind.label,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = c.onSurfaceVariant
-                                        )
-                                    }
+                                    StatusPill(
+                                        text = acc.kind.label,
+                                        containerColor = c.surfaceLow,
+                                        contentColor = c.onSurfaceVariant
+                                    )
                                     if (acc.hint.isNotBlank()) {
                                         Text(
                                             text = acc.hint,
@@ -339,7 +318,7 @@ fun AkunScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(c.surfaceLowest)
-                        .padding(top = 14.dp, bottom = 6.dp)
+                        .padding(top = 16.dp, bottom = 8.dp)
                 ) {
                     SectionHeader(
                         title = "Target Tabungan",
@@ -347,20 +326,15 @@ fun AkunScreen(
                         onAction = { onOpenSheet(ActiveSheet.AddOrEditGoal(null)) },
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(8.dp))
 
                     if (state.goals.isEmpty()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onOpenSheet(ActiveSheet.AddOrEditGoal(null)) }
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Ketuk + Target di atas untuk membuat target tabungan.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = c.onSurfaceVariant
+                        Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                            GuidedEmptyState(
+                                title = "Belum ada target tabungan",
+                                subtitle = "Pisahkan dana darurat atau tujuan khusus agar tidak tercampur belanja harian",
+                                actionLabel = "Buat Target",
+                                onAction = { onOpenSheet(ActiveSheet.AddOrEditGoal(null)) }
                             )
                         }
                     } else {
@@ -384,7 +358,7 @@ fun AkunScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Text(
                                             text = goal.name,
                                             style = MaterialTheme.typography.titleSmall,
@@ -396,7 +370,7 @@ fun AkunScreen(
                                             append(MoneyCalculator.formatMoney(goal.savedAmount, sym, masked = state.hideAmounts))
                                             append(" dari ")
                                             append(MoneyCalculator.formatMoney(goal.targetAmount, sym, masked = state.hideAmounts))
-                                            if (goal.etaLabel.isNotBlank()) append(" (${goal.etaLabel})")
+                                            if (goal.etaLabel.isNotBlank()) append(" · ${goal.etaLabel}")
                                         }
                                         Text(
                                             text = sub,
@@ -420,7 +394,7 @@ fun AkunScreen(
             }
         }
 
-        // 5. Tampilan & Tema Band
+        // 5. Tampilan & Tema Band (Dual-tone palette swatches)
         item(key = "appearance_section") {
             Column(modifier = Modifier.fillMaxWidth()) {
                 SectionBand()
@@ -428,7 +402,7 @@ fun AkunScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(c.surfaceLowest)
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
@@ -443,35 +417,42 @@ fun AkunScreen(
                     ) {
                         AppPalette.entries.forEach { pal ->
                             val selected = state.palette == pal
-                            val swatch = when (pal) {
-                                AppPalette.ONYX -> Color(0xFF171A21)
-                                AppPalette.ZAMRUD -> Color(0xFF0E3B2E)
-                                AppPalette.MARUN -> Color(0xFF4A1822)
-                                AppPalette.ESPRESSO -> Color(0xFF2E2118)
+                            val (swatchBg, swatchAccent) = when (pal) {
+                                AppPalette.ONYX -> Color(0xFF14171C) to Color(0xFFE5B54F)
+                                AppPalette.ZAMRUD -> Color(0xFF0F392C) to Color(0xFF63D0A5)
+                                AppPalette.MARUN -> Color(0xFF561829) to Color(0xFFEE99AE)
+                                AppPalette.ESPRESSO -> Color(0xFF35241C) to Color(0xFFE6AC57)
                             }
-                            Row(
+                            Column(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .heightIn(min = 42.dp)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .heightIn(min = 56.dp)
+                                    .clip(RoundedCornerShape(12.dp))
                                     .background(if (selected) c.primaryContainer else c.surfaceLow)
                                     .border(
                                         width = if (selected) 1.5.dp else 1.dp,
                                         color = if (selected) c.primary else c.outlineVariant,
-                                        shape = RoundedCornerShape(10.dp)
+                                        shape = RoundedCornerShape(12.dp)
                                     )
-                                    .clickable { onSelectPalette(pal) }
-                                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
+                                    .tactileClickable(haptic = true, onClick = { onSelectPalette(pal) })
+                                    .padding(horizontal = 6.dp, vertical = 10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(14.dp)
+                                        .size(20.dp)
                                         .clip(CircleShape)
-                                        .background(swatch)
-                                )
-                                Spacer(Modifier.width(6.dp))
+                                        .background(swatchBg),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(swatchAccent)
+                                    )
+                                }
                                 Text(
                                     text = pal.label,
                                     style = MaterialTheme.typography.labelSmall,
@@ -509,7 +490,7 @@ fun AkunScreen(
             }
         }
 
-        // 6. Auto-Update Aplikasi Band
+        // 6. Pembaruan Aplikasi Band
         item(key = "app_update_section") {
             val up = state.updateState
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -518,8 +499,8 @@ fun AkunScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(c.surfaceLowest)
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     SectionHeader(
                         title = "Pembaruan Aplikasi",
@@ -530,18 +511,18 @@ fun AkunScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(11.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .background(c.surfaceLow)
-                            .border(1.dp, c.outlineVariant, RoundedCornerShape(11.dp))
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                            .border(1.dp, c.outlineVariant, RoundedCornerShape(12.dp))
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
                                     text = "Versi v${up.currentVersionName}",
                                     style = MaterialTheme.typography.titleSmall,
@@ -561,7 +542,7 @@ fun AkunScreen(
                                 )
                             } else {
                                 SecondaryActionButton(
-                                    text = if (up.isChecking) "Memeriksa..." else "Cek Update",
+                                    text = if (up.isChecking) "Memeriksa" else "Cek Update",
                                     onClick = onCheckUpdates
                                 )
                             }
@@ -600,7 +581,7 @@ fun AkunScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(c.surfaceLowest)
-                        .padding(top = 14.dp, bottom = 6.dp)
+                        .padding(top = 16.dp, bottom = 8.dp)
                 ) {
                     Text(
                         text = "Data, Keamanan & Aplikasi",
@@ -608,7 +589,7 @@ fun AkunScreen(
                         color = c.onSurface,
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(8.dp))
 
                     SettingNavRow(
                         title = "Backup & Pulihkan Data (.json)",
@@ -664,7 +645,7 @@ fun AkunScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 54.dp)
+                            .heightIn(min = 56.dp)
                             .clickable { onOpenSheet(ActiveSheet.ConfirmResetData) }
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -693,7 +674,7 @@ private fun SettingToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 50.dp)
+            .heightIn(min = 52.dp)
             .clickable { onCheckedChange(!checked) },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
@@ -728,7 +709,7 @@ private fun SettingNavRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 54.dp)
+            .heightIn(min = 56.dp)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
