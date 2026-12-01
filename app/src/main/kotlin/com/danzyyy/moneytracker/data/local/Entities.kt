@@ -5,6 +5,7 @@ import androidx.room.PrimaryKey
 import com.danzyyy.moneytracker.domain.Account
 import com.danzyyy.moneytracker.domain.AccountKind
 import com.danzyyy.moneytracker.domain.AdminFeeMode
+import com.danzyyy.moneytracker.domain.BillingContact
 import com.danzyyy.moneytracker.domain.CategoryIconKey
 import com.danzyyy.moneytracker.domain.CategoryItem
 import com.danzyyy.moneytracker.domain.CreditFacility
@@ -222,5 +223,22 @@ data class CreditPaymentEntity(
         fromAccountId = fromAccountId,
         transactionId = transactionId,
         paidAtMillis = paidAtMillis
+    )
+}
+
+@Entity(tableName = "billing_contacts")
+data class BillingContactEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val phone: String = "",
+    val email: String = "",
+    val note: String = ""
+) {
+    fun toDomain() = BillingContact(
+        id = id,
+        name = name,
+        phone = phone,
+        email = email,
+        note = note
     )
 }

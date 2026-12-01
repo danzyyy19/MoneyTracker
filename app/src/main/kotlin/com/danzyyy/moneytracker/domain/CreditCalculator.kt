@@ -13,6 +13,11 @@ object CreditCalculator {
         "Jul", "Agt", "Sep", "Okt", "Nov", "Des"
     )
 
+    private val longMonths = arrayOf(
+        "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+        "Juli", "Agustus", "September", "Oktober", "November", "Desember"
+    )
+
     fun parseYearMonth(ym: String): YearMonth {
         return runCatching { YearMonth.parse(ym.trim()) }.getOrElse { YearMonth.now() }
     }
@@ -20,6 +25,15 @@ object CreditCalculator {
     fun formatYearMonthLabel(ym: String): String {
         val parsed = parseYearMonth(ym)
         return "${shortMonths[parsed.monthValue - 1]} ${parsed.year}"
+    }
+
+    fun formatLongYearMonthLabel(ym: String): String {
+        val parsed = parseYearMonth(ym)
+        return "${longMonths[parsed.monthValue - 1]} ${parsed.year}"
+    }
+
+    fun formatLongDate(date: LocalDate): String {
+        return "${date.dayOfMonth} ${longMonths[date.monthValue - 1]} ${date.year}"
     }
 
     fun formatShortDate(date: LocalDate): String {
@@ -306,5 +320,129 @@ object CreditCalculator {
                 totalRemainingObligation = totalRemaining
             )
         }.sortedWith(compareBy<PersonCreditSummary> { !it.isPersonal }.thenBy { it.personName.lowercase() })
+    }
+
+    fun buildPersonBillingStatement(
+        personFilter: String,
+        plans: List<CreditPlan>,
+        facilitiesById: Map<String, CreditFacility>,
+        statements: List<FacilityStatement>,
+        contacts: List<BillingContact>,
+        targetYearMonth: String,
+        issuerName: String = "MoneyTracker",
+        today: LocalDate = LocalDate.now()
+    ): PersonBillingStatement {
+        val targetYm = parseYearMonth(targetYearMonth)
+        val stmtByFacility = statements.associateBy { it.facility.id }
+        val isAll = personFilter.isBlank() || personFilter.equals("semua", ignoreCase = true)
+        val displayPerson = if (isAll) "Semua Orang" else personFilter.trim()
+
+        val filteredPlans = if (isAll) {
+            plans
+        } else {
+            plans.filter { it.ownerDisplayLabel.equals(displayPerson, ignoreCase = true) }
+        }
+
+        val items = filteredPlans.mapNotNull { plan ->
+            val stmt = stmtByFacility[plan.facilityId]
+            val settledThisMonth = (stmt?.remainingToPay ?: 1L) <= 0L
+            val dueThisMonth = computeInstallmentForMonth(plan, targetYm)
+            val progress = computePlanProgress(plan, targetYm, facilitySettledForViewedMonth = settledThisMonth)
+
+            // Include plans that are due this month OR still have remaining obligation (or upcoming)
+            if (dueThisMonth == null && progress.isCompleted) {
+                return@mapNotNull null
+            }
+
+            val facName = facilitiesById[plan.facilityId]?.name ?: "Kartu / PayLater"
+            val dueDateLabel = stmt?.let { formatShortDate(it.dueDate) } ?: "-"
+
+            PersonStatementLineItem(
+                planId = plan.id,
+                title = plan.title,
+                kind = plan.kind,
+                ownerName = plan.ownerDisplayLabel,
+                facilityName = facName,
+                dueDateLabel = dueDateLabel,
+                installmentNumber = dueThisMonth?.installmentNumber ?: progress.currentInstallmentIndex,
+                tenorMonths = progress.totalTenorMonths,
+                currentMonthAmount = dueThisMonth?.totalDue ?: 0L,
+                remainingInstallmentsCount = progress.remainingInstallmentsCount,
+                remainingTotalAmount = progress.remainingTotalAmount,
+                isSettledThisMonth = settledThisMonth && dueThisMonth != null,
+                isUpcoming = progress.isUpcoming
+            )
+        }.sortedWith(
+            compareByDescending<PersonStatementLineItem> { it.currentMonthAmount > 0L }
+                .thenBy { it.ownerName.lowercase() }
+                .thenByDescending { it.currentMonthAmount }
+                .thenBy { it.title.lowercase() }
+        )
+
+        val totalDue = items.sumOf { it.currentMonthAmount }
+        val totalPaid = items.filter { it.isSettledThisMonth }.sumOf { it.currentMonthAmount }
+        val totalUnpaid = (totalDue - totalPaid).coerceAtLeast(0L)
+        val totalRem = items.sumOf { it.remainingTotalAmount }
+
+        val matchedContact = if (isAll) {
+            null
+        } else {
+            contacts.firstOrNull { it.name.trim().equals(displayPerson, ignoreCase = true) }
+        }
+
+        val initials = displayPerson
+            .split(Regex("\\s+"))
+            .filter { it.isNotBlank() }
+            .take(3)
+            .joinToString("") { it.first().uppercaseChar().toString() }
+            .ifBlank { "ALL" }
+        val ymCompact = "%04d%02d".format(targetYm.year, targetYm.monthValue)
+
+        return PersonBillingStatement(
+            filterKey = if (isAll) "semua" else displayPerson,
+            personName = displayPerson,
+            isAllPeople = isAll,
+            contact = matchedContact,
+            issuerName = issuerName.ifBlank { "MoneyTracker" },
+            periodYearMonth = targetYm.toString(),
+            periodLabel = formatLongYearMonthLabel(targetYm.toString()),
+            generatedDateLabel = formatLongDate(today),
+            statementRefNo = "MT-$ymCompact-$initials",
+            items = items,
+            totalDueThisMonth = totalDue,
+            totalPaidThisMonth = totalPaid,
+            totalUnpaidThisMonth = totalUnpaid,
+            totalRemainingObligation = totalRem
+        )
+    }
+
+    fun buildShareableStatementText(
+        statement: PersonBillingStatement,
+        currencySymbol: String
+    ): String {
+        val sb = StringBuilder()
+        sb.append("*TAGIHAN CICILAN BULANAN — ${statement.periodLabel.uppercase()}*\n")
+        sb.append("MoneyTracker • Ref: ${statement.statementRefNo}\n")
+        sb.append("Atas Nama: *${statement.personName}*\n")
+        statement.contact?.phone?.takeIf { it.isNotBlank() }?.let { sb.append("No. HP: $it\n") }
+        sb.append("--------------------------------\n")
+        if (statement.items.isEmpty()) {
+            sb.append("Tidak ada cicilan aktif pada bulan ini.\n")
+        } else {
+            statement.items.forEachIndexed { idx, item ->
+                val ke = if (item.isUpcoming) "Belum mulai" else "Cicilan ke-${item.installmentNumber}/${item.tenorMonths}"
+                val ownerPrefix = if (statement.isAllPeople) "[${item.ownerName}] " else ""
+                val statusTag = if (item.isSettledThisMonth) " (Lunas)" else ""
+                sb.append("${idx + 1}. $ownerPrefix${item.title}$statusTag\n")
+                sb.append("   • $ke (${item.facilityName}, tempo ${item.dueDateLabel})\n")
+                sb.append("   • Bulan ini: ${MoneyCalculator.formatMoney(item.currentMonthAmount, currencySymbol)}\n")
+                sb.append("   • Sisa: ${item.remainingInstallmentsCount}x (${MoneyCalculator.formatMoney(item.remainingTotalAmount, currencySymbol)})\n")
+            }
+        }
+        sb.append("--------------------------------\n")
+        sb.append("Total Tagihan ${statement.periodLabel}: *${MoneyCalculator.formatMoney(statement.totalDueThisMonth, currencySymbol)}*\n")
+        sb.append("Total Sisa s/d Lunas: *${MoneyCalculator.formatMoney(statement.totalRemainingObligation, currencySymbol)}*\n")
+        sb.append("_Dibuat dengan MoneyTracker (${statement.generatedDateLabel})_")
+        return sb.toString()
     }
 }

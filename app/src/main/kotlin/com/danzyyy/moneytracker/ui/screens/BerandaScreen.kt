@@ -50,13 +50,14 @@ import com.danzyyy.moneytracker.ui.components.BellVector
 import com.danzyyy.moneytracker.ui.components.BrandLogoMark
 import com.danzyyy.moneytracker.ui.components.CategoryVector
 import com.danzyyy.moneytracker.ui.components.CreditFacilityVector
+import com.danzyyy.moneytracker.ui.components.DarkHeaderDropdownPill
+import com.danzyyy.moneytracker.ui.components.DropdownOption
 import com.danzyyy.moneytracker.ui.components.EyeVector
 import com.danzyyy.moneytracker.ui.components.FlatProgressTrack
 import com.danzyyy.moneytracker.ui.components.GuidedEmptyState
 import com.danzyyy.moneytracker.ui.components.HeaderIconButton
 import com.danzyyy.moneytracker.ui.components.HeaderWatermark
 import com.danzyyy.moneytracker.ui.components.PlusVector
-import com.danzyyy.moneytracker.ui.components.PocketTabStrip
 import com.danzyyy.moneytracker.ui.components.QuickActionVector
 import com.danzyyy.moneytracker.ui.components.SectionBand
 import com.danzyyy.moneytracker.ui.components.SectionHeader
@@ -132,11 +133,31 @@ fun BerandaScreen(
         }
     }
 
-    val pocketTabs = remember(state.accounts) {
+    val pocketOptions = remember(state.accounts, sym, state.hideAmounts) {
         buildList {
-            add("semua" to "Semua Kas")
-            state.accounts.forEach { add(it.id to it.shortName) }
-            add("__add__" to "+ Rekening")
+            add(
+                DropdownOption(
+                    value = "semua",
+                    label = "Semua Rekening",
+                    subtitle = MoneyCalculator.formatMoney(state.totalCashBalance, sym, masked = state.hideAmounts)
+                )
+            )
+            state.accounts.forEach { acc ->
+                add(
+                    DropdownOption(
+                        value = acc.id,
+                        label = acc.shortName,
+                        subtitle = "${acc.kind.label} · ${MoneyCalculator.formatMoney(acc.balance, sym, masked = state.hideAmounts)}"
+                    )
+                )
+            }
+            add(
+                DropdownOption(
+                    value = "__add__",
+                    label = "+ Tambah Rekening",
+                    isAccentAction = true
+                )
+            )
         }
     }
 
@@ -219,20 +240,9 @@ fun BerandaScreen(
                         }
                     }
 
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(12.dp))
 
-                    // Pocket Switcher Strip
-                    PocketTabStrip(
-                        tabs = pocketTabs,
-                        selectedId = state.selectedPocketId,
-                        onSelect = { id ->
-                            if (id == "__add__") onAddAccount() else onSelectPocket(id)
-                        }
-                    )
-
-                    Spacer(Modifier.height(8.dp))
-
-                    // Focal Moment: Master Balance & 3-Metric Ledger Block
+                    // Focal Moment: Master Balance & 3-Metric Ledger Block with Account Dropdown
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -248,18 +258,13 @@ fun BerandaScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            val label = when {
-                                state.accounts.isEmpty() -> "Saldo kas belum diatur"
-                                selectedAccount == null -> "Total saldo · ${state.accounts.size} rekening"
-                                else -> "${selectedAccount.name} · ${selectedAccount.kind.label}"
-                            }
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = c.headerMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
+                            DarkHeaderDropdownPill(
+                                selectedValue = state.selectedPocketId,
+                                options = pocketOptions,
+                                onSelect = { id ->
+                                    if (id == "__add__") onAddAccount() else onSelectPocket(id)
+                                },
+                                fallbackLabel = "Semua Rekening"
                             )
                             if (selectedAccount != null) {
                                 Text(
@@ -275,7 +280,7 @@ fun BerandaScreen(
                                 val safeDaily = state.currentCycleStats.dailySafeAllowance
                                 val isTight = state.currentCycleStats.remainingBudget <= 0L
                                 StatusPill(
-                                    text = if (isTight) "Pagu habis" else "Jatah ${MoneyCalculator.formatCompact(safeDaily)}/hr",
+                                    text = if (isTight) "Anggaran habis" else "Aman ${MoneyCalculator.formatCompact(safeDaily)}/hr",
                                     containerColor = if (isTight) c.error.copy(alpha = 0.22f) else c.headerArc.copy(alpha = 0.16f),
                                     contentColor = if (isTight) c.error else c.headerArc
                                 )
@@ -432,8 +437,8 @@ fun BerandaScreen(
                         HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
                         OnboardingStepRow(
                             stepNumber = 2,
-                            title = "Buat kategori & pagu bulanan",
-                            subtitle = "Aktifkan batas aman belanja harian",
+                            title = "Buat kategori & batas belanja",
+                            subtitle = "Pantau batas aman belanja harian Anda",
                             done = state.categories.isNotEmpty(),
                             onClick = onOpenCategories
                         )
@@ -527,7 +532,7 @@ fun BerandaScreen(
                     Box(modifier = Modifier.padding(16.dp)) {
                         GuidedEmptyState(
                             title = "Belum ada Kartu Kredit atau PayLater",
-                            subtitle = "Gabungkan seluruh cicilan barang dan Loan on App ke dalam satu tagihan bulanan per kartu",
+                            subtitle = "Gabungkan semua cicilan barang dan pinjaman tunai dalam satu tagihan bulanan per kartu",
                             actionLabel = "Tambah Kartu",
                             onAction = onAddFacility
                         )
@@ -671,7 +676,7 @@ fun BerandaScreen(
                         .background(c.surfaceLowest)
                 ) {
                     SectionHeader(
-                        title = "Pagu Anggaran",
+                        title = "Anggaran Bulanan",
                         actionLabel = "Atur",
                         onAction = onOpenCategories,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
@@ -682,9 +687,9 @@ fun BerandaScreen(
                     if (envelopes.isEmpty()) {
                         Box(modifier = Modifier.padding(16.dp)) {
                             GuidedEmptyState(
-                                title = "Pagu bulanan belum diatur",
-                                subtitle = "Tetapkan batas per pos pengeluaran agar aplikasi menghitung jatah aman belanja per hari",
-                                actionLabel = "Atur Kategori & Pagu",
+                                title = "Batas belanja belum diatur",
+                                subtitle = "Atur batas belanja tiap kategori agar pengeluaran bulanan tetap terkendali",
+                                actionLabel = "Atur Kategori & Batas",
                                 onAction = onOpenCategories
                             )
                         }
@@ -766,7 +771,7 @@ fun BerandaScreen(
                     .background(c.surfaceLowest)
             ) {
                 SectionHeader(
-                    title = if (selectedAccount == null) "Mutasi Terbaru" else "Mutasi ${selectedAccount.shortName}",
+                    title = if (selectedAccount == null) "Transaksi Terbaru" else "Transaksi ${selectedAccount.shortName}",
                     actionLabel = "Semua",
                     onAction = { onNavigateTab(MainTab.RIWAYAT) },
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
@@ -776,8 +781,8 @@ fun BerandaScreen(
                 if (shownTxs.isEmpty()) {
                     Box(modifier = Modifier.padding(16.dp)) {
                         GuidedEmptyState(
-                            title = "Belum ada mutasi pada siklus ini",
-                            subtitle = "Catat pengeluaran atau pemasukan untuk memantau arus kas secara otomatis",
+                            title = "Belum ada transaksi bulan ini",
+                            subtitle = "Catat pengeluaran atau pemasukan untuk memantau uang Anda otomatis",
                             actionLabel = if (state.accounts.isEmpty()) "Tambah Rekening" else "Catat Transaksi",
                             onAction = if (state.accounts.isEmpty()) onAddAccount else onAddExpense
                         )

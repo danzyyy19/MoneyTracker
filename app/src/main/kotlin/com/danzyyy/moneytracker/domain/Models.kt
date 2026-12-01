@@ -43,20 +43,20 @@ enum class CreditFacilityKind(val label: String) {
 
 enum class CreditPlanKind(val label: String) {
     CICILAN_BARANG("Cicilan Barang"),
-    LOAN_ON_APP("Loan on App")
+    LOAN_ON_APP("Pinjaman Tunai")
 }
 
 enum class AdminFeeMode(val label: String) {
     FIRST_BILL("Tagihan Ke-1"),
     SPLIT_MONTHLY("Bagi per Bulan"),
-    DEDUCT_DISBURSEMENT("Potong Pencairan")
+    DEDUCT_DISBURSEMENT("Potong di Awal")
 }
 
 enum class CategoryIconKey(val label: String) {
     MAKAN("Makan"),
     TAGIHAN("Tagihan"),
     CICILAN("Cicilan"),
-    PINJAMAN("Loan"),
+    PINJAMAN("Pinjaman"),
     TRANSPORT("Transport"),
     BELANJA("Belanja"),
     HIBURAN("Santai"),
@@ -223,6 +223,50 @@ data class PersonCreditSummary(
     val currentMonthDue: Long,
     val totalRemainingObligation: Long
 )
+
+data class BillingContact(
+    val id: String,
+    val name: String,
+    val phone: String = "",
+    val email: String = "",
+    val note: String = ""
+)
+
+data class PersonStatementLineItem(
+    val planId: String,
+    val title: String,
+    val kind: CreditPlanKind,
+    val ownerName: String,
+    val facilityName: String,
+    val dueDateLabel: String,
+    val installmentNumber: Int,
+    val tenorMonths: Int,
+    val currentMonthAmount: Long,
+    val remainingInstallmentsCount: Int,
+    val remainingTotalAmount: Long,
+    val isSettledThisMonth: Boolean,
+    val isUpcoming: Boolean
+)
+
+data class PersonBillingStatement(
+    val filterKey: String,
+    val personName: String,
+    val isAllPeople: Boolean,
+    val contact: BillingContact?,
+    val issuerName: String,
+    val periodYearMonth: String,
+    val periodLabel: String,
+    val generatedDateLabel: String,
+    val statementRefNo: String,
+    val items: List<PersonStatementLineItem>,
+    val totalDueThisMonth: Long,
+    val totalPaidThisMonth: Long,
+    val totalUnpaidThisMonth: Long,
+    val totalRemainingObligation: Long
+) {
+    val activeCount: Int get() = items.size
+    val isFullySettledThisMonth: Boolean get() = totalDueThisMonth > 0L && totalUnpaidThisMonth <= 0L
+}
 
 data class PlanProgressInfo(
     val plan: CreditPlan,

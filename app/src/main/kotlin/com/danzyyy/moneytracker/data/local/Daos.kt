@@ -260,3 +260,27 @@ interface CreditPaymentDao {
     @Query("DELETE FROM credit_payments")
     suspend fun deleteAll()
 }
+
+@Dao
+interface BillingContactDao {
+    @Query("SELECT * FROM billing_contacts ORDER BY name COLLATE NOCASE ASC")
+    fun observeAll(): Flow<List<BillingContactEntity>>
+
+    @Query("SELECT * FROM billing_contacts ORDER BY name COLLATE NOCASE ASC")
+    suspend fun getAll(): List<BillingContactEntity>
+
+    @Query("SELECT * FROM billing_contacts WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): BillingContactEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entity: BillingContactEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(entities: List<BillingContactEntity>)
+
+    @Query("DELETE FROM billing_contacts WHERE id = :id")
+    suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM billing_contacts")
+    suspend fun deleteAll()
+}

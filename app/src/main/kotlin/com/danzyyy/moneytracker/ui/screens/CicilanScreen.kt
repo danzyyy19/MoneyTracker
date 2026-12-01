@@ -3,7 +3,6 @@ package com.danzyyy.moneytracker.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -50,7 +48,8 @@ import com.danzyyy.moneytracker.domain.QuickActionId
 import com.danzyyy.moneytracker.ui.MoneyTrackerUiState
 import com.danzyyy.moneytracker.ui.components.ChevronVector
 import com.danzyyy.moneytracker.ui.components.CreditFacilityVector
-import com.danzyyy.moneytracker.ui.components.FilterTagChip
+import com.danzyyy.moneytracker.ui.components.DropdownOption
+import com.danzyyy.moneytracker.ui.components.FilterDropdownButton
 import com.danzyyy.moneytracker.ui.components.FlatProgressTrack
 import com.danzyyy.moneytracker.ui.components.GuidedEmptyState
 import com.danzyyy.moneytracker.ui.components.HeaderPeriodDropdownPill
@@ -79,6 +78,8 @@ fun CicilanScreen(
     onAddPlan: (String?, CreditPlanKind) -> Unit,
     onEditPlan: (CreditPlan) -> Unit,
     onPayStatement: (FacilityStatement) -> Unit,
+    onOpenBillingContacts: () -> Unit = {},
+    onOpenExportStatement: (String) -> Unit = {},
     onOpenRecurringBills: () -> Unit,
     onOpenDebts: () -> Unit
 ) {
@@ -137,7 +138,7 @@ fun CicilanScreen(
                                 color = c.headerFg
                             )
                             Text(
-                                text = "Kartu Kredit, PayLater & Loan",
+                                text = "Kartu Kredit, PayLater & Pinjaman",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = c.headerMuted,
                                 maxLines = 1,
@@ -169,7 +170,7 @@ fun CicilanScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
-                                    text = "Sisa tagihan $viewedMonthLabel",
+                                    text = "Belum dibayar ($viewedMonthLabel)",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = c.headerMuted
                                 )
@@ -187,7 +188,7 @@ fun CicilanScreen(
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 Text(
-                                    text = "Dibayar siklus ini",
+                                    text = "Sudah dibayar bulan ini",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = c.headerMuted
                                 )
@@ -222,15 +223,15 @@ fun CicilanScreen(
             }
         }
 
-        // 1b. Person Responsibility Filter & Debt Summary
-        if (state.creditPlans.isNotEmpty() &&
-            (state.creditPersonSummaries.size > 1 || state.creditPersonSummaries.any { !it.isPersonal })
-        ) {
+        // 1b. Tagihan Per Orang (Dropdown Filter + Export PDF/Foto + Daftar Kontak)
+        if (state.creditPlans.isNotEmpty() || state.billingContacts.isNotEmpty()) {
             item(key = "credit_person_filter") {
                 PersonResponsibilitySection(
                     state = state,
                     viewedMonthLabel = viewedMonthLabel,
                     onSelectPersonFilter = onSelectPersonFilter,
+                    onOpenContacts = onOpenBillingContacts,
+                    onExportStatement = onOpenExportStatement,
                     onEditPlan = onEditPlan
                 )
                 SectionBand()
@@ -275,7 +276,7 @@ fun CicilanScreen(
             }
         }
 
-        // 3. Tagihan Rutin & Hutang Pribadi Band
+        // 3. Daftar Orang, Tagihan Rutin & Catatan Hutang Band
         item(key = "other_obligations") {
             Column(
                 modifier = Modifier
@@ -283,10 +284,49 @@ fun CicilanScreen(
                     .background(c.surfaceLowest)
             ) {
                 SectionHeader(
-                    title = "Tagihan Rutin & Hutang Pribadi",
+                    title = "Kontak, Tagihan Rutin & Hutang",
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                 )
                 HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 64.dp)
+                        .clickable(onClick = onOpenBillingContacts)
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(c.icoBg),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        QuickActionVector(action = QuickActionId.CICILAN, modifier = Modifier.size(20.dp))
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Daftar Orang & Kontak Tagihan", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+                        Text(
+                            text = if (state.billingContacts.isEmpty()) {
+                                "Simpan nama, No. HP & email untuk kirim tagihan"
+                            } else {
+                                "${state.billingContacts.size} kontak tersimpan · Bagikan PDF / Foto"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.onSurfaceVariant
+                        )
+                    }
+                    ChevronVector(color = c.onSurfaceVariant, sizeDp = 15.dp)
+                }
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    color = c.outlineVariant,
+                    thickness = 1.dp
+                )
 
                 Row(
                     modifier = Modifier
@@ -391,6 +431,8 @@ private fun PersonResponsibilitySection(
     state: MoneyTrackerUiState,
     viewedMonthLabel: String,
     onSelectPersonFilter: (String) -> Unit,
+    onOpenContacts: () -> Unit,
+    onExportStatement: (String) -> Unit,
     onEditPlan: (CreditPlan) -> Unit
 ) {
     val c = MoneyTheme.colors
@@ -398,6 +440,24 @@ private fun PersonResponsibilitySection(
     val masked = state.hideAmounts
     val targetYm = CreditCalculator.parseYearMonth(state.viewedCreditYearMonth)
     val stmtByFacility = state.viewedFacilityStatements.associateBy { it.facility.id }
+    val contactsByName = remember(state.billingContacts) {
+        state.billingContacts.associateBy { it.name.trim().lowercase() }
+    }
+
+    val dropdownOptions = remember(state.creditPersonSummaries, viewedMonthLabel, sym, masked) {
+        buildList {
+            add(DropdownOption("semua", "Semua Orang", "Gabungan semua penanggung jawab"))
+            state.creditPersonSummaries.forEach { summary ->
+                add(
+                    DropdownOption(
+                        value = summary.personName,
+                        label = summary.personName,
+                        subtitle = "${summary.activePlanCount} cicilan · $viewedMonthLabel ${MoneyCalculator.formatMoney(summary.currentMonthDue, sym, masked = masked)}"
+                    )
+                )
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -406,33 +466,48 @@ private fun PersonResponsibilitySection(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(
-            text = "Atas Nama Cicilan",
-            style = MaterialTheme.typography.titleMedium,
-            color = c.onSurface
-        )
-
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            FilterTagChip(
-                label = "Semua",
-                selected = state.creditPersonFilter == "semua",
-                onClick = { onSelectPersonFilter("semua") }
+            Text(
+                text = "Tagihan Per Orang",
+                style = MaterialTheme.typography.titleMedium,
+                color = c.onSurface,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-            state.creditPersonSummaries.forEach { summary ->
-                FilterTagChip(
-                    label = summary.personName,
-                    selected = state.creditPersonFilter == summary.personName,
-                    onClick = { onSelectPersonFilter(summary.personName) }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SecondaryActionButton(
+                    text = "Kontak",
+                    onClick = onOpenContacts
+                )
+                SecondaryActionButton(
+                    text = "PDF / Foto",
+                    onClick = { onExportStatement(state.creditPersonFilter) }
                 )
             }
         }
 
-        if (state.creditPersonFilter == "semua") {
+        // Sleek Dropdown Filter (replaces horizontal chip strip)
+        FilterDropdownButton(
+            selectedValue = state.creditPersonFilter,
+            options = dropdownOptions,
+            onSelect = onSelectPersonFilter,
+            isFiltered = state.creditPersonFilter != "semua",
+            placeholder = "Semua Orang",
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        if (state.creditPersonSummaries.isEmpty()) {
+            Text(
+                text = "Belum ada cicilan tercatat. Tambah cicilan agar rincian tagihan per orang muncul di sini.",
+                style = MaterialTheme.typography.bodySmall,
+                color = c.onSurfaceVariant
+            )
+        } else if (state.creditPersonFilter == "semua") {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -444,6 +519,7 @@ private fun PersonResponsibilitySection(
             ) {
                 state.creditPersonSummaries.forEachIndexed { idx, summary ->
                     if (idx > 0) HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
+                    val contact = contactsByName[summary.personName.trim().lowercase()]
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -454,11 +530,23 @@ private fun PersonResponsibilitySection(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = summary.personName,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = c.onSurface
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = summary.personName,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = c.onSurface
+                                )
+                                if (contact != null && (contact.phone.isNotBlank() || contact.email.isNotBlank())) {
+                                    StatusPill(
+                                        text = "Kontak ada",
+                                        containerColor = c.incomeContainer,
+                                        contentColor = c.onIncomeContainer
+                                    )
+                                }
+                            }
                             Text(
                                 text = "${summary.activePlanCount} cicilan · $viewedMonthLabel ${MoneyCalculator.formatMoney(summary.currentMonthDue, sym, masked = masked)}",
                                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
@@ -475,7 +563,7 @@ private fun PersonResponsibilitySection(
                                 color = c.onSurface
                             )
                             Text(
-                                text = "Total sisa s/d lunas",
+                                text = "Sisa s/d lunas",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = c.onSurfaceVariant
                             )
@@ -486,6 +574,7 @@ private fun PersonResponsibilitySection(
         } else {
             val selectedSummary = state.creditPersonSummaries.firstOrNull { it.personName == state.creditPersonFilter }
             val ownerPlans = state.creditPlans.filter { it.ownerDisplayLabel == state.creditPersonFilter }
+            val contact = contactsByName[state.creditPersonFilter.trim().lowercase()]
             if (selectedSummary != null) {
                 Column(
                     modifier = Modifier
@@ -496,6 +585,20 @@ private fun PersonResponsibilitySection(
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    if (contact != null && (contact.phone.isNotBlank() || contact.email.isNotBlank())) {
+                        val contactLine = listOfNotNull(
+                            contact.phone.takeIf { it.isNotBlank() },
+                            contact.email.takeIf { it.isNotBlank() }
+                        ).joinToString(" · ")
+                        Text(
+                            text = contactLine,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = c.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -521,7 +624,7 @@ private fun PersonResponsibilitySection(
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Text(
-                                text = "Total sisa hutang",
+                                text = "Total sisa cicilan",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = c.onSurfaceVariant
                             )
@@ -570,7 +673,7 @@ private fun PersonResponsibilitySection(
                                     )
                                 }
                                 Text(
-                                    text = dueThisMonth?.let { "$facName · Bln ${it.installmentNumber}/${it.tenorMonths} (${MoneyCalculator.formatMoney(it.totalDue, sym, masked = masked)})" }
+                                    text = dueThisMonth?.let { "$facName · Ke-${it.installmentNumber}/${it.tenorMonths} (${MoneyCalculator.formatMoney(it.totalDue, sym, masked = masked)})" }
                                         ?: "$facName · ${plan.tenorMonths} bln · Mulai ${CreditCalculator.formatYearMonthLabel(plan.startYearMonth)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = c.onSurfaceVariant,
@@ -587,6 +690,13 @@ private fun PersonResponsibilitySection(
                             )
                         }
                     }
+
+                    Spacer(Modifier.height(2.dp))
+                    PrimaryActionButton(
+                        text = "Bagikan / Unduh Tagihan ${selectedSummary.personName}",
+                        onClick = { onExportStatement(selectedSummary.personName) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
         }

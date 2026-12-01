@@ -14,6 +14,7 @@ import com.danzyyy.moneytracker.domain.AccountKind
 import com.danzyyy.moneytracker.domain.AdminFeeMode
 import com.danzyyy.moneytracker.domain.AppPalette
 import com.danzyyy.moneytracker.domain.AppReleaseInfo
+import com.danzyyy.moneytracker.domain.BillingContact
 import com.danzyyy.moneytracker.domain.BudgetEnvelope
 import com.danzyyy.moneytracker.domain.CategoryIconKey
 import com.danzyyy.moneytracker.domain.CategoryItem
@@ -30,6 +31,7 @@ import com.danzyyy.moneytracker.domain.DebtRecord
 import com.danzyyy.moneytracker.domain.FacilityStatement
 import com.danzyyy.moneytracker.domain.MainTab
 import com.danzyyy.moneytracker.domain.MoneyCalculator
+import com.danzyyy.moneytracker.domain.PersonBillingStatement
 import com.danzyyy.moneytracker.domain.PersonCreditSummary
 import com.danzyyy.moneytracker.domain.RecurringBill
 import com.danzyyy.moneytracker.domain.SavingsGoal
@@ -52,16 +54,16 @@ import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 
 enum class RiwayatTypeFilter(val label: String) {
-    SEMUA("Semua"),
-    KELUAR("Keluar"),
-    MASUK("Masuk"),
-    CICILAN("Cicilan"),
+    SEMUA("Semua Jenis"),
+    KELUAR("Pengeluaran"),
+    MASUK("Pemasukan"),
+    CICILAN("Bayar Cicilan"),
     TRANSFER("Transfer")
 }
 
 enum class ChartPeriodMode(val label: String) {
     SEVEN_DAYS("7 Hari"),
-    SIX_CYCLES("6 Siklus")
+    SIX_CYCLES("6 Bulan")
 }
 
 enum class NotifyKind {
@@ -85,7 +87,7 @@ data class OverlayNotification(
 )
 
 data class UpdateUiState(
-    val currentVersionName: String = "2.4.1",
+    val currentVersionName: String = "2.5.0",
     val isChecking: Boolean = false,
     val isDownloading: Boolean = false,
     val downloadProgressPct: Int = 0,
@@ -130,6 +132,14 @@ sealed interface ActiveSheet {
         val editing: CreditPlan? = null
     ) : ActiveSheet
     data class PayFacilityBill(val statement: FacilityStatement) : ActiveSheet
+    data object BillingContacts : ActiveSheet
+    data class AddOrEditBillingContact(
+        val editing: BillingContact? = null,
+        val prefillName: String = ""
+    ) : ActiveSheet
+    data class ExportBillingStatement(
+        val initialPersonFilter: String = "semua"
+    ) : ActiveSheet
 
     data object EditProfile : ActiveSheet
     data object PickCycleDay : ActiveSheet
@@ -147,6 +157,14 @@ sealed interface UiEvent {
     data class SaveBackupFile(val jsonContent: String) : UiEvent
     data object PickRestoreFile : UiEvent
     data class InstallApkFile(val apkPath: String) : UiEvent
+    data class ExportStatementPdf(val statement: PersonBillingStatement, val share: Boolean) : UiEvent
+    data class ExportStatementImage(val statement: PersonBillingStatement, val share: Boolean) : UiEvent
+    data class ShareStatementText(
+        val text: String,
+        val phone: String?,
+        val email: String?,
+        val subject: String
+    ) : UiEvent
 }
 
 data class MoneyTrackerUiState(
@@ -192,6 +210,7 @@ data class MoneyTrackerUiState(
     val viewedFacilityStatements: List<FacilityStatement> = emptyList(),
     val creditPersonFilter: String = "semua",
     val creditPersonSummaries: List<PersonCreditSummary> = emptyList(),
+    val billingContacts: List<BillingContact> = emptyList(),
     val activeSheet: ActiveSheet? = null,
     val overlayNotification: OverlayNotification? = null,
     val updateState: UpdateUiState = UpdateUiState()
@@ -232,14 +251,16 @@ private data class DbSnapshot(
     val debts: List<DebtRecord>,
     val facilities: List<CreditFacility>,
     val creditPlans: List<CreditPlan>,
-    val creditPayments: List<CreditPaymentRecord>
+    val creditPayments: List<CreditPaymentRecord>,
+    val billingContacts: List<BillingContact>
 )
 
-private data class CreditQuad(
+private data class CreditPack(
     val debts: List<DebtRecord>,
     val facilities: List<CreditFacility>,
     val plans: List<CreditPlan>,
-    val payments: List<CreditPaymentRecord>
+    val payments: List<CreditPaymentRecord>,
+    val billingContacts: List<BillingContact>
 )
 
 private data class UiOverlayPack(
@@ -286,16 +307,17 @@ class MoneyTrackerViewModel(
         repository.goals,
         repository.recurringBills
     ) { accounts, categories, txs, goals, bills ->
-        DbSnapshot(accounts, categories, txs, goals, bills, emptyList(), emptyList(), emptyList(), emptyList())
+        DbSnapshot(accounts, categories, txs, goals, bills, emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
     }
 
     private val creditDbFlow = combine(
         repository.debts,
         repository.creditFacilities,
         repository.creditPlans,
-        repository.creditPayments
-    ) { debts, facilities, plans, payments ->
-        CreditQuad(debts, facilities, plans, payments)
+        repository.creditPayments,
+        repository.billingContacts
+    ) { debts, facilities, plans, payments, contacts ->
+        CreditPack(debts, facilities, plans, payments, contacts)
     }
 
     private val dbSnapshotFlow = combine(coreDbFlow, creditDbFlow) { snap, q ->
@@ -303,7 +325,8 @@ class MoneyTrackerViewModel(
             debts = q.debts,
             facilities = q.facilities,
             creditPlans = q.plans,
-            creditPayments = q.payments
+            creditPayments = q.payments,
+            billingContacts = q.billingContacts
         )
     }
 
@@ -470,6 +493,7 @@ class MoneyTrackerViewModel(
             viewedFacilityStatements = viewedStatements,
             creditPersonFilter = validCreditPerson,
             creditPersonSummaries = personSummaries,
+            billingContacts = db.billingContacts,
             activeSheet = local.activeSheet,
             overlayNotification = overlayPack.notification,
             updateState = overlayPack.update
@@ -1142,6 +1166,75 @@ class MoneyTrackerViewModel(
                 }
                 is ActionResult.Failure -> postNotification(NotifyKind.ERROR, "Pembayaran Gagal", res.message)
             }
+        }
+    }
+
+    // ---------- BILLING CONTACTS & STATEMENT EXPORT ----------
+    fun saveBillingContact(
+        existingId: String?,
+        name: String,
+        phone: String,
+        email: String,
+        note: String
+    ) {
+        viewModelScope.launch {
+            when (val res = repository.saveBillingContact(existingId, name, phone, email, note)) {
+                is ActionResult.Success -> {
+                    openSheet(ActiveSheet.BillingContacts)
+                    postNotification(NotifyKind.SUCCESS, "Kontak Tersimpan", "Data \"${name.trim()}\" berhasil disimpan.")
+                }
+                is ActionResult.Failure -> postNotification(NotifyKind.ERROR, "Gagal Menyimpan", res.message)
+            }
+        }
+    }
+
+    fun deleteBillingContact(contact: BillingContact) {
+        viewModelScope.launch {
+            repository.deleteBillingContact(contact.id)
+            openSheet(ActiveSheet.BillingContacts)
+            postNotification(NotifyKind.SUCCESS, "Kontak Dihapus", "Kontak \"${contact.name}\" dihapus dari daftar.")
+        }
+    }
+
+    fun buildStatementForExport(personFilter: String): PersonBillingStatement {
+        val st = uiState.value
+        return CreditCalculator.buildPersonBillingStatement(
+            personFilter = personFilter,
+            plans = st.creditPlans,
+            facilitiesById = st.facilitiesById,
+            statements = st.viewedFacilityStatements,
+            contacts = st.billingContacts,
+            targetYearMonth = st.viewedCreditYearMonth,
+            issuerName = st.displayName
+        )
+    }
+
+    fun exportStatementPdf(personFilter: String, share: Boolean) {
+        val stmt = buildStatementForExport(personFilter)
+        viewModelScope.launch {
+            _events.send(UiEvent.ExportStatementPdf(stmt, share))
+        }
+    }
+
+    fun exportStatementImage(personFilter: String, share: Boolean) {
+        val stmt = buildStatementForExport(personFilter)
+        viewModelScope.launch {
+            _events.send(UiEvent.ExportStatementImage(stmt, share))
+        }
+    }
+
+    fun shareStatementText(personFilter: String) {
+        val stmt = buildStatementForExport(personFilter)
+        val text = CreditCalculator.buildShareableStatementText(stmt, uiState.value.currencySymbol)
+        viewModelScope.launch {
+            _events.send(
+                UiEvent.ShareStatementText(
+                    text = text,
+                    phone = stmt.contact?.phone?.takeIf { it.isNotBlank() },
+                    email = stmt.contact?.email?.takeIf { it.isNotBlank() },
+                    subject = "Tagihan Cicilan ${stmt.periodLabel} - ${stmt.personName}"
+                )
+            )
         }
     }
 

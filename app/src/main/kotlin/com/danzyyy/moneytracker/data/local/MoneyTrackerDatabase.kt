@@ -17,9 +17,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         DebtRecordEntity::class,
         CreditFacilityEntity::class,
         CreditPlanEntity::class,
-        CreditPaymentEntity::class
+        CreditPaymentEntity::class,
+        BillingContactEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class MoneyTrackerDatabase : RoomDatabase() {
@@ -32,6 +33,7 @@ abstract class MoneyTrackerDatabase : RoomDatabase() {
     abstract fun creditFacilityDao(): CreditFacilityDao
     abstract fun creditPlanDao(): CreditPlanDao
     abstract fun creditPaymentDao(): CreditPaymentDao
+    abstract fun billingContactDao(): BillingContactDao
 
     companion object {
         private fun hasColumn(db: SupportSQLiteDatabase, table: String, column: String): Boolean {
@@ -186,6 +188,17 @@ abstract class MoneyTrackerDatabase : RoomDatabase() {
                 )
                 """.trimIndent()
             )
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS billing_contacts (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    phone TEXT NOT NULL DEFAULT '',
+                    email TEXT NOT NULL DEFAULT '',
+                    note TEXT NOT NULL DEFAULT ''
+                )
+                """.trimIndent()
+            )
         }
 
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -248,6 +261,36 @@ abstract class MoneyTrackerDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_1_6 = object : Migration(1, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                ensureV3TablesAndColumns(db)
+            }
+        }
+
+        val MIGRATION_2_6 = object : Migration(2, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                ensureV3TablesAndColumns(db)
+            }
+        }
+
+        val MIGRATION_3_6 = object : Migration(3, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                ensureV3TablesAndColumns(db)
+            }
+        }
+
+        val MIGRATION_4_6 = object : Migration(4, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                ensureV3TablesAndColumns(db)
+            }
+        }
+
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                ensureV3TablesAndColumns(db)
+            }
+        }
+
         fun build(context: Context): MoneyTrackerDatabase {
             return Room.databaseBuilder(
                 context.applicationContext,
@@ -259,12 +302,17 @@ abstract class MoneyTrackerDatabase : RoomDatabase() {
                     MIGRATION_1_3,
                     MIGRATION_1_4,
                     MIGRATION_1_5,
+                    MIGRATION_1_6,
                     MIGRATION_2_3,
                     MIGRATION_2_4,
                     MIGRATION_2_5,
+                    MIGRATION_2_6,
                     MIGRATION_3_4,
                     MIGRATION_3_5,
-                    MIGRATION_4_5
+                    MIGRATION_3_6,
+                    MIGRATION_4_5,
+                    MIGRATION_4_6,
+                    MIGRATION_5_6
                 )
                 .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
                 .build()

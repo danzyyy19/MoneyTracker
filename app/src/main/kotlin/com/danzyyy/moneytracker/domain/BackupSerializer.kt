@@ -1,7 +1,7 @@
 package com.danzyyy.moneytracker.domain
 
 data class BackupPayload(
-    val formatVersion: Int = 3,
+    val formatVersion: Int = 4,
     val exportedAtMillis: Long,
     val displayName: String,
     val ledgerSubtitle: String,
@@ -15,7 +15,8 @@ data class BackupPayload(
     val debts: List<DebtRecord>,
     val facilities: List<CreditFacility>,
     val creditPlans: List<CreditPlan>,
-    val creditPayments: List<CreditPaymentRecord>
+    val creditPayments: List<CreditPaymentRecord>,
+    val billingContacts: List<BillingContact> = emptyList()
 )
 
 object BackupSerializer {
@@ -172,7 +173,20 @@ object BackupSerializer {
                 .append("\"paidAtMillis\":").append(pay.paidAtMillis)
                 .append("}")
         }
-        sb.append(if (payload.creditPayments.isEmpty()) "]\n" else "\n  ]\n")
+        sb.append(if (payload.creditPayments.isEmpty()) "],\n" else "\n  ],\n")
+
+        sb.append("  \"billingContacts\": [")
+        payload.billingContacts.forEachIndexed { i, bc ->
+            if (i > 0) sb.append(",")
+            sb.append("\n    {")
+                .append("\"id\":").append(quote(bc.id)).append(",")
+                .append("\"name\":").append(quote(bc.name)).append(",")
+                .append("\"phone\":").append(quote(bc.phone)).append(",")
+                .append("\"email\":").append(quote(bc.email)).append(",")
+                .append("\"note\":").append(quote(bc.note))
+                .append("}")
+        }
+        sb.append(if (payload.billingContacts.isEmpty()) "]\n" else "\n  ]\n")
         sb.append("}")
         return sb.toString()
     }
@@ -312,7 +326,16 @@ object BackupSerializer {
                     transactionId = (m["transactionId"] as? Number)?.toLong(),
                     paidAtMillis = m.lng("paidAtMillis")
                 )
-            }.filter { it.amount > 0L }
+            }.filter { it.amount > 0L },
+            billingContacts = root.objList("billingContacts").map { m ->
+                BillingContact(
+                    id = m.str("id"),
+                    name = m.str("name"),
+                    phone = m.str("phone"),
+                    email = m.str("email"),
+                    note = m.str("note")
+                )
+            }.filter { it.id.isNotEmpty() && it.name.isNotEmpty() }
         )
     }
 

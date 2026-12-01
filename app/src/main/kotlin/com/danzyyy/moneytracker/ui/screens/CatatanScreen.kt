@@ -175,7 +175,7 @@ fun CatatanScreen(
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Text(
-                                text = "Arus kas bersih",
+                                text = "Sisa bulan ini",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = c.headerMuted,
                                 maxLines = 1
@@ -295,7 +295,7 @@ fun CatatanScreen(
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Text(
-                            text = "Grafik Arus Kas",
+                            text = "Grafik Masuk & Keluar",
                             style = MaterialTheme.typography.titleMedium,
                             color = c.onSurface,
                             maxLines = 1,
@@ -303,7 +303,7 @@ fun CatatanScreen(
                         )
                         if (useProportional) {
                             Text(
-                                text = "Skala proporsional",
+                                text = "Skala otomatis",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = c.onSurfaceVariant,
                                 maxLines = 1
@@ -366,7 +366,7 @@ fun CatatanScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     InsightStatCard(
-                        label = "Rasio tabungan",
+                        label = "Uang tersimpan",
                         value = when {
                             state.hideAmounts -> "••%"
                             savingsRatePct == null -> "—"
@@ -374,9 +374,9 @@ fun CatatanScreen(
                         },
                         caption = when {
                             savingsRatePct == null -> "Belum ada pemasukan"
-                            savingsRatePct >= 20 -> "Sehat · surplus kas"
-                            savingsRatePct >= 0 -> "Tersimpan siklus ini"
-                            else -> "Pengeluaran melebihi masuk"
+                            savingsRatePct >= 20 -> "Bagus · ada sisa uang"
+                            savingsRatePct >= 0 -> "Tersimpan bulan ini"
+                            else -> "Pengeluaran lebih besar"
                         },
                         valueColor = when {
                             savingsRatePct == null -> c.onSurfaceVariant
@@ -387,9 +387,9 @@ fun CatatanScreen(
                         modifier = Modifier.weight(1f)
                     )
                     InsightStatCard(
-                        label = "Rata-rata keluar / hr",
+                        label = "Rata-rata / hari",
                         value = MoneyCalculator.formatMoney(dailyAverageExpense, sym, masked = state.hideAmounts),
-                        caption = "Berdasarkan hari berjalan",
+                        caption = "Pengeluaran harian",
                         valueColor = c.onSurface,
                         modifier = Modifier.weight(1f)
                     )
@@ -409,7 +409,7 @@ fun CatatanScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = "Komposisi Pengeluaran Siklus Ini",
+                        text = "Rincian Pengeluaran Bulan Ini",
                         style = MaterialTheme.typography.titleMedium,
                         color = c.onSurface
                     )
@@ -419,7 +419,7 @@ fun CatatanScreen(
                     val installmentRatio = if (stats.totalExpense > 0L) stats.installmentExpense.toFloat() / totalExp.toFloat() else 0f
 
                     CompositionRow(
-                        label = "Belanja & Operasional",
+                        label = "Pengeluaran Harian",
                         amountText = MoneyCalculator.formatMoney(dailyExpenseOnly, sym, masked = state.hideAmounts),
                         percentInt = (dailyRatio * 100f).toInt(),
                         progress = dailyRatio,
@@ -450,7 +450,7 @@ fun CatatanScreen(
                         .padding(top = 16.dp, bottom = 8.dp)
                 ) {
                     SectionHeader(
-                        title = "Pagu Anggaran Kategori",
+                        title = "Batas Belanja per Kategori",
                         actionLabel = if (state.categories.isEmpty()) "+ Kategori" else "Kelola",
                         onAction = if (state.categories.isEmpty()) onAddCategory else onManageCategories,
                         modifier = Modifier.padding(horizontal = 16.dp)
@@ -462,7 +462,7 @@ fun CatatanScreen(
                         Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                             GuidedEmptyState(
                                 title = "Belum ada kategori pengeluaran",
-                                subtitle = "Tambahkan kategori dan pagu bulanan untuk memantau batas aman belanja",
+                                subtitle = "Tambahkan kategori dan batas belanja bulanan agar pengeluaran lebih terkontrol",
                                 actionLabel = "Tambah Kategori",
                                 onAction = onAddCategory
                             )

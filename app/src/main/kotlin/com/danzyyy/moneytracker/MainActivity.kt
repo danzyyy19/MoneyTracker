@@ -76,10 +76,12 @@ import com.danzyyy.moneytracker.data.AppUpdateManager
 import com.danzyyy.moneytracker.data.InstallCommitEvent
 import com.danzyyy.moneytracker.data.InstallLaunchResult
 import com.danzyyy.moneytracker.data.MoneyInstallResultReceiver
+import com.danzyyy.moneytracker.data.StatementExportResult
 import com.danzyyy.moneytracker.domain.Account
 import com.danzyyy.moneytracker.domain.AccountKind
 import com.danzyyy.moneytracker.domain.AdminFeeMode
 import com.danzyyy.moneytracker.domain.AppPalette
+import com.danzyyy.moneytracker.domain.BillingContact
 import com.danzyyy.moneytracker.domain.CategoryIconKey
 import com.danzyyy.moneytracker.domain.CategoryItem
 import com.danzyyy.moneytracker.domain.CreditFacility
@@ -165,6 +167,13 @@ data class MoneyActions(
     val onSaveCreditPlan: (String?, String, CreditPlanKind, String, Long, Int, Double, Long, AdminFeeMode, String, String, String?) -> Unit = { _, _, _, _, _, _, _, _, _, _, _, _ -> },
     val onDeleteCreditPlan: (CreditPlan) -> Unit = {},
     val onPayFacilityStatement: (FacilityStatement, Long, String) -> Unit = { _, _, _ -> },
+    val onSaveBillingContact: (String?, String, String, String, String) -> Unit = { _, _, _, _, _ -> },
+    val onDeleteBillingContact: (BillingContact) -> Unit = {},
+    val onSaveStatementPdf: (String) -> Unit = {},
+    val onShareStatementPdf: (String) -> Unit = {},
+    val onSaveStatementImage: (String) -> Unit = {},
+    val onShareStatementImage: (String) -> Unit = {},
+    val onShareStatementText: (String) -> Unit = {},
     val onSaveProfile: (String, String) -> Unit = { _, _ -> },
     val onSaveCurrency: (String) -> Unit = {},
     val onSelectPalette: (AppPalette) -> Unit = {},
@@ -410,6 +419,70 @@ class MainActivity : FragmentActivity() {
                         is UiEvent.InstallApkFile -> {
                             launchApkInstall(event.apkPath)
                         }
+                        is UiEvent.ExportStatementPdf -> {
+                            uiScope.launch {
+                                val sym = state.currencySymbol
+                                val res = if (event.share) {
+                                    app.statementExporter.createShareablePdf(event.statement, sym)
+                                } else {
+                                    app.statementExporter.savePdfToDownloads(event.statement, sym)
+                                }
+                                when (res) {
+                                    is StatementExportResult.SharedFile -> {
+                                        suppressRelock = true
+                                        shareExportedFile(
+                                            uri = res.uri,
+                                            mimeType = res.mimeType,
+                                            subject = "Tagihan ${event.statement.periodLabel} - ${event.statement.personName}",
+                                            recipientEmail = event.statement.contact?.email?.takeIf { it.isNotBlank() },
+                                            caption = "Lembar Tagihan Bulanan ${event.statement.periodLabel} atas nama ${event.statement.personName} (MoneyTracker)"
+                                        )
+                                    }
+                                    is StatementExportResult.SavedToDevice -> {
+                                        vm.notifySuccess("PDF Tersimpan", "Disimpan di ${res.displayLocation}")
+                                    }
+                                    is StatementExportResult.Failure -> {
+                                        vm.notifyError("Gagal Membuat PDF", res.message)
+                                    }
+                                }
+                            }
+                        }
+                        is UiEvent.ExportStatementImage -> {
+                            uiScope.launch {
+                                val sym = state.currencySymbol
+                                val res = if (event.share) {
+                                    app.statementExporter.createShareableImage(event.statement, sym)
+                                } else {
+                                    app.statementExporter.saveImageToGallery(event.statement, sym)
+                                }
+                                when (res) {
+                                    is StatementExportResult.SharedFile -> {
+                                        suppressRelock = true
+                                        shareExportedFile(
+                                            uri = res.uri,
+                                            mimeType = res.mimeType,
+                                            subject = "Tagihan ${event.statement.periodLabel} - ${event.statement.personName}",
+                                            recipientEmail = event.statement.contact?.email?.takeIf { it.isNotBlank() },
+                                            caption = "Lembar Tagihan Bulanan ${event.statement.periodLabel} atas nama ${event.statement.personName} (MoneyTracker)"
+                                        )
+                                    }
+                                    is StatementExportResult.SavedToDevice -> {
+                                        vm.notifySuccess("Foto Tersimpan", "Disimpan di ${res.displayLocation}")
+                                    }
+                                    is StatementExportResult.Failure -> {
+                                        vm.notifyError("Gagal Menyimpan Foto", res.message)
+                                    }
+                                }
+                            }
+                        }
+                        is UiEvent.ShareStatementText -> {
+                            suppressRelock = true
+                            shareStatementTextIntent(
+                                text = event.text,
+                                subject = event.subject,
+                                recipientEmail = event.email
+                            )
+                        }
                     }
                 }
             }
@@ -472,6 +545,13 @@ class MainActivity : FragmentActivity() {
                     onSaveCreditPlan = vm::saveCreditPlan,
                     onDeleteCreditPlan = vm::deleteCreditPlan,
                     onPayFacilityStatement = vm::payFacilityStatement,
+                    onSaveBillingContact = vm::saveBillingContact,
+                    onDeleteBillingContact = vm::deleteBillingContact,
+                    onSaveStatementPdf = { person -> vm.exportStatementPdf(person, share = false) },
+                    onShareStatementPdf = { person -> vm.exportStatementPdf(person, share = true) },
+                    onSaveStatementImage = { person -> vm.exportStatementImage(person, share = false) },
+                    onShareStatementImage = { person -> vm.exportStatementImage(person, share = true) },
+                    onShareStatementText = vm::shareStatementText,
                     onSaveProfile = vm::saveProfile,
                     onSaveCurrency = vm::saveCurrency,
                     onSelectPalette = vm::setPalette,
@@ -547,10 +627,51 @@ class MainActivity : FragmentActivity() {
         runCatching {
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/csv"
-                putExtra(Intent.EXTRA_SUBJECT, "Mutasi MoneyTracker")
+                putExtra(Intent.EXTRA_SUBJECT, "Transaksi MoneyTracker")
                 putExtra(Intent.EXTRA_TEXT, csv)
             }
-            startActivity(Intent.createChooser(intent, "Ekspor Mutasi CSV"))
+            startActivity(Intent.createChooser(intent, "Ekspor Transaksi CSV"))
+        }
+    }
+
+    private fun shareExportedFile(
+        uri: android.net.Uri,
+        mimeType: String,
+        subject: String,
+        recipientEmail: String?,
+        caption: String
+    ) {
+        runCatching {
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = mimeType
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, subject)
+                putExtra(Intent.EXTRA_TEXT, caption)
+                if (!recipientEmail.isNullOrBlank()) {
+                    putExtra(Intent.EXTRA_EMAIL, arrayOf(recipientEmail))
+                }
+                clipData = android.content.ClipData.newRawUri(subject, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(intent, "Bagikan Tagihan"))
+        }
+    }
+
+    private fun shareStatementTextIntent(
+        text: String,
+        subject: String,
+        recipientEmail: String?
+    ) {
+        runCatching {
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, subject)
+                putExtra(Intent.EXTRA_TEXT, text)
+                if (!recipientEmail.isNullOrBlank()) {
+                    putExtra(Intent.EXTRA_EMAIL, arrayOf(recipientEmail))
+                }
+            }
+            startActivity(Intent.createChooser(intent, "Kirim Rincian Tagihan"))
         }
     }
 }
@@ -658,6 +779,8 @@ fun MoneyTrackerScaffold(
                             actions.onOpenSheet(ActiveSheet.AddOrEditCreditPlan(defaultFacilityId = plan.facilityId, defaultKind = plan.kind, editing = plan))
                         },
                         onPayStatement = { stmt -> actions.onOpenSheet(ActiveSheet.PayFacilityBill(stmt)) },
+                        onOpenBillingContacts = { actions.onOpenSheet(ActiveSheet.BillingContacts) },
+                        onOpenExportStatement = { person -> actions.onOpenSheet(ActiveSheet.ExportBillingStatement(person)) },
                         onOpenRecurringBills = { actions.onOpenSheet(ActiveSheet.RecurringBills) },
                         onOpenDebts = { actions.onOpenSheet(ActiveSheet.Debts) }
                     )
@@ -782,6 +905,13 @@ fun MoneyTrackerScaffold(
         onSaveCreditPlan = actions.onSaveCreditPlan,
         onDeleteCreditPlan = actions.onDeleteCreditPlan,
         onPayFacilityStatement = actions.onPayFacilityStatement,
+        onSaveBillingContact = actions.onSaveBillingContact,
+        onDeleteBillingContact = actions.onDeleteBillingContact,
+        onSaveStatementPdf = actions.onSaveStatementPdf,
+        onShareStatementPdf = actions.onShareStatementPdf,
+        onSaveStatementImage = actions.onSaveStatementImage,
+        onShareStatementImage = actions.onShareStatementImage,
+        onShareStatementText = actions.onShareStatementText,
         onSaveProfile = actions.onSaveProfile,
         onSaveCurrency = actions.onSaveCurrency,
         onSetCycleDay = actions.onSetCycleDay,

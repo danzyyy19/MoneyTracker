@@ -482,7 +482,7 @@ fun AkunScreen(
                     HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
 
                     SettingToggleRow(
-                        title = "Tampilkan pagu anggaran di Beranda",
+                        title = "Tampilkan anggaran bulanan di Beranda",
                         checked = state.showBudgetOnHome,
                         onCheckedChange = onToggleBudgetHome
                     )
@@ -606,14 +606,21 @@ fun AkunScreen(
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = c.outlineVariant)
 
                     SettingNavRow(
-                        title = "Kategori & Pagu Anggaran",
+                        title = "Daftar Orang & Kontak Tagihan",
+                        value = "${state.billingContacts.size} kontak",
+                        onClick = { onOpenSheet(ActiveSheet.BillingContacts) }
+                    )
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = c.outlineVariant)
+
+                    SettingNavRow(
+                        title = "Kategori & Batas Belanja",
                         value = "${state.categories.size} kategori",
                         onClick = { onOpenSheet(ActiveSheet.ManageCategories) }
                     )
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = c.outlineVariant)
 
                     SettingNavRow(
-                        title = "Tanggal Mulai Siklus Bulanan",
+                        title = "Tanggal Mulai Hitung (Gajian)",
                         value = "Tanggal ${state.cycleStartDay}",
                         onClick = { onOpenSheet(ActiveSheet.PickCycleDay) }
                     )

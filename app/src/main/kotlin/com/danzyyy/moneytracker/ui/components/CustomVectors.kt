@@ -28,6 +28,7 @@ fun BrandLogoMark(modifier: Modifier = Modifier.size(34.dp)) {
     val c = MoneyTheme.colors
     Canvas(modifier = modifier) {
         val s = size.width / 32f
+        // Outer rounded dark badge
         drawRoundRect(
             color = c.headerChip,
             topLeft = Offset(1.5f * s, 1.5f * s),
@@ -41,29 +42,53 @@ fun BrandLogoMark(modifier: Modifier = Modifier.size(34.dp)) {
             cornerRadius = CornerRadius(9f * s, 9f * s),
             style = Stroke(width = 1.2f * s)
         )
-        val flowPath = Path().apply {
-            moveTo(9.5f * s, 21.5f * s)
-            lineTo(9.5f * s, 11f * s)
-            lineTo(16f * s, 17f * s)
-            lineTo(22.5f * s, 11f * s)
-            lineTo(22.5f * s, 21.5f * s)
-        }
-        drawPath(
-            path = flowPath,
-            color = Color.White,
-            style = Stroke(width = 2.2f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        // Golden peeking top card
+        drawRoundRect(
+            color = c.headerArc,
+            topLeft = Offset(9f * s, 6.8f * s),
+            size = Size(14f * s, 6.2f * s),
+            cornerRadius = CornerRadius(2.4f * s, 2.4f * s)
+        )
+        // Crisp ivory wallet body
+        drawRoundRect(
+            color = Color(0xFFF7F9FC),
+            topLeft = Offset(6.8f * s, 10.2f * s),
+            size = Size(18.4f * s, 14.8f * s),
+            cornerRadius = CornerRadius(3.2f * s, 3.2f * s)
+        )
+        // Right dark clasp with gold coin
+        drawRoundRect(
+            color = Color(0xFF161D26),
+            topLeft = Offset(19.5f * s, 15.2f * s),
+            size = Size(6.8f * s, 4.8f * s),
+            cornerRadius = CornerRadius(2.4f * s, 2.4f * s)
         )
         drawCircle(
             color = c.headerArc,
-            radius = 2.6f * s,
-            center = Offset(16f * s, 9.5f * s)
+            radius = 1.3f * s,
+            center = Offset(22f * s, 17.6f * s)
         )
-        drawLine(
-            color = c.headerArc,
-            start = Offset(8.5f * s, 24.5f * s),
-            end = Offset(23.5f * s, 24.5f * s),
-            strokeWidth = 1.8f * s,
-            cap = StrokeCap.Round
+        // Rising growth trend inside wallet
+        val trend = Path().apply {
+            moveTo(9.8f * s, 20.6f * s)
+            lineTo(12.5f * s, 17.2f * s)
+            lineTo(14.8f * s, 19.0f * s)
+            lineTo(17.8f * s, 14.5f * s)
+        }
+        drawPath(
+            path = trend,
+            color = Color(0xFF141A22),
+            style = Stroke(width = 1.7f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+        val arrowTip = Path().apply {
+            moveTo(15.6f * s, 14.4f * s)
+            lineTo(18.1f * s, 14.2f * s)
+            lineTo(17.9f * s, 16.7f * s)
+        }
+        drawPath(
+            path = arrowTip,
+            color = Color(0xFF129969),
+            style = Stroke(width = 1.6f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
         )
     }
 }

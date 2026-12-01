@@ -158,20 +158,17 @@ internal fun ManualBookSheet(
         onClose = onClose
     )
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        ManualTopic.entries.forEach { topic ->
-            SelectableChip(
-                label = topic.label,
-                selected = selectedTopic == topic,
-                onClick = { selectedTopic = topic }
-            )
-        }
+    val topicOptions = remember {
+        ManualTopic.entries.map { DropdownOption(it, it.label) }
     }
+    FilterDropdownButton(
+        selectedValue = selectedTopic,
+        options = topicOptions,
+        onSelect = { selectedTopic = it },
+        isFiltered = selectedTopic != ManualTopic.SEMUA,
+        placeholder = "Pilih Topik Panduan",
+        modifier = Modifier.fillMaxWidth()
+    )
 
     Spacer(Modifier.height(12.dp))
 

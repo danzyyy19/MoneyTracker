@@ -3,6 +3,7 @@ package com.danzyyy.moneytracker.data
 import androidx.room.withTransaction
 import com.danzyyy.moneytracker.data.local.AccountEntity
 import com.danzyyy.moneytracker.data.local.AppPreferences
+import com.danzyyy.moneytracker.data.local.BillingContactEntity
 import com.danzyyy.moneytracker.data.local.CategoryEntity
 import com.danzyyy.moneytracker.data.local.CreditFacilityEntity
 import com.danzyyy.moneytracker.data.local.CreditPaymentEntity
@@ -19,6 +20,7 @@ import com.danzyyy.moneytracker.domain.AdminFeeMode
 import com.danzyyy.moneytracker.domain.AppPalette
 import com.danzyyy.moneytracker.domain.BackupPayload
 import com.danzyyy.moneytracker.domain.BackupSerializer
+import com.danzyyy.moneytracker.domain.BillingContact
 import com.danzyyy.moneytracker.domain.CategoryIconKey
 import com.danzyyy.moneytracker.domain.CategoryItem
 import com.danzyyy.moneytracker.domain.CreditCalculator
@@ -80,6 +82,10 @@ class MoneyRepository(
     }
 
     val creditPayments: Flow<List<CreditPaymentRecord>> = db.creditPaymentDao().observeAll().map { list ->
+        list.map { it.toDomain() }
+    }
+
+    val billingContacts: Flow<List<BillingContact>> = db.billingContactDao().observeAll().map { list ->
         list.map { it.toDomain() }
     }
 
@@ -731,6 +737,33 @@ class MoneyRepository(
         }
     }
 
+    // ---------- BILLING CONTACTS (DAFTAR ORANG CICILAN) ----------
+    suspend fun saveBillingContact(
+        existingId: String?,
+        name: String,
+        phone: String,
+        email: String,
+        note: String
+    ): ActionResult {
+        val cleanName = name.trim()
+        if (cleanName.isEmpty()) return ActionResult.Failure("Nama orang tidak boleh kosong.")
+        val id = existingId ?: "bc_${UUID.randomUUID().toString().take(8)}"
+        db.billingContactDao().upsert(
+            BillingContactEntity(
+                id = id,
+                name = cleanName,
+                phone = phone.trim(),
+                email = email.trim(),
+                note = note.trim()
+            )
+        )
+        return ActionResult.Success
+    }
+
+    suspend fun deleteBillingContact(contactId: String) {
+        db.billingContactDao().deleteById(contactId)
+    }
+
     // ---------- JSON BACKUP & RESTORE ----------
     suspend fun exportBackupJson(): String {
         val prefs = userPrefs.first()
@@ -749,7 +782,8 @@ class MoneyRepository(
                 debts = db.debtDao().getAll().map { it.toDomain() },
                 facilities = db.creditFacilityDao().getAll().map { it.toDomain() },
                 creditPlans = db.creditPlanDao().getAll().map { it.toDomain() },
-                creditPayments = db.creditPaymentDao().getAll().map { it.toDomain() }
+                creditPayments = db.creditPaymentDao().getAll().map { it.toDomain() },
+                billingContacts = db.billingContactDao().getAll().map { it.toDomain() }
             )
         }
         return BackupSerializer.encode(payload)
@@ -763,6 +797,7 @@ class MoneyRepository(
         }
 
         db.withTransaction {
+            db.billingContactDao().deleteAll()
             db.creditPaymentDao().deleteAll()
             db.creditPlanDao().deleteAll()
             db.creditFacilityDao().deleteAll()
@@ -846,6 +881,17 @@ class MoneyRepository(
                     )
                 }
             )
+            db.billingContactDao().upsertAll(
+                payload.billingContacts.map {
+                    BillingContactEntity(
+                        id = it.id,
+                        name = it.name,
+                        phone = it.phone,
+                        email = it.email,
+                        note = it.note
+                    )
+                }
+            )
         }
 
         preferences.setProfile(payload.displayName, payload.ledgerSubtitle)
@@ -871,6 +917,7 @@ class MoneyRepository(
 
     suspend fun resetAllData() {
         db.withTransaction {
+            db.billingContactDao().deleteAll()
             db.creditPaymentDao().deleteAll()
             db.creditPlanDao().deleteAll()
             db.creditFacilityDao().deleteAll()

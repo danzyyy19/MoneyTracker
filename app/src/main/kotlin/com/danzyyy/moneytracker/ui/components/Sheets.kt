@@ -52,6 +52,7 @@ import androidx.compose.ui.window.PopupProperties
 import com.danzyyy.moneytracker.domain.Account
 import com.danzyyy.moneytracker.domain.AccountKind
 import com.danzyyy.moneytracker.domain.AdminFeeMode
+import com.danzyyy.moneytracker.domain.BillingContact
 import com.danzyyy.moneytracker.domain.BudgetEnvelope
 import com.danzyyy.moneytracker.domain.CategoryIconKey
 import com.danzyyy.moneytracker.domain.CategoryItem
@@ -107,6 +108,13 @@ fun MoneyBottomSheets(
     onSaveCreditPlan: (String?, String, CreditPlanKind, String, Long, Int, Double, Long, AdminFeeMode, String, String, String?) -> Unit,
     onDeleteCreditPlan: (CreditPlan) -> Unit,
     onPayFacilityStatement: (FacilityStatement, Long, String) -> Unit,
+    onSaveBillingContact: (String?, String, String, String, String) -> Unit,
+    onDeleteBillingContact: (BillingContact) -> Unit,
+    onSaveStatementPdf: (String) -> Unit,
+    onShareStatementPdf: (String) -> Unit,
+    onSaveStatementImage: (String) -> Unit,
+    onShareStatementImage: (String) -> Unit,
+    onShareStatementText: (String) -> Unit,
     onSaveProfile: (String, String) -> Unit,
     onSaveCurrency: (String) -> Unit,
     onSetCycleDay: (Int) -> Unit,
@@ -329,6 +337,39 @@ fun MoneyBottomSheets(
                         onAddAccount = { onOpenSheet(ActiveSheet.AddOrEditAccount(null)) },
                         onClose = onDismiss
                     )
+                    ActiveSheet.BillingContacts -> BillingContactsSheet(
+                        state = state,
+                        onAddContact = { onOpenSheet(ActiveSheet.AddOrEditBillingContact(null, "")) },
+                        onEditContact = { existing, prefill ->
+                            onOpenSheet(ActiveSheet.AddOrEditBillingContact(existing, prefill))
+                        },
+                        onExportForPerson = { person ->
+                            onOpenSheet(ActiveSheet.ExportBillingStatement(person))
+                        },
+                        onClose = onDismiss
+                    )
+                    is ActiveSheet.AddOrEditBillingContact -> AddOrEditBillingContactSheet(
+                        editing = active.editing,
+                        prefillName = active.prefillName,
+                        onSave = { name, phone, email, note ->
+                            onSaveBillingContact(active.editing?.id, name, phone, email, note)
+                        },
+                        onDelete = { active.editing?.let(onDeleteBillingContact) },
+                        onClose = { onOpenSheet(ActiveSheet.BillingContacts) }
+                    )
+                    is ActiveSheet.ExportBillingStatement -> ExportBillingStatementSheet(
+                        initialPersonFilter = active.initialPersonFilter,
+                        state = state,
+                        onOpenEditContact = { existing, prefill ->
+                            onOpenSheet(ActiveSheet.AddOrEditBillingContact(existing, prefill))
+                        },
+                        onSavePdf = onSaveStatementPdf,
+                        onSharePdf = onShareStatementPdf,
+                        onSaveImage = onSaveStatementImage,
+                        onShareImage = onShareStatementImage,
+                        onShareText = onShareStatementText,
+                        onClose = onDismiss
+                    )
                     ActiveSheet.EditProfile -> EditProfileSheet(
                         currentName = state.displayName,
                         currentSubtitle = state.ledgerSubtitle,
@@ -540,20 +581,20 @@ private fun AddOrEditTransactionSheet(
     Spacer(Modifier.height(12.dp))
     SheetFieldLabel("Rekening / Dompet")
     Spacer(Modifier.height(6.dp))
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        state.accounts.forEach { acc ->
-            SelectableChip(
+    val txAccOptions = remember(state.accounts, state.currencySymbol, state.hideAmounts) {
+        state.accounts.map { acc ->
+            DropdownOption(
+                value = acc.id,
                 label = acc.name,
-                selected = acc.id == selectedAccountId,
-                onClick = { selectedAccountId = acc.id }
+                subtitle = MoneyCalculator.formatMoney(acc.balance, state.currencySymbol, masked = state.hideAmounts)
             )
         }
     }
+    FormDropdownField(
+        selectedValue = selectedAccountId,
+        options = txAccOptions,
+        onSelect = { selectedAccountId = it }
+    )
 
     Spacer(Modifier.height(12.dp))
     Row(
@@ -723,22 +764,32 @@ private fun TransferSheet(
     var toId by remember(state.accounts) { mutableStateOf(state.accounts[1].id) }
     var amountInput by remember { mutableStateOf("") }
 
-    SheetFieldLabel("Dari Rekening Asal")
-    Spacer(Modifier.height(6.dp))
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        state.accounts.forEach { acc ->
-            SelectableChip(label = acc.name, selected = acc.id == fromId, onClick = { fromId = acc.id })
+    val transferAccOptions = remember(state.accounts, state.currencySymbol, state.hideAmounts) {
+        state.accounts.map { acc ->
+            DropdownOption(
+                value = acc.id,
+                label = acc.name,
+                subtitle = MoneyCalculator.formatMoney(acc.balance, state.currencySymbol, masked = state.hideAmounts)
+            )
         }
     }
+
+    SheetFieldLabel("Dari Rekening Asal")
+    Spacer(Modifier.height(6.dp))
+    FormDropdownField(
+        selectedValue = fromId,
+        options = transferAccOptions,
+        onSelect = { fromId = it }
+    )
 
     Spacer(Modifier.height(12.dp))
     SheetFieldLabel("Ke Rekening Tujuan")
     Spacer(Modifier.height(6.dp))
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        state.accounts.forEach { acc ->
-            SelectableChip(label = acc.name, selected = acc.id == toId, onClick = { toId = acc.id })
-        }
-    }
+    FormDropdownField(
+        selectedValue = toId,
+        options = transferAccOptions,
+        onSelect = { toId = it }
+    )
 
     Spacer(Modifier.height(12.dp))
     AmountTextField(
@@ -1103,11 +1154,20 @@ private fun TopUpGoalSheet(
 
     SheetFieldLabel("Potong dari Rekening")
     Spacer(Modifier.height(6.dp))
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        state.accounts.forEach { acc ->
-            SelectableChip(label = acc.name, selected = acc.id == selectedAccountId, onClick = { selectedAccountId = acc.id })
+    val topUpAccOptions = remember(state.accounts, state.currencySymbol, state.hideAmounts) {
+        state.accounts.map { acc ->
+            DropdownOption(
+                value = acc.id,
+                label = acc.name,
+                subtitle = MoneyCalculator.formatMoney(acc.balance, state.currencySymbol, masked = state.hideAmounts)
+            )
         }
     }
+    FormDropdownField(
+        selectedValue = selectedAccountId,
+        options = topUpAccOptions,
+        onSelect = { selectedAccountId = it }
+    )
 
     Spacer(Modifier.height(12.dp))
     AmountTextField(
@@ -1314,13 +1374,16 @@ private fun AddOrEditBillSheet(
 
     if (state.accounts.isNotEmpty()) {
         Spacer(Modifier.height(12.dp))
-        SheetFieldLabel("Rekening Pembayar Default")
+        SheetFieldLabel("Rekening Pembayar Utama")
         Spacer(Modifier.height(6.dp))
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            state.accounts.forEach { acc ->
-                SelectableChip(label = acc.name, selected = acc.id == accountId, onClick = { accountId = acc.id })
-            }
+        val billAccOptions = remember(state.accounts) {
+            state.accounts.map { acc -> DropdownOption(acc.id, acc.name, acc.kind.label) }
         }
+        FormDropdownField(
+            selectedValue = accountId,
+            options = billAccOptions,
+            onSelect = { accountId = it }
+        )
     }
 
     Spacer(Modifier.height(16.dp))

@@ -199,7 +199,7 @@ internal fun AddOrEditFacilitySheet(
     )
 
     Spacer(Modifier.height(12.dp))
-    SheetFieldLabel("Saldo Bawaan Awal (Opsional)")
+    SheetFieldLabel("Sisa Tagihan Bulan Lalu (Opsional)")
     Spacer(Modifier.height(6.dp))
     SegmentedToggleRow(
         options = listOf("Nol", "Kurang Bayar", "Lebih Bayar"),
@@ -305,11 +305,13 @@ internal fun AddOrEditCreditPlanSheet(
         mutableStateOf(editing?.kind ?: sheet.defaultKind)
     }
     var title by remember(editing) { mutableStateOf(editing?.title ?: "") }
-    val existingCustomOwners = remember(state.creditPlans) {
-        state.creditPlans
-            .map { it.ownerDisplayLabel }
+    val existingCustomOwners = remember(state.creditPlans, state.billingContacts) {
+        buildList {
+            state.creditPlans.forEach { add(it.ownerDisplayLabel) }
+            state.billingContacts.forEach { if (it.name.isNotBlank()) add(it.name.trim()) }
+        }
             .filter { !it.equals("Saya", ignoreCase = true) }
-            .distinct()
+            .distinctBy { it.lowercase() }
             .sortedBy { it.lowercase() }
     }
     val initialOwner = remember(editing) {
@@ -370,7 +372,7 @@ internal fun AddOrEditCreditPlanSheet(
 
     SheetHeader(
         title = if (editing == null) "Tambah ${kind.label}" else "Ubah ${editing.title}",
-        subtitle = "Isi data pokok, tenor, bunga bulanan, dan biaya admin",
+        subtitle = "Isi harga, lama cicilan, bunga bulanan, dan biaya admin",
         onClose = onClose
     )
 
@@ -384,74 +386,71 @@ internal fun AddOrEditCreditPlanSheet(
     Spacer(Modifier.height(12.dp))
     SheetFieldLabel("Pilih Kartu Kredit / PayLater")
     Spacer(Modifier.height(6.dp))
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        state.facilities.forEach { fac ->
-            SelectableChip(
-                label = fac.name,
-                selected = fac.id == selectedFacilityId,
-                onClick = { selectedFacilityId = fac.id }
-            )
+    val facilityOptions = remember(state.facilities) {
+        state.facilities.map { fac ->
+            DropdownOption(fac.id, fac.name, fac.kind.label)
         }
     }
+    FormDropdownField(
+        selectedValue = selectedFacilityId,
+        options = facilityOptions,
+        onSelect = { selectedFacilityId = it },
+        placeholder = "Pilih Kartu / PayLater"
+    )
 
     Spacer(Modifier.height(10.dp))
     CleanTextField(
         value = title,
         onValueChange = { title = it },
-        label = if (kind == CreditPlanKind.CICILAN_BARANG) "Nama Barang / Marketplace" else "Keperluan Loan on App"
+        label = if (kind == CreditPlanKind.CICILAN_BARANG) "Nama Barang" else "Keperluan Pinjaman Tunai"
     )
 
     Spacer(Modifier.height(10.dp))
-    SheetFieldLabel("Atas Nama")
+    SheetFieldLabel("Atas Nama (Yang Nyicil)")
     Spacer(Modifier.height(6.dp))
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        SelectableChip(
-            label = "Saya",
-            selected = !isAddingCustomOwner && responsiblePersonInput.isBlank(),
-            onClick = {
-                isAddingCustomOwner = false
-                responsiblePersonInput = ""
+    val ownerDropdownValue = when {
+        isAddingCustomOwner -> "__custom__"
+        responsiblePersonInput.isBlank() -> "__self__"
+        else -> existingCustomOwners.firstOrNull { it.equals(responsiblePersonInput, ignoreCase = true) } ?: "__custom__"
+    }
+    val ownerOptions = remember(existingCustomOwners) {
+        buildList {
+            add(DropdownOption("__self__", "Saya", "Cicilan pribadi"))
+            existingCustomOwners.forEach { person ->
+                add(DropdownOption(person, person))
             }
-        )
-        existingCustomOwners.forEach { person ->
-            SelectableChip(
-                label = person,
-                selected = !isAddingCustomOwner && responsiblePersonInput.equals(person, ignoreCase = true),
-                onClick = {
-                    isAddingCustomOwner = false
-                    responsiblePersonInput = person
-                }
-            )
+            add(DropdownOption("__custom__", "+ Tambah Nama Baru", isAccentAction = true))
         }
-        SelectableChip(
-            label = "+ Tambah Nama",
-            selected = isAddingCustomOwner,
-            onClick = {
-                if (!isAddingCustomOwner) {
+    }
+    FormDropdownField(
+        selectedValue = ownerDropdownValue,
+        options = ownerOptions,
+        onSelect = { chosen ->
+            when (chosen) {
+                "__self__" -> {
+                    isAddingCustomOwner = false
+                    responsiblePersonInput = ""
+                }
+                "__custom__" -> {
                     isAddingCustomOwner = true
                     if (responsiblePersonInput in existingCustomOwners) {
                         responsiblePersonInput = ""
                     }
                 }
+                else -> {
+                    isAddingCustomOwner = false
+                    responsiblePersonInput = chosen
+                }
             }
-        )
-    }
+        },
+        placeholder = "Saya"
+    )
     if (isAddingCustomOwner) {
         Spacer(Modifier.height(8.dp))
         CleanTextField(
             value = responsiblePersonInput,
             onValueChange = { responsiblePersonInput = it },
-            label = "Nama Pemilik Cicilan"
+            label = "Nama Pemilik Cicilan (mis. Suhendrik, Eneng)"
         )
     }
 
@@ -459,7 +458,7 @@ internal fun AddOrEditCreditPlanSheet(
     AmountTextField(
         value = principalInput,
         onValueChange = { principalInput = it },
-        label = if (kind == CreditPlanKind.CICILAN_BARANG) "Harga Pokok Barang ($sym)" else "Nominal Pencairan Pokok ($sym)",
+        label = if (kind == CreditPlanKind.CICILAN_BARANG) "Harga Barang ($sym)" else "Jumlah Pinjaman ($sym)",
         currencySymbol = sym
     )
 
@@ -471,7 +470,7 @@ internal fun AddOrEditCreditPlanSheet(
         CleanTextField(
             value = tenorInput,
             onValueChange = { tenorInput = sanitizeNumericInput(it, maxDigits = 3) },
-            label = "Tenor (Bulan)",
+            label = "Lama Cicilan (Bulan)",
             keyboardType = KeyboardType.Number,
             modifier = Modifier.weight(1f)
         )
@@ -497,7 +496,7 @@ internal fun AddOrEditCreditPlanSheet(
     val parsedAdmin = adminFeeInput.toLongOrNull() ?: 0L
     if (parsedAdmin > 0L) {
         Spacer(Modifier.height(8.dp))
-        SheetFieldLabel("Cara Pembebanan Biaya Admin")
+        SheetFieldLabel("Biaya Admin Dibayar Kapan?")
         Spacer(Modifier.height(6.dp))
         SegmentedToggleRow(
             options = AdminFeeMode.entries.map { it.label },
@@ -538,27 +537,21 @@ internal fun AddOrEditCreditPlanSheet(
 
     if (kind == CreditPlanKind.LOAN_ON_APP && editing == null && state.accounts.isNotEmpty()) {
         Spacer(Modifier.height(12.dp))
-        SheetFieldLabel("Cairkan Dana Tunai ke Rekening (Opsional)")
+        SheetFieldLabel("Masukkan Uang Pinjaman ke Rekening (Opsional)")
         Spacer(Modifier.height(6.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            SelectableChip(
-                label = "Tanpa Pencairan Kas",
-                selected = disburseAccountId == null,
-                onClick = { disburseAccountId = null }
-            )
-            state.accounts.forEach { acc ->
-                SelectableChip(
-                    label = acc.name,
-                    selected = disburseAccountId == acc.id,
-                    onClick = { disburseAccountId = acc.id }
-                )
+        val disburseOptions = remember(state.accounts) {
+            buildList<DropdownOption<String?>> {
+                add(DropdownOption(null, "Tidak usah tambah saldo rekening"))
+                state.accounts.forEach { acc ->
+                    add(DropdownOption(acc.id, acc.name, acc.kind.label))
+                }
             }
         }
+        FormDropdownField(
+            selectedValue = disburseAccountId,
+            options = disburseOptions,
+            onSelect = { disburseAccountId = it }
+        )
     }
 
     val principalVal = principalInput.toLongOrNull() ?: 0L
@@ -742,22 +735,22 @@ internal fun PayFacilityBillSheet(
     }
 
     Spacer(Modifier.height(12.dp))
-    SheetFieldLabel("Sumber Dana Pembayaran")
+    SheetFieldLabel("Bayar Dari Rekening")
     Spacer(Modifier.height(6.dp))
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        state.accounts.forEach { acc ->
-            SelectableChip(
-                label = "${acc.name} (${MoneyCalculator.formatMoney(acc.balance, sym, masked = state.hideAmounts)})",
-                selected = acc.id == selectedAccountId,
-                onClick = { selectedAccountId = acc.id }
+    val payAccOptions = remember(state.accounts, sym, state.hideAmounts) {
+        state.accounts.map { acc ->
+            DropdownOption(
+                value = acc.id,
+                label = acc.name,
+                subtitle = "Saldo ${MoneyCalculator.formatMoney(acc.balance, sym, masked = state.hideAmounts)}"
             )
         }
     }
+    FormDropdownField(
+        selectedValue = selectedAccountId,
+        options = payAccOptions,
+        onSelect = { selectedAccountId = it }
+    )
 
     Spacer(Modifier.height(12.dp))
     AmountTextField(

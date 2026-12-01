@@ -9,6 +9,7 @@ import com.danzyyy.moneytracker.domain.AccountKind
 import com.danzyyy.moneytracker.domain.AdminFeeMode
 import com.danzyyy.moneytracker.domain.AppPalette
 import com.danzyyy.moneytracker.domain.AppReleaseInfo
+import com.danzyyy.moneytracker.domain.BillingContact
 import com.danzyyy.moneytracker.domain.CategoryIconKey
 import com.danzyyy.moneytracker.domain.CategoryItem
 import com.danzyyy.moneytracker.domain.CreditCalculator
@@ -217,11 +218,15 @@ private fun sampleGalleryState(
         currentFacilityStatements = statements,
         viewedFacilityStatements = statements,
         creditPersonSummaries = personSummaries,
+        billingContacts = listOf(
+            BillingContact("bc_1", "Suhendrik", "0812-8899-1122", "suhendrik@email.com", "Rekan kantor"),
+            BillingContact("bc_2", "Eneng", "0857-4411-2233", "eneng@email.com", "Keluarga")
+        ),
         overlayNotification = overlay,
         updateState = UpdateUiState(
-            currentVersionName = "2.4.1",
-            statusText = "Aplikasi sudah versi terbaru v2.4.1",
-            availableRelease = AppReleaseInfo("v2.4.1", "MoneyTracker v2.4.1", "Perbaikan auto-update lintas merk Android & atas nama cicilan kustom", "", "https://example.com/app.apk", "MoneyTracker.apk", 2_400_000L)
+            currentVersionName = "2.5.0",
+            statusText = "Aplikasi sudah versi terbaru v2.5.0",
+            availableRelease = AppReleaseInfo("v2.5.0", "MoneyTracker v2.5.0", "Filter dropdown, daftar kontak tagihan, ekspor tagihan bulanan PDF & Foto ala bank, ikon baru", "", "https://example.com/app.apk", "MoneyTracker.apk", 2_400_000L)
         )
     )
 }

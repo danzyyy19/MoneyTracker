@@ -25,10 +25,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -275,7 +281,7 @@ fun PlanKindBadge(
     val c = MoneyTheme.colors
     val isLoan = kind == CreditPlanKind.LOAN_ON_APP
     StatusPill(
-        text = if (isLoan) "Loan" else "Barang",
+        text = if (isLoan) "Pinjaman" else "Barang",
         containerColor = if (isLoan) c.badgeLoanBg else c.badgeGoodsBg,
         contentColor = if (isLoan) c.badgeLoanFg else c.badgeGoodsFg,
         modifier = modifier
@@ -555,5 +561,313 @@ fun FilterTagChip(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+data class DropdownOption<out T>(
+    val value: T,
+    val label: String,
+    val subtitle: String? = null,
+    val isAccentAction: Boolean = false
+)
+
+/**
+ * Compact, banking-grade filter dropdown pill (replaces cluttered horizontal chip strips).
+ */
+@Composable
+fun <T> FilterDropdownButton(
+    selectedValue: T,
+    options: List<DropdownOption<T>>,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    isFiltered: Boolean = false,
+    placeholder: String = "Pilih"
+) {
+    val c = MoneyTheme.colors
+    var expanded by remember { mutableStateOf(false) }
+    val selectedOption = options.firstOrNull { it.value == selectedValue }
+    val bg by animateColorAsState(
+        targetValue = if (isFiltered) c.primaryContainer else c.surfaceLow,
+        animationSpec = MoneyMotion.fastTween(),
+        label = "ddBg"
+    )
+    val border by animateColorAsState(
+        targetValue = if (isFiltered) c.primary.copy(alpha = 0.55f) else c.outlineVariant,
+        animationSpec = MoneyMotion.fastTween(),
+        label = "ddBorder"
+    )
+    val fg by animateColorAsState(
+        targetValue = if (isFiltered) c.onPrimaryContainer else c.onSurface,
+        animationSpec = MoneyMotion.fastTween(),
+        label = "ddFg"
+    )
+
+    Box(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 42.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(bg)
+                .border(1.dp, border, RoundedCornerShape(10.dp))
+                .tactileClickable(onClick = { expanded = true })
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = selectedOption?.label ?: placeholder,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (isFiltered) FontWeight.Bold else FontWeight.SemiBold,
+                color = fg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(Modifier.width(6.dp))
+            ChevronDownVector(color = if (isFiltered) fg else c.onSurfaceVariant, sizeDp = 13.dp)
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            containerColor = c.surfaceLowest
+        ) {
+            options.forEachIndexed { idx, opt ->
+                val isSelected = opt.value == selectedValue && !opt.isAccentAction
+                if (opt.isAccentAction && idx > 0) {
+                    HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
+                }
+                DropdownMenuItem(
+                    text = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f, fill = false)) {
+                                Text(
+                                    text = opt.label,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = when {
+                                        opt.isAccentAction -> FontWeight.Bold
+                                        isSelected -> FontWeight.Bold
+                                        else -> FontWeight.Medium
+                                    },
+                                    color = when {
+                                        opt.isAccentAction -> c.primary
+                                        isSelected -> c.primary
+                                        else -> c.onSurface
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (!opt.subtitle.isNullOrBlank()) {
+                                    Text(
+                                        text = opt.subtitle,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                        color = c.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            if (isSelected) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(c.primary)
+                                )
+                            }
+                        }
+                    },
+                    onClick = {
+                        expanded = false
+                        onSelect(opt.value)
+                    }
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Dark-header dropdown selector (e.g., Account/Wallet switcher inside the Beranda header).
+ */
+@Composable
+fun <T> DarkHeaderDropdownPill(
+    selectedValue: T,
+    options: List<DropdownOption<T>>,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    fallbackLabel: String = "Semua"
+) {
+    val c = MoneyTheme.colors
+    var expanded by remember { mutableStateOf(false) }
+    val selectedOption = options.firstOrNull { it.value == selectedValue }
+
+    Box(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .heightIn(min = 38.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(c.headerBg)
+                .border(1.dp, c.headerBorder, RoundedCornerShape(10.dp))
+                .tactileClickable(onClick = { expanded = true })
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = selectedOption?.label ?: fallbackLabel,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = c.headerFg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            ChevronDownVector(color = c.headerArc, sizeDp = 12.dp)
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            containerColor = c.surfaceLowest
+        ) {
+            options.forEachIndexed { idx, opt ->
+                val isSelected = opt.value == selectedValue && !opt.isAccentAction
+                if (opt.isAccentAction && idx > 0) {
+                    HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
+                }
+                DropdownMenuItem(
+                    text = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f, fill = false)) {
+                                Text(
+                                    text = opt.label,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (isSelected || opt.isAccentAction) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected || opt.isAccentAction) c.primary else c.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (!opt.subtitle.isNullOrBlank()) {
+                                    Text(
+                                        text = opt.subtitle,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                        color = c.onSurfaceVariant,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                            if (isSelected) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(c.primary)
+                                )
+                            }
+                        }
+                    },
+                    onClick = {
+                        expanded = false
+                        onSelect(opt.value)
+                    }
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Full-width dropdown field for bottom-sheet forms (replaces horizontal chip rows in sheets).
+ */
+@Composable
+fun <T> FormDropdownField(
+    selectedValue: T,
+    options: List<DropdownOption<T>>,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String = "Pilih"
+) {
+    val c = MoneyTheme.colors
+    var expanded by remember { mutableStateOf(false) }
+    val selectedOption = options.firstOrNull { it.value == selectedValue }
+
+    Box(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(c.surfaceLow)
+                .border(1.dp, c.outlineVariant, RoundedCornerShape(12.dp))
+                .tactileClickable(onClick = { expanded = true })
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = selectedOption?.label ?: placeholder,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = c.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!selectedOption?.subtitle.isNullOrBlank()) {
+                    Text(
+                        text = selectedOption?.subtitle.orEmpty(),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = c.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            ChevronDownVector(color = c.onSurfaceVariant, sizeDp = 14.dp)
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            containerColor = c.surfaceLowest
+        ) {
+            options.forEachIndexed { idx, opt ->
+                val isSelected = opt.value == selectedValue && !opt.isAccentAction
+                if (opt.isAccentAction && idx > 0) {
+                    HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
+                }
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(
+                                text = opt.label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (isSelected || opt.isAccentAction) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected || opt.isAccentAction) c.primary else c.onSurface
+                            )
+                            if (!opt.subtitle.isNullOrBlank()) {
+                                Text(
+                                    text = opt.subtitle,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                    color = c.onSurfaceVariant
+                                )
+                            }
+                        }
+                    },
+                    onClick = {
+                        expanded = false
+                        onSelect(opt.value)
+                    }
+                )
+            }
+        }
     }
 }

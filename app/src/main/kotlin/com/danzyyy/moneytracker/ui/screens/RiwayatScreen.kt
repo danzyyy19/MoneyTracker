@@ -3,7 +3,6 @@ package com.danzyyy.moneytracker.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.HorizontalDivider
@@ -46,14 +44,15 @@ import com.danzyyy.moneytracker.domain.TransactionRecord
 import com.danzyyy.moneytracker.ui.MoneyTrackerUiState
 import com.danzyyy.moneytracker.ui.RiwayatTypeFilter
 import com.danzyyy.moneytracker.ui.components.CloseVector
-import com.danzyyy.moneytracker.ui.components.FilterTagChip
+import com.danzyyy.moneytracker.ui.components.DropdownOption
+import com.danzyyy.moneytracker.ui.components.FilterDropdownButton
 import com.danzyyy.moneytracker.ui.components.GuidedEmptyState
 import com.danzyyy.moneytracker.ui.components.HeaderPeriodDropdownPill
 import com.danzyyy.moneytracker.ui.components.HeaderWatermark
 import com.danzyyy.moneytracker.ui.components.SearchVector
 import com.danzyyy.moneytracker.ui.components.SecondaryActionButton
 import com.danzyyy.moneytracker.ui.components.SectionBand
-import com.danzyyy.moneytracker.ui.components.SegmentedToggleRow
+import com.danzyyy.moneytracker.ui.components.StatusPill
 import com.danzyyy.moneytracker.ui.components.TransactionRow
 import com.danzyyy.moneytracker.ui.components.YearMonthDayPickerDialog
 import com.danzyyy.moneytracker.ui.theme.MoneyTheme
@@ -131,12 +130,12 @@ fun RiwayatScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Riwayat Mutasi",
+                                text = "Riwayat Transaksi",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = c.headerFg
                             )
                             Text(
-                                text = state.riwayatSelectedDate?.let { "Filter tanggal · ${MoneyCalculator.formatFullDate(it)}" }
+                                text = state.riwayatSelectedDate?.let { "Tanggal · ${MoneyCalculator.formatFullDate(it)}" }
                                     ?: state.activeCycle.rangeLabel,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = c.headerMuted
@@ -217,7 +216,7 @@ fun RiwayatScreen(
                         Box(modifier = Modifier.weight(1f)) {
                             if (state.riwayatQuery.isEmpty()) {
                                 Text(
-                                    text = "Cari mutasi atau kategori",
+                                    text = "Cari transaksi atau kategori",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = c.onSurfaceVariant
                                 )
@@ -251,61 +250,92 @@ fun RiwayatScreen(
                     )
                 }
 
-                SegmentedToggleRow(
-                    options = RiwayatTypeFilter.entries.map { it.label },
-                    selectedIndex = RiwayatTypeFilter.entries.indexOf(state.riwayatTypeFilter),
-                    onSelect = { onSelectType(RiwayatTypeFilter.entries[it]) },
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                // Account & Date Filter Strip
-                if (state.riwayatSelectedDate != null || state.accounts.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        state.riwayatSelectedDate?.let { d ->
-                            FilterTagChip(
-                                label = "${MoneyCalculator.formatFullDate(d)} ×",
-                                selected = true,
-                                onClick = onClearSelectedDate
-                            )
-                        }
-                        FilterTagChip(
-                            label = "Semua Rekening",
-                            selected = state.riwayatAccountFilter == "semua",
-                            onClick = { onSelectAccount("semua") }
-                        )
+                // Compact 3-Column Dropdown Filter Row (Zero horizontal scrolling)
+                val typeOptions = remember {
+                    RiwayatTypeFilter.entries.map { DropdownOption(it, it.label) }
+                }
+                val accountOptions = remember(state.accounts) {
+                    buildList {
+                        add(DropdownOption("semua", "Semua Rekening"))
                         state.accounts.forEach { acc ->
-                            FilterTagChip(
-                                label = acc.shortName,
-                                selected = state.riwayatAccountFilter == acc.id,
-                                onClick = { onSelectAccount(acc.id) }
-                            )
+                            add(DropdownOption(acc.id, acc.shortName, acc.name.takeIf { it != acc.shortName }))
+                        }
+                    }
+                }
+                val categoryOptions = remember(state.categories) {
+                    buildList {
+                        add(DropdownOption("semua", "Semua Kategori"))
+                        state.categories.forEach { cat ->
+                            add(DropdownOption(cat.id, cat.name))
                         }
                     }
                 }
 
-                // Separate Category Filter Strip (prevents accounts and categories from blending together)
-                if (state.categories.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilterTagChip(
-                            label = "Semua Kategori",
-                            selected = state.riwayatCategoryFilter == "semua",
-                            onClick = { onSelectCategory("semua") }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterDropdownButton(
+                        selectedValue = state.riwayatTypeFilter,
+                        options = typeOptions,
+                        onSelect = onSelectType,
+                        isFiltered = state.riwayatTypeFilter != RiwayatTypeFilter.SEMUA,
+                        placeholder = "Jenis",
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (state.accounts.isNotEmpty()) {
+                        FilterDropdownButton(
+                            selectedValue = state.riwayatAccountFilter,
+                            options = accountOptions,
+                            onSelect = onSelectAccount,
+                            isFiltered = state.riwayatAccountFilter != "semua",
+                            placeholder = "Rekening",
+                            modifier = Modifier.weight(1f)
                         )
-                        state.categories.forEach { cat ->
-                            FilterTagChip(
-                                label = cat.name,
-                                selected = state.riwayatCategoryFilter == cat.id,
-                                onClick = { onSelectCategory(cat.id) }
+                    }
+                    if (state.categories.isNotEmpty()) {
+                        FilterDropdownButton(
+                            selectedValue = state.riwayatCategoryFilter,
+                            options = categoryOptions,
+                            onSelect = onSelectCategory,
+                            isFiltered = state.riwayatCategoryFilter != "semua",
+                            placeholder = "Kategori",
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                if (state.riwayatSelectedDate != null || hasActiveFilters) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        state.riwayatSelectedDate?.let { d ->
+                            StatusPill(
+                                text = "Tanggal: ${MoneyCalculator.formatFullDate(d)} ×",
+                                containerColor = c.primaryContainer,
+                                contentColor = c.onPrimaryContainer,
+                                modifier = Modifier.clickable(onClick = onClearSelectedDate)
+                            )
+                        } ?: Spacer(Modifier.width(1.dp))
+
+                        if (hasActiveFilters) {
+                            Text(
+                                text = "Reset Filter",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = c.primary,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        onUpdateQuery("")
+                                        onSelectType(RiwayatTypeFilter.SEMUA)
+                                        onSelectAccount("semua")
+                                        onSelectCategory("semua")
+                                        onClearSelectedDate()
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
                     }
@@ -320,8 +350,8 @@ fun RiwayatScreen(
                 Box(modifier = Modifier.padding(16.dp)) {
                     if (hasActiveFilters) {
                         GuidedEmptyState(
-                            title = "Tidak ada mutasi yang cocok",
-                            subtitle = "Coba ubah kata kunci atau bersihkan filter aktif untuk melihat seluruh mutasi",
+                            title = "Tidak ada transaksi yang cocok",
+                            subtitle = "Coba ubah kata kunci atau bersihkan filter untuk melihat semua transaksi",
                             actionLabel = "Reset Filter",
                             onAction = {
                                 onUpdateQuery("")
@@ -333,8 +363,8 @@ fun RiwayatScreen(
                         )
                     } else {
                         GuidedEmptyState(
-                            title = "Belum ada mutasi pada periode ini",
-                            subtitle = "Catat pemasukan, pengeluaran, atau transfer untuk mulai mengisi buku kas",
+                            title = "Belum ada transaksi bulan ini",
+                            subtitle = "Catat pemasukan, pengeluaran, atau transfer untuk mulai mencatat uang Anda",
                             actionLabel = "Catat Transaksi",
                             onAction = onAddTransaction
                         )
@@ -369,7 +399,7 @@ fun RiwayatScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    text = "${items.size} mutasi",
+                                    text = "${items.size} transaksi",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = c.onSurfaceVariant
                                 )
