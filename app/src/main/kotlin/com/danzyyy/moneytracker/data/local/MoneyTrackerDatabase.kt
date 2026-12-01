@@ -19,7 +19,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CreditPlanEntity::class,
         CreditPaymentEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class MoneyTrackerDatabase : RoomDatabase() {
@@ -34,58 +34,189 @@ abstract class MoneyTrackerDatabase : RoomDatabase() {
     abstract fun creditPaymentDao(): CreditPaymentDao
 
     companion object {
+        private fun hasColumn(db: SupportSQLiteDatabase, table: String, column: String): Boolean {
+            db.query("PRAGMA table_info(`$table`)").use { cursor ->
+                val nameIdx = cursor.getColumnIndex("name")
+                while (cursor.moveToNext()) {
+                    if (nameIdx >= 0 && cursor.getString(nameIdx) == column) return true
+                }
+            }
+            return false
+        }
+
+        private fun ensureV3TablesAndColumns(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS accounts (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    shortName TEXT NOT NULL,
+                    hint TEXT NOT NULL,
+                    kind TEXT NOT NULL,
+                    balance INTEGER NOT NULL,
+                    sortOrder INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS categories (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    isIncome INTEGER NOT NULL,
+                    iconKey TEXT NOT NULL,
+                    budgetCap INTEGER NOT NULL,
+                    sortOrder INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS transactions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    type TEXT NOT NULL,
+                    amount INTEGER NOT NULL,
+                    categoryId TEXT NOT NULL,
+                    categoryName TEXT NOT NULL,
+                    iconKey TEXT NOT NULL,
+                    accountId TEXT NOT NULL,
+                    toAccountId TEXT,
+                    title TEXT NOT NULL,
+                    occurredAtMillis INTEGER NOT NULL,
+                    isCreditPayment INTEGER NOT NULL DEFAULT 0
+                )
+                """.trimIndent()
+            )
+            if (!hasColumn(db, "transactions", "isCreditPayment")) {
+                db.execSQL("ALTER TABLE transactions ADD COLUMN isCreditPayment INTEGER NOT NULL DEFAULT 0")
+            }
+
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS savings_goals (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    savedAmount INTEGER NOT NULL,
+                    targetAmount INTEGER NOT NULL,
+                    etaLabel TEXT NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS recurring_bills (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    title TEXT NOT NULL,
+                    dueLabel TEXT NOT NULL,
+                    amount INTEGER NOT NULL,
+                    accountId TEXT NOT NULL,
+                    paid INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS debt_records (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    personName TEXT NOT NULL,
+                    note TEXT NOT NULL,
+                    isReceivable INTEGER NOT NULL,
+                    amount INTEGER NOT NULL,
+                    paidAmount INTEGER NOT NULL DEFAULT 0,
+                    dueDateLabel TEXT NOT NULL DEFAULT '',
+                    settled INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            if (!hasColumn(db, "debt_records", "paidAmount")) {
+                db.execSQL("ALTER TABLE debt_records ADD COLUMN paidAmount INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE debt_records SET paidAmount = amount WHERE settled = 1")
+            }
+            if (!hasColumn(db, "debt_records", "dueDateLabel")) {
+                db.execSQL("ALTER TABLE debt_records ADD COLUMN dueDateLabel TEXT NOT NULL DEFAULT ''")
+            }
+
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS credit_facilities (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    kind TEXT NOT NULL,
+                    creditLimit INTEGER NOT NULL,
+                    statementDay INTEGER NOT NULL,
+                    dueDaysAfterStatement INTEGER NOT NULL,
+                    monthlyFee INTEGER NOT NULL,
+                    feeLabel TEXT NOT NULL,
+                    initialCarryBalance INTEGER NOT NULL,
+                    sortOrder INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS credit_plans (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    facilityId TEXT NOT NULL,
+                    kind TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    principalAmount INTEGER NOT NULL,
+                    tenorMonths INTEGER NOT NULL,
+                    interestRateMonthlyPct REAL NOT NULL,
+                    adminFee INTEGER NOT NULL,
+                    adminFeeMode TEXT NOT NULL,
+                    startYearMonth TEXT NOT NULL,
+                    createdAtMillis INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS credit_payments (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    facilityId TEXT NOT NULL,
+                    cycleYearMonth TEXT NOT NULL,
+                    amount INTEGER NOT NULL,
+                    fromAccountId TEXT NOT NULL,
+                    transactionId INTEGER,
+                    paidAtMillis INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+        }
+
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                ensureV3TablesAndColumns(db)
+            }
+        }
+
+        val MIGRATION_1_3 = object : Migration(1, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                ensureV3TablesAndColumns(db)
+            }
+        }
+
+        val MIGRATION_1_4 = object : Migration(1, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                ensureV3TablesAndColumns(db)
+            }
+        }
+
         val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE transactions ADD COLUMN isCreditPayment INTEGER NOT NULL DEFAULT 0")
-                db.execSQL("ALTER TABLE debt_records ADD COLUMN paidAmount INTEGER NOT NULL DEFAULT 0")
-                db.execSQL("ALTER TABLE debt_records ADD COLUMN dueDateLabel TEXT NOT NULL DEFAULT ''")
-                db.execSQL("UPDATE debt_records SET paidAmount = amount WHERE settled = 1")
-                db.execSQL(
-                    """
-                    CREATE TABLE IF NOT EXISTS credit_facilities (
-                        id TEXT NOT NULL PRIMARY KEY,
-                        name TEXT NOT NULL,
-                        kind TEXT NOT NULL,
-                        creditLimit INTEGER NOT NULL,
-                        statementDay INTEGER NOT NULL,
-                        dueDaysAfterStatement INTEGER NOT NULL,
-                        monthlyFee INTEGER NOT NULL,
-                        feeLabel TEXT NOT NULL,
-                        initialCarryBalance INTEGER NOT NULL,
-                        sortOrder INTEGER NOT NULL
-                    )
-                    """.trimIndent()
-                )
-                db.execSQL(
-                    """
-                    CREATE TABLE IF NOT EXISTS credit_plans (
-                        id TEXT NOT NULL PRIMARY KEY,
-                        facilityId TEXT NOT NULL,
-                        kind TEXT NOT NULL,
-                        title TEXT NOT NULL,
-                        principalAmount INTEGER NOT NULL,
-                        tenorMonths INTEGER NOT NULL,
-                        interestRateMonthlyPct REAL NOT NULL,
-                        adminFee INTEGER NOT NULL,
-                        adminFeeMode TEXT NOT NULL,
-                        startYearMonth TEXT NOT NULL,
-                        createdAtMillis INTEGER NOT NULL
-                    )
-                    """.trimIndent()
-                )
-                db.execSQL(
-                    """
-                    CREATE TABLE IF NOT EXISTS credit_payments (
-                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                        facilityId TEXT NOT NULL,
-                        cycleYearMonth TEXT NOT NULL,
-                        amount INTEGER NOT NULL,
-                        fromAccountId TEXT NOT NULL,
-                        transactionId INTEGER,
-                        paidAtMillis INTEGER NOT NULL
-                    )
-                    """.trimIndent()
-                )
+                ensureV3TablesAndColumns(db)
+            }
+        }
+
+        val MIGRATION_2_4 = object : Migration(2, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                ensureV3TablesAndColumns(db)
+            }
+        }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                ensureV3TablesAndColumns(db)
             }
         }
 
@@ -95,8 +226,14 @@ abstract class MoneyTrackerDatabase : RoomDatabase() {
                 MoneyTrackerDatabase::class.java,
                 "money_tracker.db"
             )
-                .addMigrations(MIGRATION_2_3)
-                .fallbackToDestructiveMigration(dropAllTables = true)
+                .addMigrations(
+                    MIGRATION_1_2,
+                    MIGRATION_1_3,
+                    MIGRATION_1_4,
+                    MIGRATION_2_3,
+                    MIGRATION_2_4,
+                    MIGRATION_3_4
+                )
                 .build()
         }
     }

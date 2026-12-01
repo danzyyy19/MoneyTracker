@@ -201,7 +201,7 @@ private fun sampleGalleryState(
         viewedFacilityStatements = statements,
         overlayNotification = overlay,
         updateState = UpdateUiState(
-            currentVersionName = "2.1.1",
+            currentVersionName = "2.2.0",
             statusText = "Tersedia pembaruan v2.2.0",
             availableRelease = AppReleaseInfo("v2.2.0", "MoneyTracker v2.2.0", "Pembaruan fitur", "", "https://example.com/app.apk", "MoneyTracker.apk", 2_400_000L)
         )

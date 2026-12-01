@@ -82,7 +82,7 @@ data class OverlayNotification(
 )
 
 data class UpdateUiState(
-    val currentVersionName: String = "2.1.1",
+    val currentVersionName: String = "2.2.0",
     val isChecking: Boolean = false,
     val isDownloading: Boolean = false,
     val downloadProgressPct: Int = 0,
@@ -256,6 +256,15 @@ class MoneyTrackerViewModel(
     private var notifySeq = 0L
     private var dismissJob: Job? = null
     private var startupUpdateChecked = false
+
+    init {
+        val existingApk = updateManager.findAnyCachedApk()
+        if (existingApk != null) {
+            updateStateFlow.value = updateStateFlow.value.copy(
+                downloadedApkPath = existingApk.absolutePath
+            )
+        }
+    }
 
     private val coreDbFlow = combine(
         repository.accounts,
@@ -630,13 +639,26 @@ class MoneyTrackerViewModel(
     }
 
     fun triggerInstallDownloadedApk() {
-        val path = updateStateFlow.value.downloadedApkPath
-        if (path.isNullOrBlank() || !File(path).exists()) {
+        val currentPath = updateStateFlow.value.downloadedApkPath
+        val resolvedFile = currentPath?.let(::File)?.takeIf { updateManager.isValidMatchingApk(it) }
+            ?: updateManager.findAnyCachedApk()
+        if (resolvedFile == null) {
+            updateStateFlow.value = updateStateFlow.value.copy(downloadedApkPath = null)
             postNotification(NotifyKind.ERROR, "File Tidak Ditemukan", "Silakan unduh ulang pembaruan.")
             return
         }
+        updateStateFlow.value = updateStateFlow.value.copy(downloadedApkPath = resolvedFile.absolutePath)
         viewModelScope.launch {
-            _events.send(UiEvent.InstallApkFile(path))
+            _events.send(UiEvent.InstallApkFile(resolvedFile.absolutePath))
+        }
+    }
+
+    fun onApkInstallCompleted(success: Boolean, statusMessage: String?) {
+        updateManager.savePendingInstallPath(null)
+        if (success) {
+            postNotification(NotifyKind.SUCCESS, "Pembaruan Terpasang", "MoneyTracker berhasil diperbarui.")
+        } else if (!statusMessage.isNullOrBlank()) {
+            postNotification(NotifyKind.ERROR, "Pemasangan Gagal", statusMessage)
         }
     }
 

@@ -1,8 +1,14 @@
 package com.danzyyy.moneytracker
 
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageInstaller
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
+import androidx.core.content.IntentCompat
+import kotlinx.coroutines.launch
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -41,6 +47,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +62,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.danzyyy.moneytracker.data.AppUpdateManager
+import com.danzyyy.moneytracker.data.InstallLaunchResult
 import com.danzyyy.moneytracker.domain.Account
 import com.danzyyy.moneytracker.domain.AccountKind
 import com.danzyyy.moneytracker.domain.AdminFeeMode
@@ -196,7 +205,109 @@ class MainActivity : FragmentActivity() {
             var lockEvaluated by remember { mutableStateOf(false) }
             var suppressRelock by remember { mutableStateOf(false) }
             var pendingBackupJson by remember { mutableStateOf<String?>(null) }
-            var pendingInstallApkPath by remember { mutableStateOf<String?>(null) }
+            val uiScope = rememberCoroutineScope()
+
+            lateinit var installPermissionLauncherRef: androidx.activity.result.ActivityResultLauncher<Intent>
+
+            fun launchApkInstall(apkPath: String) {
+                uiScope.launch {
+                    when (val res = app.updateManager.startInstallSession(apkPath)) {
+                        InstallLaunchResult.SessionStarted -> {
+                            suppressRelock = true
+                        }
+                        is InstallLaunchResult.NeedPermission -> {
+                            suppressRelock = true
+                            installPermissionLauncherRef.launch(res.permissionIntent)
+                            vm.notifyInfo(
+                                "Izin Pemasangan",
+                                "Aktifkan 'Izinkan dari sumber ini' lalu kembali ke aplikasi untuk melanjutkan."
+                            )
+                        }
+                        is InstallLaunchResult.Error -> {
+                            val f = File(apkPath)
+                            if (app.updateManager.isValidMatchingApk(f)) {
+                                suppressRelock = true
+                                runCatching {
+                                    startActivity(app.updateManager.buildFallbackViewApkIntent(f))
+                                }.onFailure {
+                                    vm.notifyError("Pemasangan Gagal", res.message)
+                                }
+                            } else {
+                                vm.notifyError("Pemasangan Gagal", res.message)
+                            }
+                        }
+                    }
+                }
+            }
+
+            val installPermissionLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.StartActivityForResult()
+            ) {
+                val pendingPath = app.updateManager.getPendingInstallPath() ?: return@rememberLauncherForActivityResult
+                if (app.updateManager.canRequestPackageInstalls()) {
+                    launchApkInstall(pendingPath)
+                } else {
+                    vm.notifyError("Izin Belum Aktif", "Aktifkan 'Izinkan dari sumber ini' agar pembaruan dapat dipasang.")
+                }
+            }
+            installPermissionLauncherRef = installPermissionLauncher
+
+            DisposableEffect(lifecycleOwner) {
+                val receiver = object : BroadcastReceiver() {
+                    override fun onReceive(ctx: Context?, intent: Intent?) {
+                        if (intent == null) return
+                        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -999)
+                        val rawMsg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE).orEmpty()
+                        when (status) {
+                            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                                val confirmIntent = IntentCompat.getParcelableExtra(
+                                    intent,
+                                    Intent.EXTRA_INTENT,
+                                    Intent::class.java
+                                )
+                                if (confirmIntent != null) {
+                                    suppressRelock = true
+                                    runCatching {
+                                        startActivity(confirmIntent)
+                                    }.recoverCatching {
+                                        confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        startActivity(confirmIntent)
+                                    }.onFailure { err ->
+                                        vm.onApkInstallCompleted(false, err.message ?: "Gagal membuka dialog pemasangan.")
+                                    }
+                                }
+                            }
+                            PackageInstaller.STATUS_SUCCESS -> {
+                                vm.onApkInstallCompleted(true, null)
+                            }
+                            PackageInstaller.STATUS_FAILURE_ABORTED -> {
+                                vm.notifyInfo("Pemasangan Dibatalkan", "Proses pemasangan pembaruan dibatalkan.")
+                            }
+                            else -> {
+                                val friendly = when {
+                                    rawMsg.contains("INCOMPATIBLE", ignoreCase = true) ||
+                                        rawMsg.contains("CONFLICT", ignoreCase = true) ->
+                                        "Konflik tanda tangan atau versi dengan aplikasi lama ($rawMsg)."
+                                    rawMsg.contains("STORAGE", ignoreCase = true) ->
+                                        "Ruang penyimpanan penuh untuk memasang pembaruan."
+                                    rawMsg.isNotBlank() -> rawMsg
+                                    else -> "Gagal memasang pembaruan (kode $status)."
+                                }
+                                vm.onApkInstallCompleted(false, friendly)
+                            }
+                        }
+                    }
+                }
+                ContextCompat.registerReceiver(
+                    this@MainActivity,
+                    receiver,
+                    IntentFilter(AppUpdateManager.ACTION_INSTALL_COMMIT),
+                    ContextCompat.RECEIVER_NOT_EXPORTED
+                )
+                onDispose {
+                    runCatching { unregisterReceiver(receiver) }
+                }
+            }
 
             val saveBackupLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.CreateDocument("application/json")
@@ -241,23 +352,6 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
-            val installPermissionLauncher = rememberLauncherForActivityResult(
-                contract = ActivityResultContracts.StartActivityForResult()
-            ) {
-                val apkPath = pendingInstallApkPath
-                pendingInstallApkPath = null
-                if (apkPath != null && app.updateManager.canRequestPackageInstalls()) {
-                    val file = File(apkPath)
-                    if (file.exists()) {
-                        startActivity(app.updateManager.buildInstallApkIntent(file))
-                    } else {
-                        vm.notifyError("File APK Hilang", "Silakan unduh ulang pembaruan.")
-                    }
-                } else if (apkPath != null) {
-                    vm.notifyError("Izin Diperlukan", "Aktifkan 'Izinkan dari sumber ini' untuk memasang pembaruan.")
-                }
-            }
-
             DisposableEffect(lifecycleOwner, state.biometricLockEnabled) {
                 val observer = LifecycleEventObserver { _, event ->
                     when (event) {
@@ -269,6 +363,10 @@ class MainActivity : FragmentActivity() {
                         }
                         Lifecycle.Event.ON_RESUME -> {
                             suppressRelock = false
+                            val pendingPath = app.updateManager.getPendingInstallPath()
+                            if (pendingPath != null && app.updateManager.canRequestPackageInstalls()) {
+                                launchApkInstall(pendingPath)
+                            }
                         }
                         else -> Unit
                     }
@@ -314,21 +412,7 @@ class MainActivity : FragmentActivity() {
                             openBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                         }
                         is UiEvent.InstallApkFile -> {
-                            val apkFile = File(event.apkPath)
-                            if (!apkFile.exists()) {
-                                vm.notifyError("File Tidak Ada", "Berkas APK pembaruan tidak ditemukan.")
-                            } else if (!app.updateManager.canRequestPackageInstalls()) {
-                                suppressRelock = true
-                                pendingInstallApkPath = event.apkPath
-                                installPermissionLauncher.launch(app.updateManager.buildInstallPermissionIntent())
-                                vm.notifyInfo(
-                                    "Izin Pemasangan",
-                                    "Izinkan pemasangan aplikasi dari MoneyTracker untuk melanjutkan."
-                                )
-                            } else {
-                                suppressRelock = true
-                                startActivity(app.updateManager.buildInstallApkIntent(apkFile))
-                            }
+                            launchApkInstall(event.apkPath)
                         }
                     }
                 }
