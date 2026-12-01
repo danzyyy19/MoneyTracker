@@ -67,6 +67,11 @@ fun AkunScreen(
     onToggleBudgetHome: (Boolean) -> Unit,
     onToggleAutoCheckUpdates: (Boolean) -> Unit,
     onToggleAutoDownloadUpdates: (Boolean) -> Unit,
+    onToggleBillReminders: (Boolean) -> Unit = {},
+    onRequestNotificationPermission: () -> Unit = {},
+    onOpenNotificationSettings: () -> Unit = {},
+    onOpenInstallPermissionSettings: () -> Unit = {},
+    onTestBillReminder: () -> Unit = {},
     onCheckUpdates: () -> Unit,
     onDownloadOrInstallUpdate: () -> Unit,
     onTogglePrivacy: () -> Unit
@@ -569,6 +574,107 @@ fun AkunScreen(
                         checked = state.autoDownloadUpdates,
                         onCheckedChange = onToggleAutoDownloadUpdates
                     )
+
+                    HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
+
+                    // Direct redirect row to Android "Pasang aplikasi yang tidak dikenal" permission
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(onClick = onOpenInstallPermissionSettings)
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "Izin Pasang Aplikasi Tidak Dikenal",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = c.onSurface
+                            )
+                            Text(
+                                text = if (state.installPermissionGranted) {
+                                    "Sudah diizinkan untuk pemasangan update otomatis"
+                                } else {
+                                    "Ketuk untuk langsung buka halaman izin di Pengaturan HP"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (state.installPermissionGranted) c.income else c.onSurfaceVariant
+                            )
+                        }
+                        StatusPill(
+                            text = if (state.installPermissionGranted) "Diizinkan" else "Buka Izin",
+                            containerColor = if (state.installPermissionGranted) c.incomeContainer else c.primaryContainer,
+                            contentColor = if (state.installPermissionGranted) c.onIncomeContainer else c.onPrimaryContainer
+                        )
+                    }
+                }
+            }
+        }
+
+        // 6b. Pengingat Tagihan & Izin Notifikasi Band
+        item(key = "bill_reminders_section") {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                SectionBand()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(c.surfaceLowest)
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Notifikasi Pengingat Tagihan",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = c.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        StatusPill(
+                            text = if (state.notificationPermissionGranted) "Izin Aktif" else "Perlu Izin",
+                            containerColor = if (state.notificationPermissionGranted) c.incomeContainer else c.errorContainer,
+                            contentColor = if (state.notificationPermissionGranted) c.onIncomeContainer else c.onErrorContainer
+                        )
+                    }
+
+                    SettingToggleRow(
+                        title = "Kirim notifikasi pengingat jatuh tempo tagihan & cicilan",
+                        checked = state.billRemindersEnabled && state.notificationPermissionGranted,
+                        onCheckedChange = onToggleBillReminders
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (!state.notificationPermissionGranted) {
+                            PrimaryActionButton(
+                                text = "Aktifkan Izin Notifikasi",
+                                onClick = onRequestNotificationPermission,
+                                modifier = Modifier.weight(1f)
+                            )
+                        } else {
+                            SecondaryActionButton(
+                                text = "Kirim Pengingat Sekarang",
+                                onClick = onTestBillReminder,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 44.dp)
+                            )
+                            SecondaryActionButton(
+                                text = "Atur Izin HP",
+                                onClick = onOpenNotificationSettings,
+                                modifier = Modifier.heightIn(min = 44.dp)
+                            )
+                        }
+                    }
                 }
             }
         }

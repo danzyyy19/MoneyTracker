@@ -87,7 +87,7 @@ data class OverlayNotification(
 )
 
 data class UpdateUiState(
-    val currentVersionName: String = "2.5.0",
+    val currentVersionName: String = "2.5.1",
     val isChecking: Boolean = false,
     val isDownloading: Boolean = false,
     val downloadProgressPct: Int = 0,
@@ -165,6 +165,10 @@ sealed interface UiEvent {
         val email: String?,
         val subject: String
     ) : UiEvent
+    data object RequestNotificationPermission : UiEvent
+    data object OpenNotificationSettings : UiEvent
+    data object OpenInstallPermissionSettings : UiEvent
+    data object TriggerManualBillReminder : UiEvent
 }
 
 data class MoneyTrackerUiState(
@@ -182,6 +186,9 @@ data class MoneyTrackerUiState(
     val showBudgetOnHome: Boolean = true,
     val autoCheckUpdates: Boolean = true,
     val autoDownloadUpdates: Boolean = false,
+    val billRemindersEnabled: Boolean = true,
+    val notificationPermissionGranted: Boolean = false,
+    val installPermissionGranted: Boolean = false,
     val accounts: List<Account> = emptyList(),
     val categories: List<CategoryItem> = emptyList(),
     val selectedPocketId: String = "semua",
@@ -239,7 +246,9 @@ private data class LocalNavState(
     val riwayatCategoryFilter: String = "semua",
     val chartPeriodMode: ChartPeriodMode = ChartPeriodMode.SEVEN_DAYS,
     val selectedChartIndex: Int = 6,
-    val activeSheet: ActiveSheet? = null
+    val activeSheet: ActiveSheet? = null,
+    val notificationPermissionGranted: Boolean = false,
+    val installPermissionGranted: Boolean = false
 )
 
 private data class DbSnapshot(
@@ -465,6 +474,9 @@ class MoneyTrackerViewModel(
             showBudgetOnHome = prefs.showBudgetOnHome,
             autoCheckUpdates = prefs.autoCheckUpdates,
             autoDownloadUpdates = prefs.autoDownloadUpdates,
+            billRemindersEnabled = prefs.billRemindersEnabled,
+            notificationPermissionGranted = local.notificationPermissionGranted,
+            installPermissionGranted = local.installPermissionGranted,
             accounts = db.accounts,
             categories = db.categories,
             selectedPocketId = validPocket,
@@ -1369,6 +1381,61 @@ class MoneyTrackerViewModel(
                     "Pembaruan baru hanya akan memberi notifikasi tanpa mengunduh otomatis."
                 )
             }
+        }
+    }
+
+    fun updateSystemPermissions(notificationGranted: Boolean, installGranted: Boolean) {
+        localState.value = localState.value.copy(
+            notificationPermissionGranted = notificationGranted,
+            installPermissionGranted = installGranted
+        )
+    }
+
+    fun setBillRemindersEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            if (enabled) {
+                repository.setBillRemindersEnabled(true)
+                if (!localState.value.notificationPermissionGranted) {
+                    _events.send(UiEvent.RequestNotificationPermission)
+                } else {
+                    postNotification(
+                        NotifyKind.SUCCESS,
+                        "Pengingat Tagihan Aktif",
+                        "Notifikasi pengingat jatuh tempo kartu & tagihan rutin aktif tiap pagi."
+                    )
+                }
+            } else {
+                repository.setBillRemindersEnabled(false)
+                postNotification(
+                    NotifyKind.INFO,
+                    "Pengingat Tagihan Mati",
+                    "Notifikasi pengingat tagihan dinonaktifkan."
+                )
+            }
+        }
+    }
+
+    fun requestNotificationPermission() {
+        viewModelScope.launch {
+            _events.send(UiEvent.RequestNotificationPermission)
+        }
+    }
+
+    fun openNotificationSettings() {
+        viewModelScope.launch {
+            _events.send(UiEvent.OpenNotificationSettings)
+        }
+    }
+
+    fun openInstallPermissionSettings() {
+        viewModelScope.launch {
+            _events.send(UiEvent.OpenInstallPermissionSettings)
+        }
+    }
+
+    fun triggerManualBillReminder() {
+        viewModelScope.launch {
+            _events.send(UiEvent.TriggerManualBillReminder)
         }
     }
 

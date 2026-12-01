@@ -914,6 +914,7 @@ class MoneyRepository(
     suspend fun setShowBudgetOnHome(show: Boolean) = preferences.setShowBudgetOnHome(show)
     suspend fun setAutoCheckUpdates(enabled: Boolean) = preferences.setAutoCheckUpdates(enabled)
     suspend fun setAutoDownloadUpdates(enabled: Boolean) = preferences.setAutoDownloadUpdates(enabled)
+    suspend fun setBillRemindersEnabled(enabled: Boolean) = preferences.setBillRemindersEnabled(enabled)
 
     suspend fun resetAllData() {
         db.withTransaction {

@@ -30,7 +30,8 @@ data class UserPrefs(
     val showQuickActionsOnHome: Boolean = true,
     val showBudgetOnHome: Boolean = true,
     val autoCheckUpdates: Boolean = true,
-    val autoDownloadUpdates: Boolean = false
+    val autoDownloadUpdates: Boolean = false,
+    val billRemindersEnabled: Boolean = true
 )
 
 class AppPreferences(private val context: Context) {
@@ -48,6 +49,7 @@ class AppPreferences(private val context: Context) {
         val SHOW_BUDGET_HOME = booleanPreferencesKey("show_budget_home")
         val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
         val AUTO_DOWNLOAD_UPDATES = booleanPreferencesKey("auto_download_updates")
+        val BILL_REMINDERS_ENABLED = booleanPreferencesKey("bill_reminders_enabled")
     }
 
     val prefsFlow: Flow<UserPrefs> = context.dataStore.data.map { prefs ->
@@ -63,7 +65,8 @@ class AppPreferences(private val context: Context) {
             showQuickActionsOnHome = prefs[Keys.SHOW_QUICK_HOME] ?: true,
             showBudgetOnHome = prefs[Keys.SHOW_BUDGET_HOME] ?: true,
             autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
-            autoDownloadUpdates = prefs[Keys.AUTO_DOWNLOAD_UPDATES] ?: false
+            autoDownloadUpdates = prefs[Keys.AUTO_DOWNLOAD_UPDATES] ?: false,
+            billRemindersEnabled = prefs[Keys.BILL_REMINDERS_ENABLED] ?: true
         )
     }
 
@@ -114,5 +117,9 @@ class AppPreferences(private val context: Context) {
 
     suspend fun setAutoDownloadUpdates(enabled: Boolean) {
         context.dataStore.edit { it[Keys.AUTO_DOWNLOAD_UPDATES] = enabled }
+    }
+
+    suspend fun setBillRemindersEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.BILL_REMINDERS_ENABLED] = enabled }
     }
 }

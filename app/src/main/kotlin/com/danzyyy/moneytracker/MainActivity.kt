@@ -1,11 +1,13 @@
 package com.danzyyy.moneytracker
 
+import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageInstaller
 import android.graphics.Color as AndroidColor
+import android.os.Build
 import android.os.Bundle
 import androidx.core.content.IntentCompat
 import kotlinx.coroutines.launch
@@ -73,6 +75,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.danzyyy.moneytracker.data.AppUpdateManager
+import com.danzyyy.moneytracker.data.BillReminderManager
 import com.danzyyy.moneytracker.data.InstallCommitEvent
 import com.danzyyy.moneytracker.data.InstallLaunchResult
 import com.danzyyy.moneytracker.data.MoneyInstallResultReceiver
@@ -184,6 +187,11 @@ data class MoneyActions(
     val onToggleBudgetHome: (Boolean) -> Unit = {},
     val onToggleAutoCheckUpdates: (Boolean) -> Unit = {},
     val onToggleAutoDownloadUpdates: (Boolean) -> Unit = {},
+    val onToggleBillReminders: (Boolean) -> Unit = {},
+    val onRequestNotificationPermission: () -> Unit = {},
+    val onOpenNotificationSettings: () -> Unit = {},
+    val onOpenInstallPermissionSettings: () -> Unit = {},
+    val onTestBillReminder: () -> Unit = {},
     val onCheckUpdates: () -> Unit = {},
     val onDownloadUpdate: () -> Unit = {},
     val onInstallUpdate: () -> Unit = {},
@@ -233,10 +241,76 @@ class MainActivity : FragmentActivity() {
             val uiScope = rememberCoroutineScope()
             var waitingInstallPermission by remember { mutableStateOf(false) }
 
+            fun refreshSystemPermissions() {
+                vm.updateSystemPermissions(
+                    notificationGranted = app.billReminderManager.hasNotificationPermission(),
+                    installGranted = app.updateManager.canRequestPackageInstalls()
+                )
+            }
+
+            fun openNotificationSettingsScreen() {
+                suppressRelock = true
+                val intents = app.billReminderManager.buildNotificationSettingsIntents()
+                var launched = false
+                for (intent in intents) {
+                    if (runCatching { startActivity(intent) }.isSuccess) {
+                        launched = true
+                        break
+                    }
+                }
+                if (!launched) {
+                    vm.notifyError("Pengaturan Notifikasi", "Buka Pengaturan > Aplikasi > MoneyTracker > Notifikasi.")
+                }
+            }
+
+            val notificationPermissionLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.RequestPermission()
+            ) { granted ->
+                refreshSystemPermissions()
+                if (granted && app.billReminderManager.hasNotificationPermission()) {
+                    app.billReminderManager.scheduleDailyReminder()
+                    vm.notifySuccess(
+                        "Notifikasi Aktif",
+                        "Pengingat tagihan jatuh tempo otomatis aktif setiap pagi."
+                    )
+                } else {
+                    // Automatically direct user straight to MoneyTracker's Android Notification Settings
+                    vm.notifyInfo(
+                        "Aktifkan Izin Notifikasi",
+                        "Nyalakan izin notifikasi MoneyTracker di Pengaturan agar pengingat tagihan muncul."
+                    )
+                    openNotificationSettingsScreen()
+                }
+            }
+
+            fun requestOrOpenNotificationPermission() {
+                if (app.billReminderManager.hasNotificationPermission()) {
+                    refreshSystemPermissions()
+                    app.billReminderManager.scheduleDailyReminder()
+                    vm.notifySuccess("Notifikasi Sudah Aktif", "Pengingat tagihan otomatis berjalan.")
+                    return
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    suppressRelock = true
+                    runCatching {
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }.onFailure {
+                        openNotificationSettingsScreen()
+                    }
+                } else {
+                    vm.notifyInfo(
+                        "Buka Izin Notifikasi",
+                        "Aktifkan notifikasi MoneyTracker di halaman pengaturan berikut."
+                    )
+                    openNotificationSettingsScreen()
+                }
+            }
+
             val installPermissionLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.StartActivityForResult()
             ) {
                 waitingInstallPermission = false
+                refreshSystemPermissions()
                 val pendingPath = app.updateManager.consumePendingInstallPath() ?: return@rememberLauncherForActivityResult
                 if (app.updateManager.canRequestPackageInstalls()) {
                     uiScope.launch {
@@ -263,6 +337,35 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
+            fun openUnknownSourcesPermissionSettings(forPendingInstall: Boolean) {
+                suppressRelock = true
+                waitingInstallPermission = forPendingInstall
+                val intents = app.updateManager.buildInstallPermissionIntents()
+                var launched = false
+                for (intent in intents) {
+                    val attempt = runCatching {
+                        if (forPendingInstall) {
+                            installPermissionLauncher.launch(intent)
+                        } else {
+                            startActivity(intent)
+                        }
+                    }
+                    if (attempt.isSuccess) {
+                        launched = true
+                        break
+                    }
+                }
+                if (launched) {
+                    vm.notifyInfo(
+                        "Izin Pasang Aplikasi",
+                        "Aktifkan 'Izinkan dari sumber ini' untuk MoneyTracker lalu kembali ke aplikasi."
+                    )
+                } else {
+                    waitingInstallPermission = false
+                    vm.notifyError("Izin Pemasangan", "Buka Pengaturan > Aplikasi > MoneyTracker > Pasang aplikasi tidak dikenal.")
+                }
+            }
+
             fun launchApkInstall(apkPath: String) {
                 uiScope.launch {
                     when (val res = app.updateManager.prepareInstall(apkPath)) {
@@ -282,18 +385,7 @@ class MainActivity : FragmentActivity() {
                             suppressRelock = true
                         }
                         is InstallLaunchResult.NeedPermission -> {
-                            suppressRelock = true
-                            waitingInstallPermission = true
-                            runCatching {
-                                installPermissionLauncher.launch(res.permissionIntent)
-                            }.onFailure {
-                                waitingInstallPermission = false
-                                vm.notifyError("Izin Pemasangan", "Buka Pengaturan > Aplikasi > MoneyTracker > Pasang aplikasi tidak dikenal.")
-                            }
-                            vm.notifyInfo(
-                                "Izin Pemasangan",
-                                "Aktifkan 'Izinkan dari sumber ini' lalu kembali ke aplikasi untuk melanjutkan."
-                            )
+                            openUnknownSourcesPermissionSettings(forPendingInstall = true)
                         }
                         is InstallLaunchResult.Error -> {
                             vm.notifyError("Pemasangan Gagal", res.message)
@@ -366,6 +458,10 @@ class MainActivity : FragmentActivity() {
                         }
                         Lifecycle.Event.ON_RESUME -> {
                             suppressRelock = false
+                            refreshSystemPermissions()
+                            if (state.billRemindersEnabled && app.billReminderManager.hasNotificationPermission()) {
+                                app.billReminderManager.scheduleDailyReminder()
+                            }
                             if (!waitingInstallPermission && app.updateManager.canRequestPackageInstalls()) {
                                 val pendingPath = app.updateManager.consumePendingInstallPath()
                                 if (pendingPath != null) {
@@ -392,11 +488,28 @@ class MainActivity : FragmentActivity() {
             }
 
             LaunchedEffect(state.isReady, isUnlocked, state.autoCheckUpdates, state.autoDownloadUpdates) {
-                if (state.isReady && isUnlocked && state.autoCheckUpdates) {
-                    vm.runStartupUpdateCheck(
-                        autoCheckEnabled = state.autoCheckUpdates,
-                        autoDownloadEnabled = state.autoDownloadUpdates
-                    )
+                if (state.isReady && isUnlocked) {
+                    refreshSystemPermissions()
+                    if (intent?.getBooleanExtra(BillReminderManager.EXTRA_OPEN_DUE_ALERTS, false) == true) {
+                        intent?.removeExtra(BillReminderManager.EXTRA_OPEN_DUE_ALERTS)
+                        vm.openSheet(ActiveSheet.DueAlerts)
+                    }
+                    if (state.autoCheckUpdates) {
+                        vm.runStartupUpdateCheck(
+                            autoCheckEnabled = state.autoCheckUpdates,
+                            autoDownloadEnabled = state.autoDownloadUpdates
+                        )
+                    }
+                }
+            }
+
+            LaunchedEffect(state.isReady, state.billRemindersEnabled, state.notificationPermissionGranted) {
+                if (state.isReady) {
+                    if (state.billRemindersEnabled && state.notificationPermissionGranted) {
+                        app.billReminderManager.scheduleDailyReminder()
+                    } else if (!state.billRemindersEnabled) {
+                        app.billReminderManager.cancelDailyReminder()
+                    }
                 }
             }
 
@@ -483,6 +596,33 @@ class MainActivity : FragmentActivity() {
                                 recipientEmail = event.email
                             )
                         }
+                        UiEvent.RequestNotificationPermission -> {
+                            requestOrOpenNotificationPermission()
+                        }
+                        UiEvent.OpenNotificationSettings -> {
+                            openNotificationSettingsScreen()
+                        }
+                        UiEvent.OpenInstallPermissionSettings -> {
+                            openUnknownSourcesPermissionSettings(forPendingInstall = false)
+                        }
+                        UiEvent.TriggerManualBillReminder -> {
+                            if (!app.billReminderManager.hasNotificationPermission()) {
+                                requestOrOpenNotificationPermission()
+                            } else {
+                                uiScope.launch {
+                                    val res = app.billReminderManager.checkAndPostReminder(
+                                        db = app.database,
+                                        preferences = app.preferences,
+                                        manualCheck = true
+                                    )
+                                    if (res.posted) {
+                                        vm.notifySuccess("Notifikasi Terkirim", "Cek panel notifikasi HP Anda sekarang.")
+                                    } else {
+                                        openNotificationSettingsScreen()
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -562,6 +702,11 @@ class MainActivity : FragmentActivity() {
                     onToggleBudgetHome = vm::setShowBudgetOnHome,
                     onToggleAutoCheckUpdates = vm::setAutoCheckUpdates,
                     onToggleAutoDownloadUpdates = vm::setAutoDownloadUpdates,
+                    onToggleBillReminders = vm::setBillRemindersEnabled,
+                    onRequestNotificationPermission = vm::requestNotificationPermission,
+                    onOpenNotificationSettings = vm::openNotificationSettings,
+                    onOpenInstallPermissionSettings = vm::openInstallPermissionSettings,
+                    onTestBillReminder = vm::triggerManualBillReminder,
                     onCheckUpdates = { vm.checkForUpdates(manual = true) },
                     onDownloadUpdate = { vm.startDownloadAndInstall() },
                     onInstallUpdate = vm::triggerInstallDownloadedApk,
@@ -807,6 +952,11 @@ fun MoneyTrackerScaffold(
                         onToggleBudgetHome = actions.onToggleBudgetHome,
                         onToggleAutoCheckUpdates = actions.onToggleAutoCheckUpdates,
                         onToggleAutoDownloadUpdates = actions.onToggleAutoDownloadUpdates,
+                        onToggleBillReminders = actions.onToggleBillReminders,
+                        onRequestNotificationPermission = actions.onRequestNotificationPermission,
+                        onOpenNotificationSettings = actions.onOpenNotificationSettings,
+                        onOpenInstallPermissionSettings = actions.onOpenInstallPermissionSettings,
+                        onTestBillReminder = actions.onTestBillReminder,
                         onCheckUpdates = actions.onCheckUpdates,
                         onDownloadOrInstallUpdate = {
                             if (state.updateState.downloadedApkPath != null) actions.onInstallUpdate()
@@ -923,7 +1073,8 @@ fun MoneyTrackerScaffold(
         onDownloadUpdate = actions.onDownloadUpdate,
         onInstallUpdate = actions.onInstallUpdate,
         onToggleAutoCheckUpdates = actions.onToggleAutoCheckUpdates,
-        onToggleAutoDownloadUpdates = actions.onToggleAutoDownloadUpdates
+        onToggleAutoDownloadUpdates = actions.onToggleAutoDownloadUpdates,
+        onRequestNotificationPermission = actions.onRequestNotificationPermission
     )
 }
 

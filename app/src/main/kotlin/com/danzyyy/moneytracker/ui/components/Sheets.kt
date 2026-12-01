@@ -126,7 +126,8 @@ fun MoneyBottomSheets(
     onDownloadUpdate: () -> Unit,
     onInstallUpdate: () -> Unit,
     onToggleAutoCheckUpdates: (Boolean) -> Unit,
-    onToggleAutoDownloadUpdates: (Boolean) -> Unit
+    onToggleAutoDownloadUpdates: (Boolean) -> Unit,
+    onRequestNotificationPermission: () -> Unit = {}
 ) {
     val active = state.activeSheet ?: return
     val c = MoneyTheme.colors
@@ -242,6 +243,7 @@ fun MoneyBottomSheets(
                         onPayFacility = { stmt -> onOpenSheet(ActiveSheet.PayFacilityBill(stmt)) },
                         onPayBill = onPayBill,
                         onManageBills = { onOpenSheet(ActiveSheet.RecurringBills) },
+                        onEnableNotifications = onRequestNotificationPermission,
                         onClose = onDismiss
                     )
                     ActiveSheet.RecurringBills -> RecurringBillsSheet(
@@ -1191,6 +1193,7 @@ private fun DueAlertsSheet(
     onPayFacility: (FacilityStatement) -> Unit,
     onPayBill: (RecurringBill, String?) -> Unit,
     onManageBills: () -> Unit,
+    onEnableNotifications: () -> Unit,
     onClose: () -> Unit
 ) {
     val c = MoneyTheme.colors
@@ -1203,6 +1206,37 @@ private fun DueAlertsSheet(
         subtitle = "Ringkasan tagihan Kartu Kredit, PayLater & tagihan rutin yang belum dibayar",
         onClose = onClose
     )
+
+    if (!state.notificationPermissionGranted) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(c.surfaceLow)
+                .border(1.dp, c.outlineVariant, RoundedCornerShape(12.dp))
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Notifikasi HP belum aktif",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = c.onSurface
+                )
+                Text(
+                    text = "Aktifkan izin agar HP otomatis mengingatkan tagihan",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = c.onSurfaceVariant
+                )
+            }
+            SecondaryActionButton(
+                text = "Aktifkan",
+                onClick = onEnableNotifications
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+    }
 
     if (unpaidStatements.isEmpty() && unpaidBills.isEmpty()) {
         Text(

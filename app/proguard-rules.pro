@@ -10,4 +10,5 @@
 -keep class com.danzyyy.moneytracker.MainActivity { *; }
 -keep class com.danzyyy.moneytracker.data.MoneyUpdateReplacedReceiver { *; }
 -keep class com.danzyyy.moneytracker.data.MoneyInstallResultReceiver { *; }
+-keep class com.danzyyy.moneytracker.data.BillReminderReceiver { *; }
 -keep class com.danzyyy.moneytracker.domain.BackupPayload { *; }

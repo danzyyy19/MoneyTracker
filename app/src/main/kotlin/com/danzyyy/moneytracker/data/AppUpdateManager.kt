@@ -440,6 +440,21 @@ class AppUpdateManager(private val context: Context) {
         )
     }
 
+    /**
+     * Ordered OEM-safe redirect cascade for "Pasang aplikasi yang tidak dikenal":
+     * 1. Direct per-app Unknown App Sources screen (standard Android 8-15)
+     * 2. General Unknown App Sources list (fallback on Xiaomi/OPPO/Vivo ROMs that reject package URI)
+     * 3. App Info Details page for MoneyTracker (universal fallback)
+     */
+    fun buildInstallPermissionIntents(): List<Intent> {
+        val pkgUri = Uri.parse("package:${context.packageName}")
+        return listOf(
+            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, pkgUri),
+            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES),
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri)
+        )
+    }
+
     suspend fun prepareInstall(apkPath: String): InstallLaunchResult = withContext(Dispatchers.IO) {
         val apkFile = File(apkPath)
         val validationError = validateApkForInstallSync(apkFile)
