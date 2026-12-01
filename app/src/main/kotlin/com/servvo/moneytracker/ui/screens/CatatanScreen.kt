@@ -8,9 +8,11 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,12 +33,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.servvo.moneytracker.domain.BudgetEnvelope
 import com.servvo.moneytracker.domain.ChartPoint
 import com.servvo.moneytracker.domain.MoneyCalculator
+import com.servvo.moneytracker.domain.QuickActionId
 import com.servvo.moneytracker.ui.ChartPeriodMode
 import com.servvo.moneytracker.ui.MoneyTrackerUiState
 import com.servvo.moneytracker.ui.components.CategoryVector
@@ -43,6 +51,7 @@ import com.servvo.moneytracker.ui.components.ChevronVector
 import com.servvo.moneytracker.ui.components.FlatProgressTrack
 import com.servvo.moneytracker.ui.components.HeaderWatermark
 import com.servvo.moneytracker.ui.components.PrimaryActionButton
+import com.servvo.moneytracker.ui.components.QuickActionVector
 import com.servvo.moneytracker.ui.components.SecondaryActionButton
 import com.servvo.moneytracker.ui.components.SectionHeader
 import com.servvo.moneytracker.ui.components.SegmentedToggleRow
@@ -69,31 +78,39 @@ fun CatatanScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(c.surface),
-        contentPadding = PaddingValues(bottom = 88.dp)
+        contentPadding = PaddingValues(bottom = 20.dp)
     ) {
         item(key = "catatan_header") {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(c.headerBg)
-            ) {
-                HeaderWatermark(modifier = Modifier.matchParentSize())
-
-                Column(
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = 16.dp)
-                        .padding(top = 12.dp, bottom = 14.dp)
+                        .background(c.headerBg)
                 ) {
+                    HeaderWatermark(modifier = Modifier.matchParentSize())
+
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(horizontal = 16.dp)
+                            .padding(top = 12.dp, bottom = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column {
-                            Text("Analisis & Anggaran", style = MaterialTheme.typography.titleMedium, color = c.headerFg)
-                            Text(state.activeCycle.rangeLabel, style = MaterialTheme.typography.labelSmall, color = c.headerMuted)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Analisis & Anggaran",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = c.headerFg,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = state.activeCycle.rangeLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = c.headerMuted
+                            )
                         }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -133,33 +150,84 @@ fun CatatanScreen(
                             }
                         }
                     }
+                }
 
-                    Spacer(Modifier.height(12.dp))
-                    Row(
+                // Overlapping Net Cashflow & Budget Remaining Card
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(c.headerChip)
-                            .border(1.dp, c.headerBorder, RoundedCornerShape(12.dp))
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                            .height(26.dp)
+                            .background(c.headerBg)
+                    )
+
+                    SurfaceCard(
+                        modifier = Modifier.padding(horizontal = 14.dp)
                     ) {
-                        Column {
-                            Text("ARUS KAS BERSIH", style = MaterialTheme.typography.labelSmall, color = c.headerMuted)
-                            Text(
-                                text = MoneyCalculator.formatMoney(state.viewedCycleStats.netCashflow, sym, signed = true, masked = state.hideAmounts),
-                                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Bold),
-                                color = if (state.viewedCycleStats.netCashflow >= 0L) c.headerFg else c.headerArc
-                            )
-                        }
-                        if (state.viewedCycleStats.totalBudgetCap > 0L) {
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text("SISA PAGU", style = MaterialTheme.typography.labelSmall, color = c.headerMuted)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Min)
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
                                 Text(
-                                    text = MoneyCalculator.formatMoney(state.viewedCycleStats.remainingBudget, sym, masked = state.hideAmounts),
-                                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.SemiBold),
-                                    color = c.headerArc
+                                    text = "ARUS KAS BERSIH",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                    color = c.onSurfaceVariant
+                                )
+                                Text(
+                                    text = MoneyCalculator.formatMoney(
+                                        state.viewedCycleStats.netCashflow,
+                                        sym,
+                                        signed = true,
+                                        masked = state.hideAmounts
+                                    ),
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontFeatureSettings = "tnum",
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = if (state.viewedCycleStats.netCashflow >= 0L) c.income else c.error,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            VerticalDivider(modifier = Modifier.fillMaxHeight(), color = c.outlineVariant, thickness = 1.dp)
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(start = 10.dp),
+                                horizontalAlignment = Alignment.End,
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "SISA PAGU",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                    color = c.onSurfaceVariant
+                                )
+                                Text(
+                                    text = if (state.viewedCycleStats.totalBudgetCap > 0L) {
+                                        MoneyCalculator.formatMoney(
+                                            state.viewedCycleStats.remainingBudget,
+                                            sym,
+                                            masked = state.hideAmounts
+                                        )
+                                    } else {
+                                        "Belum Diatur"
+                                    },
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontFeatureSettings = "tnum",
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = if (state.viewedCycleStats.remainingBudget < 0L) c.error else c.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -169,7 +237,7 @@ fun CatatanScreen(
         }
 
         item(key = "cashflow_chart") {
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -205,13 +273,20 @@ fun CatatanScreen(
                                     fontWeight = FontWeight.SemiBold,
                                     color = c.onSurface
                                 )
-                                Text(
-                                    text = "+${MoneyCalculator.formatCompact(activePoint.income)} / -${MoneyCalculator.formatCompact(activePoint.expense)}",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                                    color = c.onSurfaceVariant
-                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    MetricPill(
+                                        text = "+${MoneyCalculator.formatCompact(activePoint.income)}",
+                                        bg = c.incomeContainer,
+                                        fg = c.onIncomeContainer
+                                    )
+                                    MetricPill(
+                                        text = "-${MoneyCalculator.formatCompact(activePoint.expense)}",
+                                        bg = c.errorContainer,
+                                        fg = c.onErrorContainer
+                                    )
+                                }
                             }
-                            Spacer(Modifier.height(10.dp))
+                            Spacer(Modifier.height(12.dp))
                         }
 
                         CashflowBarChart(
@@ -234,7 +309,7 @@ fun CatatanScreen(
         }
 
         item(key = "category_budgets") {
-            Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 14.dp)) {
                 SectionHeader(
                     title = "Kategori & Pagu Anggaran",
                     actionLabel = "Kelola",
@@ -263,64 +338,75 @@ fun CatatanScreen(
                                     modifier = Modifier.weight(1f)
                                 )
                                 SecondaryActionButton(
-                                    text = "Kelola Kategori",
+                                    text = "Kelola",
                                     onClick = onManageCategories,
                                     modifier = Modifier.weight(1f)
                                 )
                             }
                         }
                     } else {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            envelopes.forEachIndexed { idx, env ->
-                                if (idx > 0) HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
-                                val barColor = when {
-                                    env.isOver -> c.error
-                                    env.isWarning -> c.gold
-                                    else -> c.primary
-                                }
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { onEditBudget(env) }
-                                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                        envelopes.forEachIndexed { idx, env ->
+                            if (idx > 0) HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
+                            val barColor = when {
+                                env.isOver -> c.error
+                                env.isWarning -> c.gold
+                                else -> c.primary
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onEditBudget(env) }
+                                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(RoundedCornerShape(9.dp))
+                                            .background(c.icoBg)
+                                            .border(1.dp, c.outlineVariant, RoundedCornerShape(9.dp)),
+                                        contentAlignment = Alignment.Center
                                     ) {
                                         CategoryVector(iconKey = env.category.iconKey, modifier = Modifier.size(18.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = env.category.name,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = c.onSurface
-                                            )
-                                            Text(
-                                                text = if (env.capAmount > 0L) {
-                                                    "Terpakai ${env.percentInt}% · ketuk untuk ubah pagu"
-                                                } else {
-                                                    "Tanpa pagu batas · ketuk untuk atur"
-                                                },
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = if (env.isOver) c.error else c.onSurfaceVariant
-                                            )
-                                        }
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = env.category.name,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = c.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                         Text(
                                             text = if (env.capAmount > 0L) {
-                                                "${MoneyCalculator.formatMoney(env.spentAmount, sym, masked = state.hideAmounts)}\n/ ${MoneyCalculator.formatMoney(env.capAmount, sym, masked = state.hideAmounts)}"
+                                                "Pagu ${MoneyCalculator.formatMoney(env.capAmount, sym, masked = state.hideAmounts)} · ${env.percentInt}%"
                                             } else {
-                                                MoneyCalculator.formatMoney(env.spentAmount, sym, masked = state.hideAmounts)
+                                                "Tanpa pagu batas · ketuk untuk atur"
                                             },
-                                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                                            color = if (env.isOver) c.error else c.onSurface
+                                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                            color = if (env.isOver) c.error else c.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
-                                    if (env.capAmount > 0L) {
-                                        FlatProgressTrack(progress = env.progressRatio, fillColor = barColor)
-                                    }
+                                    Text(
+                                        text = MoneyCalculator.formatMoney(env.spentAmount, sym, masked = state.hideAmounts),
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            fontFeatureSettings = "tnum",
+                                            fontWeight = FontWeight.SemiBold
+                                        ),
+                                        color = if (env.isOver) c.error else c.onSurface,
+                                        maxLines = 1
+                                    )
+                                }
+                                if (env.capAmount > 0L) {
+                                    FlatProgressTrack(progress = env.progressRatio, fillColor = barColor)
                                 }
                             }
                         }
@@ -333,7 +419,7 @@ fun CatatanScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 SurfaceCard(
@@ -341,13 +427,38 @@ fun CatatanScreen(
                         .weight(1f)
                         .clickable(onClick = onOpenBills)
                 ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Tagihan Berulang", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
-                        Text(
-                            text = if (state.recurringBills.isEmpty()) "Kosong" else "${state.unpaidBillsCount} belum dibayar",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = c.onSurfaceVariant
-                        )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(c.icoBg)
+                                .border(1.dp, c.outlineVariant, RoundedCornerShape(9.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            QuickActionVector(action = QuickActionId.TAGIHAN, modifier = Modifier.size(18.dp))
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Tagihan",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = c.onSurface,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = if (state.recurringBills.isEmpty()) "Kosong" else "${state.unpaidBillsCount} belum lunas",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = c.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
                 SurfaceCard(
@@ -355,14 +466,39 @@ fun CatatanScreen(
                         .weight(1f)
                         .clickable(onClick = onOpenDebts)
                 ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Hutang & Piutang", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
-                        val activeDebts = state.debts.count { !it.settled }
-                        Text(
-                            text = if (state.debts.isEmpty()) "Kosong" else "$activeDebts catatan aktif",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = c.onSurfaceVariant
-                        )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(c.icoBg)
+                                .border(1.dp, c.outlineVariant, RoundedCornerShape(9.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            QuickActionVector(action = QuickActionId.HUTANG, modifier = Modifier.size(18.dp))
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Hutang",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = c.onSurface,
+                                maxLines = 1
+                            )
+                            val activeDebts = state.debts.count { !it.settled }
+                            Text(
+                                text = if (state.debts.isEmpty()) "Kosong" else "$activeDebts catatan aktif",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = c.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
@@ -384,7 +520,7 @@ private fun CashflowBarChart(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(120.dp)
+                .height(126.dp)
                 .pointerInput(series.size) {
                     detectTapGestures { offset ->
                         val slotW = size.width.toFloat() / series.size.toFloat()
@@ -394,11 +530,21 @@ private fun CashflowBarChart(
                 }
         ) {
             val slotW = size.width / series.size.toFloat()
-            val barW = (slotW * 0.24f).coerceAtMost(14.dp.toPx())
+            val barW = (slotW * 0.25f).coerceAtMost(14.dp.toPx())
             val gap = 4.dp.toPx()
             val bottom = size.height - 4.dp.toPx()
-            val usableH = size.height - 12.dp.toPx()
+            val usableH = size.height - 14.dp.toPx()
+            val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
 
+            // Midline guide
+            drawLine(
+                color = c.outlineVariant,
+                start = Offset(0f, bottom - usableH * 0.5f),
+                end = Offset(size.width, bottom - usableH * 0.5f),
+                strokeWidth = 1.dp.toPx(),
+                pathEffect = dashEffect
+            )
+            // Baseline
             drawLine(
                 color = c.outlineVariant,
                 start = Offset(0f, bottom),
@@ -411,18 +557,18 @@ private fun CashflowBarChart(
                 if (idx == selectedIndex) {
                     drawRoundRect(
                         color = c.surfaceContainer,
-                        topLeft = Offset(slotW * idx + 4.dp.toPx(), 0f),
-                        size = Size(slotW - 8.dp.toPx(), size.height),
+                        topLeft = Offset(slotW * idx + 3.dp.toPx(), 0f),
+                        size = Size(slotW - 6.dp.toPx(), size.height),
                         cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
                     )
                 }
 
-                val incH = ((point.income.toFloat() / maxVal.toFloat()) * usableH).coerceAtLeast(
-                    if (point.income > 0L) 4.dp.toPx() else 0f
-                )
-                val expH = ((point.expense.toFloat() / maxVal.toFloat()) * usableH).coerceAtLeast(
-                    if (point.expense > 0L) 4.dp.toPx() else 0f
-                )
+                val incH = if (point.income > 0L) {
+                    ((point.income.toFloat() / maxVal.toFloat()) * usableH).coerceAtLeast(6.dp.toPx())
+                } else 0f
+                val expH = if (point.expense > 0L) {
+                    ((point.expense.toFloat() / maxVal.toFloat()) * usableH).coerceAtLeast(6.dp.toPx())
+                } else 0f
 
                 if (incH > 0f) {
                     drawRoundRect(
@@ -442,7 +588,7 @@ private fun CashflowBarChart(
                 }
             }
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(5.dp))
         Row(modifier = Modifier.fillMaxWidth()) {
             series.forEachIndexed { idx, point ->
                 Box(
@@ -464,7 +610,27 @@ private fun CashflowBarChart(
 }
 
 @Composable
-private fun LegendDot(color: androidx.compose.ui.graphics.Color, label: String) {
+private fun MetricPill(text: String, bg: Color, fg: Color) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(bg)
+            .padding(horizontal = 7.dp, vertical = 3.dp)
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontFeatureSettings = "tnum",
+                fontWeight = FontWeight.SemiBold
+            ),
+            color = fg,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun LegendDot(color: Color, label: String) {
     val c = MoneyTheme.colors
     Row(
         verticalAlignment = Alignment.CenterVertically,

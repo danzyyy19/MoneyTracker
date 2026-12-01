@@ -6,13 +6,16 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -23,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -44,6 +48,7 @@ import com.servvo.moneytracker.ui.MoneyTrackerUiState
 import com.servvo.moneytracker.ui.components.BellVector
 import com.servvo.moneytracker.ui.components.BrandLogoMark
 import com.servvo.moneytracker.ui.components.CategoryVector
+import com.servvo.moneytracker.ui.components.ChevronVector
 import com.servvo.moneytracker.ui.components.EyeVector
 import com.servvo.moneytracker.ui.components.FlatProgressTrack
 import com.servvo.moneytracker.ui.components.HeaderWatermark
@@ -51,11 +56,11 @@ import com.servvo.moneytracker.ui.components.PocketTabStrip
 import com.servvo.moneytracker.ui.components.PrimaryActionButton
 import com.servvo.moneytracker.ui.components.QuickActionVector
 import com.servvo.moneytracker.ui.components.SecondaryActionButton
-import com.servvo.moneytracker.ui.components.SectionHeader
 import com.servvo.moneytracker.ui.components.SurfaceCard
 import com.servvo.moneytracker.ui.components.TransactionRow
 import com.servvo.moneytracker.ui.theme.MoneyTheme
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BerandaScreen(
     state: MoneyTrackerUiState,
@@ -119,9 +124,10 @@ fun BerandaScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(c.surface),
-        contentPadding = PaddingValues(bottom = 88.dp)
+        contentPadding = PaddingValues(bottom = 20.dp)
     ) {
-        item(key = "header_shelf") {
+        // 1. Signature myBCA Header + Overlapping Floating Portfolio Card
+        item(key = "header_portfolio") {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Box(
                     modifier = Modifier
@@ -130,48 +136,73 @@ fun BerandaScreen(
                 ) {
                     HeaderWatermark(modifier = Modifier.matchParentSize())
 
-                    Column(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .statusBarsPadding()
                             .padding(horizontal = 16.dp)
-                            .padding(top = 10.dp, bottom = 14.dp)
+                            .padding(top = 10.dp, bottom = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(onClick = onOpenProfile)
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable(onClick = onOpenProfile)
-                                    .padding(vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                BrandLogoMark(modifier = Modifier.size(32.dp))
-                                Column {
+                            BrandLogoMark(modifier = Modifier.size(34.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
                                     Text(
                                         text = state.displayName,
                                         style = MaterialTheme.typography.titleMedium,
                                         color = c.headerFg,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
                                     )
-                                    Text(
-                                        text = state.ledgerSubtitle,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = c.headerMuted,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(5.dp))
+                                            .background(c.headerChip)
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = state.activeCycle.rangeLabel,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = 10.sp,
+                                                fontFeatureSettings = "tnum"
+                                            ),
+                                            color = c.headerMuted,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
+                                Text(
+                                    text = "${state.ledgerSubtitle} · ${state.currentCycleStats.daysRemaining} hr tersisa",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = c.headerMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
+                        }
 
+                        Spacer(Modifier.width(8.dp))
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Box(
                                 modifier = Modifier
-                                    .size(40.dp)
+                                    .size(38.dp)
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(c.headerChip)
                                     .border(1.dp, c.headerBorder, RoundedCornerShape(10.dp))
@@ -184,88 +215,129 @@ fun BerandaScreen(
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
                                             .padding(7.dp)
-                                            .size(8.dp)
+                                            .size(7.dp)
                                             .clip(CircleShape)
                                             .background(c.headerArc)
                                     )
                                 }
                             }
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(c.headerChip)
+                                    .border(1.dp, c.headerBorder, RoundedCornerShape(10.dp))
+                                    .clickable(onClick = onTogglePrivacy),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                EyeVector(
+                                    hidden = state.hideAmounts,
+                                    color = c.headerFg,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
                         }
+                    }
+                }
 
-                        Spacer(Modifier.height(12.dp))
+                // Overlap Zone: dark band behind top half of white Portfolio Card
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(34.dp)
+                            .background(c.headerBg)
+                    )
+
+                    SurfaceCard(
+                        modifier = Modifier.padding(horizontal = 14.dp)
+                    ) {
+                        PocketTabStrip(
+                            tabs = pocketTabs,
+                            selectedId = state.selectedPocketId,
+                            onSelect = { id ->
+                                if (id == "__add__") onAddAccount() else onSelectPocket(id)
+                            }
+                        )
+                        HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
 
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(c.headerChip)
-                                .border(1.dp, c.headerBorder, RoundedCornerShape(14.dp))
-                                .padding(14.dp)
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    val label = when {
-                                        state.accounts.isEmpty() -> "SALDO KAS KOSONG"
-                                        selectedAccount == null -> "TOTAL SALDO · ${state.accounts.size} REKENING"
-                                        else -> {
-                                            val suffix = if (selectedAccount.hint.isNotBlank()) " · ${selectedAccount.hint}" else ""
-                                            "${selectedAccount.kind.label.uppercase()} · ${selectedAccount.name.uppercase()}$suffix"
-                                        }
+                                val caption = when {
+                                    state.accounts.isEmpty() -> "Total Saldo Kas"
+                                    selectedAccount == null -> "Total Kas · ${state.accounts.size} Rekening"
+                                    else -> {
+                                        val suffix = if (selectedAccount.hint.isNotBlank()) " · ${selectedAccount.hint}" else ""
+                                        "${selectedAccount.name}$suffix"
                                     }
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = c.headerMuted,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
                                 }
+                                Text(
+                                    text = caption,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = c.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
                                 if (selectedAccount != null) {
                                     Text(
-                                        text = "Ubah",
-                                        style = MaterialTheme.typography.labelSmall,
+                                        text = "Ubah Rekening",
+                                        style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = c.headerArc,
+                                        color = c.primary,
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(6.dp))
                                             .clickable { onEditAccount(selectedAccount) }
-                                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
-                                    Spacer(Modifier.width(4.dp))
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(c.headerBg)
-                                        .clickable(onClick = onTogglePrivacy),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    EyeVector(
-                                        hidden = state.hideAmounts,
-                                        color = c.headerFg,
-                                        modifier = Modifier.size(16.dp)
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
                                     )
                                 }
                             }
 
-                            Spacer(Modifier.height(4.dp))
-                            val shownBalance = selectedAccount?.balance ?: state.totalCashBalance
-                            Text(
-                                text = MoneyCalculator.formatMoney(shownBalance, sym, masked = state.hideAmounts),
-                                style = MaterialTheme.typography.headlineMedium.copy(
-                                    fontFeatureSettings = "tnum",
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                color = c.headerFg
-                            )
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                val shownBalance = selectedAccount?.balance ?: state.totalCashBalance
+                                Text(
+                                    text = MoneyCalculator.formatMoney(shownBalance, sym, masked = state.hideAmounts),
+                                    style = MaterialTheme.typography.headlineMedium.copy(
+                                        fontFeatureSettings = "tnum",
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = c.onSurface
+                                )
 
-                            Spacer(Modifier.height(10.dp))
-                            HorizontalDivider(color = c.headerBorder, thickness = 1.dp)
-                            Spacer(Modifier.height(10.dp))
+                                if (state.currentCycleStats.totalBudgetCap > 0L) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.CenterVertically)
+                                            .clip(RoundedCornerShape(7.dp))
+                                            .background(c.incomeContainer)
+                                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = "Jatah ${MoneyCalculator.formatMoney(state.currentCycleStats.dailySafeAllowance, sym, masked = state.hideAmounts)}/hr",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontFeatureSettings = "tnum",
+                                                fontWeight = FontWeight.SemiBold
+                                            ),
+                                            color = c.onIncomeContainer
+                                        )
+                                    }
+                                }
+                            }
+
+                            HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
 
                             if (state.accounts.isEmpty()) {
                                 Row(
@@ -274,54 +346,73 @@ fun BerandaScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text(
-                                        text = "Belum ada rekening atau dompet terdaftar",
+                                        text = "Belum ada rekening terdaftar",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = c.headerMuted,
+                                        color = c.onSurfaceVariant,
                                         modifier = Modifier.weight(1f)
                                     )
                                     Spacer(Modifier.width(8.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(c.headerArc)
-                                            .clickable(onClick = onAddAccount)
-                                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                                    ) {
-                                        Text(
-                                            text = "+ Tambah Rekening",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = c.headerBg
-                                        )
-                                    }
+                                    PrimaryActionButton(
+                                        text = "+ Tambah Rekening",
+                                        onClick = onAddAccount
+                                    )
                                 }
                             } else {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(IntrinsicSize.Min),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(end = 10.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
                                         Text(
-                                            text = "MASUK SIKLUS INI",
-                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                            color = c.headerMuted
+                                            text = "Masuk",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = c.onSurfaceVariant
                                         )
                                         Text(
                                             text = MoneyCalculator.formatMoney(inflow, sym, masked = state.hideAmounts),
-                                            style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
-                                            color = c.headerFg
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontFeatureSettings = "tnum",
+                                                fontWeight = FontWeight.SemiBold
+                                            ),
+                                            color = c.income,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
-                                    Column(modifier = Modifier.weight(1f)) {
+                                    VerticalDivider(
+                                        modifier = Modifier.fillMaxHeight(),
+                                        thickness = 1.dp,
+                                        color = c.outlineVariant
+                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(start = 10.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
                                         Text(
-                                            text = "KELUAR SIKLUS INI",
-                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                            color = c.headerMuted
+                                            text = "Keluar",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = c.onSurfaceVariant
                                         )
                                         Text(
                                             text = MoneyCalculator.formatMoney(outflow, sym, masked = state.hideAmounts),
-                                            style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
-                                            color = c.headerArc
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontFeatureSettings = "tnum",
+                                                fontWeight = FontWeight.SemiBold
+                                            ),
+                                            color = c.error,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
@@ -329,31 +420,22 @@ fun BerandaScreen(
                         }
                     }
                 }
-
-                PocketTabStrip(
-                    tabs = pocketTabs,
-                    selectedId = state.selectedPocketId,
-                    onSelect = { id ->
-                        if (id == "__add__") onAddAccount() else onSelectPocket(id)
-                    }
-                )
-                HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
             }
         }
 
+        // 2. Quick Actions Grid (4x2 myBCA Service Matrix)
         if (state.showQuickActionsOnHome) {
             item(key = "quick_actions") {
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                     SurfaceCard {
                         Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            val rows = QuickActionId.entries.chunked(4)
-                            rows.forEach { row ->
+                            QuickActionId.entries.chunked(4).forEach { row ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     row.forEach { action ->
                                         Column(
@@ -361,13 +443,13 @@ fun BerandaScreen(
                                                 .weight(1f)
                                                 .clip(RoundedCornerShape(10.dp))
                                                 .clickable { onQuickAction(action) }
-                                                .padding(vertical = 6.dp),
+                                                .padding(vertical = 5.dp),
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                             verticalArrangement = Arrangement.spacedBy(5.dp)
                                         ) {
                                             Box(
                                                 modifier = Modifier
-                                                    .size(42.dp)
+                                                    .size(40.dp)
                                                     .clip(RoundedCornerShape(11.dp))
                                                     .background(c.icoBg)
                                                     .border(1.dp, c.outlineVariant, RoundedCornerShape(11.dp)),
@@ -393,116 +475,155 @@ fun BerandaScreen(
             }
         }
 
+        // 3. Compact 2-Column Pagu Anggaran Card (keeps Beranda above-the-fold)
         if (state.showBudgetOnHome) {
             item(key = "home_budget") {
                 Column(
                     modifier = Modifier
-                        .padding(horizontal = 16.dp)
-                        .padding(top = if (state.showQuickActionsOnHome) 0.dp else 12.dp, bottom = 12.dp)
+                        .padding(horizontal = 14.dp)
+                        .padding(top = if (state.showQuickActionsOnHome) 0.dp else 10.dp, bottom = 10.dp)
                 ) {
-                    SectionHeader(
-                        title = "Pagu Anggaran",
-                        actionLabel = "Kelola",
-                        onAction = onOpenCategories
-                    )
-                    Spacer(Modifier.height(6.dp))
                     SurfaceCard {
-                        val budgetEnvelopes = state.currentCycleStats.envelopes
-                        if (budgetEnvelopes.isEmpty()) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
                             ) {
                                 Text(
-                                    text = "Belum ada kategori pengeluaran",
+                                    text = "Pagu Anggaran",
                                     style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
                                     color = c.onSurface
                                 )
+                                if (state.currentCycleStats.totalBudgetCap > 0L) {
+                                    Text(
+                                        text = "Sisa ${MoneyCalculator.formatMoney(state.currentCycleStats.remainingBudget, sym, masked = state.hideAmounts)}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                        color = if (state.currentCycleStats.remainingBudget < 0L) c.error else c.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .border(1.dp, c.outlineVariant, RoundedCornerShape(7.dp))
+                                    .background(c.surfaceLow)
+                                    .clickable(onClick = onOpenCategories)
+                                    .padding(horizontal = 9.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
                                 Text(
-                                    text = "Tambahkan kategori kustom dan tentukan batas pagu bulanan sesuai kebutuhan.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = c.onSurfaceVariant
+                                    text = "Kelola",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = c.onSurface
                                 )
+                                ChevronVector(color = c.onSurfaceVariant, pointingLeft = false, sizeDp = 11.dp)
+                            }
+                        }
+
+                        HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
+
+                        val envelopes = state.currentCycleStats.envelopes
+                        if (envelopes.isEmpty()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Belum ada kategori pengeluaran",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = c.onSurface
+                                    )
+                                    Text(
+                                        text = "Atur kategori & batas pagu bulanan.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = c.onSurfaceVariant
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
                                 SecondaryActionButton(
-                                    text = "+ Atur Kategori",
+                                    text = "+ Atur",
                                     onClick = onOpenCategories
                                 )
                             }
                         } else {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                if (state.currentCycleStats.totalBudgetCap > 0L) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .background(c.surfaceLow)
-                                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "Batas aman harian (${state.currentCycleStats.daysRemaining} hari tersisa)",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = c.onSurfaceVariant
-                                        )
-                                        Text(
-                                            text = MoneyCalculator.formatMoney(
-                                                state.currentCycleStats.dailySafeAllowance,
-                                                sym,
-                                                masked = state.hideAmounts
-                                            ),
-                                            style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
-                                            fontWeight = FontWeight.Bold,
-                                            color = c.onSurface
-                                        )
-                                    }
-                                    HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
-                                }
-
-                                val topEnvelopes = budgetEnvelopes
+                            val topFour = remember(envelopes) {
+                                envelopes
                                     .sortedWith(compareByDescending<BudgetEnvelope> { it.capAmount > 0L }.thenByDescending { it.spentAmount })
                                     .take(4)
-
-                                topEnvelopes.forEachIndexed { idx, env ->
-                                    if (idx > 0) HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
-                                    val barColor = when {
-                                        env.isOver -> c.error
-                                        env.isWarning -> c.gold
-                                        else -> c.primary
-                                    }
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable { onEditBudget(env) }
-                                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                topFour.chunked(2).forEach { pair ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            CategoryVector(iconKey = env.category.iconKey, modifier = Modifier.size(16.dp))
-                                            Text(
-                                                text = env.category.name,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.Medium,
-                                                color = c.onSurface,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            Text(
-                                                text = if (env.capAmount > 0L) {
-                                                    "${MoneyCalculator.formatMoney(env.spentAmount, sym, masked = state.hideAmounts)} / ${MoneyCalculator.formatMoney(env.capAmount, sym, masked = state.hideAmounts)}"
+                                        pair.forEach { env ->
+                                            val barColor = when {
+                                                env.isOver -> c.error
+                                                env.isWarning -> c.gold
+                                                else -> c.primary
+                                            }
+                                            Column(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clickable { onEditBudget(env) }
+                                                    .padding(vertical = 2.dp),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                ) {
+                                                    CategoryVector(iconKey = env.category.iconKey, modifier = Modifier.size(14.dp))
+                                                    Text(
+                                                        text = env.category.name,
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = FontWeight.Medium,
+                                                        color = c.onSurface,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                    Text(
+                                                        text = if (env.capAmount > 0L) "${env.percentInt}%" else MoneyCalculator.formatCompact(env.spentAmount),
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                                        color = if (env.isOver) c.error else c.onSurfaceVariant,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                                if (env.capAmount > 0L) {
+                                                    FlatProgressTrack(progress = env.progressRatio, fillColor = barColor)
                                                 } else {
-                                                    "${MoneyCalculator.formatMoney(env.spentAmount, sym, masked = state.hideAmounts)} · Tanpa batas"
-                                                },
-                                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                                                color = if (env.isOver) c.error else c.onSurfaceVariant
-                                            )
+                                                    FlatProgressTrack(progress = 0f, fillColor = c.outlineVariant)
+                                                }
+                                            }
                                         }
-                                        if (env.capAmount > 0L) {
-                                            FlatProgressTrack(progress = env.progressRatio, fillColor = barColor)
+                                        if (pair.size == 1) {
+                                            Spacer(Modifier.weight(1f))
                                         }
                                     }
                                 }
@@ -513,19 +634,40 @@ fun BerandaScreen(
             }
         }
 
+        // 4. Compact Mutasi Terbaru Card
         item(key = "recent_transactions") {
             Column(
                 modifier = Modifier
-                    .padding(horizontal = 16.dp)
-                    .padding(top = if (!state.showQuickActionsOnHome && !state.showBudgetOnHome) 12.dp else 0.dp)
+                    .padding(horizontal = 14.dp)
+                    .padding(top = if (!state.showQuickActionsOnHome && !state.showBudgetOnHome) 10.dp else 0.dp)
             ) {
-                SectionHeader(
-                    title = if (selectedAccount == null) "Mutasi Terbaru" else "Mutasi ${selectedAccount.shortName}",
-                    actionLabel = "Semua",
-                    onAction = { onNavigateTab(MainTab.RIWAYAT) }
-                )
-                Spacer(Modifier.height(6.dp))
                 SurfaceCard {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = if (selectedAccount == null) "Mutasi Terbaru" else "Mutasi ${selectedAccount.shortName}",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = c.onSurface
+                        )
+                        Text(
+                            text = "Semua",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = c.primary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { onNavigateTab(MainTab.RIWAYAT) }
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                    HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
+
                     if (shownTxs.isEmpty()) {
                         Column(
                             modifier = Modifier
@@ -541,9 +683,9 @@ fun BerandaScreen(
                             )
                             Text(
                                 text = if (state.accounts.isEmpty()) {
-                                    "Buat rekening atau dompet pertama Anda agar dapat mulai mencatat pemasukan dan pengeluaran."
+                                    "Buat rekening terlebih dahulu agar dapat mulai mencatat transaksi."
                                 } else {
-                                    "Tekan tombol Catat di kanan bawah atau tombol di bawah ini untuk mencatat transaksi pertama."
+                                    "Tekan tombol Catat di tengah bar bawah untuk mencatat mutasi pertama."
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = c.onSurfaceVariant,

@@ -7,9 +7,11 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,13 +26,16 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.servvo.moneytracker.domain.MoneyCalculator
@@ -64,25 +69,23 @@ fun RiwayatScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(c.surface),
-        contentPadding = PaddingValues(bottom = 88.dp)
+        contentPadding = PaddingValues(bottom = 20.dp)
     ) {
         item(key = "riwayat_header") {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(c.headerBg)
-            ) {
-                HeaderWatermark(modifier = Modifier.matchParentSize())
-
-                Column(
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = 16.dp)
-                        .padding(top = 12.dp, bottom = 14.dp)
+                        .background(c.headerBg)
                 ) {
+                    HeaderWatermark(modifier = Modifier.matchParentSize())
+
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(horizontal = 16.dp)
+                            .padding(top = 12.dp, bottom = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -90,7 +93,9 @@ fun RiwayatScreen(
                             Text(
                                 text = "Riwayat Mutasi",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = c.headerFg
+                                color = c.headerFg,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = state.activeCycle.rangeLabel,
@@ -138,30 +143,48 @@ fun RiwayatScreen(
                             }
                         }
                     }
+                }
 
-                    Spacer(Modifier.height(12.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                // Overlapping White KPI Card matching Beranda
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(26.dp)
+                            .background(c.headerBg)
+                    )
+
+                    SurfaceCard(
+                        modifier = Modifier.padding(horizontal = 14.dp)
                     ) {
-                        CycleKpiCell(
-                            label = "MASUK",
-                            value = MoneyCalculator.formatMoney(state.viewedCycleStats.totalIncome, sym, masked = state.hideAmounts),
-                            color = c.headerFg,
-                            modifier = Modifier.weight(1f)
-                        )
-                        CycleKpiCell(
-                            label = "KELUAR",
-                            value = MoneyCalculator.formatMoney(state.viewedCycleStats.totalExpense, sym, masked = state.hideAmounts),
-                            color = c.headerArc,
-                            modifier = Modifier.weight(1f)
-                        )
-                        CycleKpiCell(
-                            label = "SELISIH",
-                            value = MoneyCalculator.formatMoney(state.viewedCycleStats.netCashflow, sym, signed = true, masked = state.hideAmounts),
-                            color = c.headerFg,
-                            modifier = Modifier.weight(1f)
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Min)
+                                .padding(vertical = 12.dp, horizontal = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CycleKpiCell(
+                                label = "MASUK",
+                                value = MoneyCalculator.formatMoney(state.viewedCycleStats.totalIncome, sym, masked = state.hideAmounts),
+                                color = c.income,
+                                modifier = Modifier.weight(1f)
+                            )
+                            VerticalDivider(modifier = Modifier.fillMaxHeight(), color = c.outlineVariant, thickness = 1.dp)
+                            CycleKpiCell(
+                                label = "KELUAR",
+                                value = MoneyCalculator.formatMoney(state.viewedCycleStats.totalExpense, sym, masked = state.hideAmounts),
+                                color = c.error,
+                                modifier = Modifier.weight(1f)
+                            )
+                            VerticalDivider(modifier = Modifier.fillMaxHeight(), color = c.outlineVariant, thickness = 1.dp)
+                            CycleKpiCell(
+                                label = "SELISIH",
+                                value = MoneyCalculator.formatMoney(state.viewedCycleStats.netCashflow, sym, signed = true, masked = state.hideAmounts),
+                                color = if (state.viewedCycleStats.netCashflow >= 0L) c.onSurface else c.error,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
             }
@@ -171,7 +194,7 @@ fun RiwayatScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
@@ -246,7 +269,7 @@ fun RiwayatScreen(
 
         if (state.filteredRiwayatGroups.isEmpty()) {
             item(key = "riwayat_empty") {
-                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                Box(modifier = Modifier.padding(horizontal = 14.dp)) {
                     SurfaceCard {
                         Column(
                             modifier = Modifier
@@ -279,7 +302,7 @@ fun RiwayatScreen(
                 item(key = "grp_$dateLabel") {
                     Column(
                         modifier = Modifier
-                            .padding(horizontal = 16.dp)
+                            .padding(horizontal = 14.dp)
                             .padding(bottom = 10.dp)
                     ) {
                         Text(
@@ -290,24 +313,22 @@ fun RiwayatScreen(
                             modifier = Modifier.padding(bottom = 6.dp, start = 2.dp)
                         )
                         SurfaceCard {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                items.forEachIndexed { idx, tx ->
-                                    if (idx > 0) HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
-                                    val accLabel = if (tx.toAccountId != null) {
-                                        val from = state.accountsById[tx.accountId]?.shortName ?: "?"
-                                        val to = state.accountsById[tx.toAccountId]?.shortName ?: "?"
-                                        "$from -> $to"
-                                    } else {
-                                        state.accountsById[tx.accountId]?.shortName ?: "Rekening"
-                                    }
-                                    TransactionRow(
-                                        tx = tx,
-                                        accountLabel = accLabel,
-                                        currencySymbol = sym,
-                                        masked = state.hideAmounts,
-                                        onClick = { onOpenTransaction(tx) }
-                                    )
+                            items.forEachIndexed { idx, tx ->
+                                if (idx > 0) HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
+                                val accLabel = if (tx.toAccountId != null) {
+                                    val from = state.accountsById[tx.accountId]?.shortName ?: "?"
+                                    val to = state.accountsById[tx.toAccountId]?.shortName ?: "?"
+                                    "$from -> $to"
+                                } else {
+                                    state.accountsById[tx.accountId]?.shortName ?: "Rekening"
                                 }
+                                TransactionRow(
+                                    tx = tx,
+                                    accountLabel = accLabel,
+                                    currencySymbol = sym,
+                                    masked = state.hideAmounts,
+                                    onClick = { onOpenTransaction(tx) }
+                                )
                             }
                         }
                     }
@@ -321,31 +342,31 @@ fun RiwayatScreen(
 private fun CycleKpiCell(
     label: String,
     value: String,
-    color: androidx.compose.ui.graphics.Color,
+    color: Color,
     modifier: Modifier = Modifier
 ) {
     val c = MoneyTheme.colors
     Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(c.headerChip)
-            .border(1.dp, c.headerBorder, RoundedCornerShape(10.dp))
-            .padding(horizontal = 10.dp, vertical = 8.dp)
+        modifier = modifier.padding(horizontal = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-            color = c.headerMuted
+            color = c.onSurfaceVariant,
+            maxLines = 1
         )
-        Spacer(Modifier.height(2.dp))
         Text(
             text = value,
             style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = 12.sp,
                 fontFeatureSettings = "tnum",
                 fontWeight = FontWeight.Bold
             ),
             color = color,
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -371,7 +392,8 @@ private fun AccountFilterChip(
             text = label,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Medium,
-            color = if (selected) c.onPrimary else c.onSurface
+            color = if (selected) c.onPrimary else c.onSurface,
+            maxLines = 1
         )
     }
 }

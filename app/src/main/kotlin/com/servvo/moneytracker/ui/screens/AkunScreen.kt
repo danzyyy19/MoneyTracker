@@ -31,11 +31,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.servvo.moneytracker.domain.AppPalette
 import com.servvo.moneytracker.domain.MoneyCalculator
 import com.servvo.moneytracker.domain.ThemePreference
 import com.servvo.moneytracker.ui.ActiveSheet
 import com.servvo.moneytracker.ui.MoneyTrackerUiState
+import com.servvo.moneytracker.ui.components.BrandLogoMark
 import com.servvo.moneytracker.ui.components.ChevronVector
 import com.servvo.moneytracker.ui.components.EyeVector
 import com.servvo.moneytracker.ui.components.FlatProgressTrack
@@ -65,47 +67,50 @@ fun AkunScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(c.surface),
-        contentPadding = PaddingValues(bottom = 88.dp)
+        contentPadding = PaddingValues(bottom = 20.dp)
     ) {
         item(key = "akun_header") {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(c.headerBg)
-            ) {
-                HeaderWatermark(modifier = Modifier.matchParentSize())
-
-                Column(
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = 16.dp)
-                        .padding(top = 12.dp, bottom = 14.dp)
+                        .background(c.headerBg)
                 ) {
+                    HeaderWatermark(modifier = Modifier.matchParentSize())
+
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(horizontal = 16.dp)
+                            .padding(top = 12.dp, bottom = 14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(
+                        Row(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(8.dp))
-                                .clickable { onOpenSheet(ActiveSheet.EditProfile) }
+                                .clickable { onOpenSheet(ActiveSheet.EditProfile) },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text(
-                                text = state.displayName,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = c.headerFg,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "${state.ledgerSubtitle} · Ketuk untuk ubah",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = c.headerMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            BrandLogoMark(modifier = Modifier.size(34.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = state.displayName,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = c.headerFg,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${state.ledgerSubtitle} · Ketuk untuk ubah",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = c.headerMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                         Box(
                             modifier = Modifier
@@ -116,42 +121,69 @@ fun AkunScreen(
                                 .clickable(onClick = onTogglePrivacy),
                             contentAlignment = Alignment.Center
                         ) {
-                            EyeVector(hidden = state.hideAmounts, color = c.headerFg, modifier = Modifier.size(16.dp))
+                            EyeVector(hidden = state.hideAmounts, color = c.headerFg, modifier = Modifier.size(17.dp))
                         }
                     }
+                }
 
-                    Spacer(Modifier.height(12.dp))
-                    Row(
+                // Overlapping White Asset Summary Card matching Beranda/Riwayat/Catatan
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(c.headerChip)
-                            .border(1.dp, c.headerBorder, RoundedCornerShape(12.dp))
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                            .height(26.dp)
+                            .background(c.headerBg)
+                    )
+
+                    SurfaceCard(
+                        modifier = Modifier.padding(horizontal = 14.dp)
                     ) {
-                        Column {
-                            Text("TOTAL ASET TERDAFTAR", style = MaterialTheme.typography.labelSmall, color = c.headerMuted)
-                            Text(
-                                text = MoneyCalculator.formatMoney(state.totalCashBalance, sym, masked = state.hideAmounts),
-                                style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Bold),
-                                color = c.headerFg
-                            )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "TOTAL ASET TERDAFTAR",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                    color = c.onSurfaceVariant
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = MoneyCalculator.formatMoney(state.totalCashBalance, sym, masked = state.hideAmounts),
+                                    style = MaterialTheme.typography.titleLarge.copy(
+                                        fontFeatureSettings = "tnum",
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = c.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(c.primaryContainer)
+                                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = "${state.accounts.size} Rekening",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = c.onPrimaryContainer
+                                )
+                            }
                         }
-                        Text(
-                            text = "${state.accounts.size} Rekening",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = c.headerArc
-                        )
                     }
                 }
             }
         }
 
         item(key = "accounts_section") {
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                 SectionHeader(
                     title = "Rekening & Dompet",
                     actionLabel = "+ Tambah",
@@ -179,36 +211,43 @@ fun AkunScreen(
                             )
                         }
                     } else {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            state.accounts.forEachIndexed { idx, acc ->
-                                if (idx > 0) HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { onOpenSheet(ActiveSheet.AddOrEditAccount(acc)) }
-                                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = acc.name,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = c.onSurface
-                                        )
-                                        val sub = buildString {
-                                            append(acc.kind.label)
-                                            if (acc.hint.isNotBlank()) append(" · ${acc.hint}")
-                                            append(" · Tab ${acc.shortName}")
-                                        }
-                                        Text(text = sub, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                        state.accounts.forEachIndexed { idx, acc ->
+                            if (idx > 0) HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onOpenSheet(ActiveSheet.AddOrEditAccount(acc)) }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = acc.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = c.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    val sub = buildString {
+                                        append(acc.kind.label)
+                                        if (acc.hint.isNotBlank()) append(" · ${acc.hint}")
+                                        append(" · Tab ${acc.shortName}")
                                     }
                                     Text(
-                                        text = MoneyCalculator.formatMoney(acc.balance, sym, masked = state.hideAmounts),
-                                        style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
-                                        color = c.onSurface
+                                        text = sub,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = c.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
+                                Text(
+                                    text = MoneyCalculator.formatMoney(acc.balance, sym, masked = state.hideAmounts),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                                    color = c.onSurface,
+                                    maxLines = 1
+                                )
                             }
                         }
                     }
@@ -219,8 +258,8 @@ fun AkunScreen(
         item(key = "goals_section") {
             Column(
                 modifier = Modifier
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 12.dp)
+                    .padding(horizontal = 14.dp)
+                    .padding(bottom = 10.dp)
             ) {
                 SectionHeader(
                     title = "Target Tabungan",
@@ -248,39 +287,46 @@ fun AkunScreen(
                             )
                         }
                     } else {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            state.goals.forEachIndexed { idx, goal ->
-                                if (idx > 0) HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { onOpenSheet(ActiveSheet.AddOrEditGoal(goal)) }
-                                        .padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                        state.goals.forEachIndexed { idx, goal ->
+                            if (idx > 0) HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onOpenSheet(ActiveSheet.AddOrEditGoal(goal)) }
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(goal.name, style = MaterialTheme.typography.titleSmall, color = c.onSurface)
-                                            val etaText = if (goal.etaLabel.isNotBlank()) " · ${goal.etaLabel}" else ""
-                                            Text(
-                                                text = "${MoneyCalculator.formatMoney(goal.savedAmount, sym, masked = state.hideAmounts)} / ${MoneyCalculator.formatMoney(goal.targetAmount, sym, masked = state.hideAmounts)}$etaText",
-                                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                                                color = c.onSurfaceVariant
-                                            )
-                                        }
-                                        SecondaryActionButton(
-                                            text = "Setor",
-                                            onClick = { onOpenSheet(ActiveSheet.TopUpGoal(goal)) }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = goal.name,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = c.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        val etaText = if (goal.etaLabel.isNotBlank()) " · ${goal.etaLabel}" else ""
+                                        Text(
+                                            text = "${MoneyCalculator.formatMoney(goal.savedAmount, sym, masked = state.hideAmounts)} / ${MoneyCalculator.formatMoney(goal.targetAmount, sym, masked = state.hideAmounts)}$etaText",
+                                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                            color = c.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
-                                    FlatProgressTrack(
-                                        progress = goal.progressRatio,
-                                        fillColor = if (goal.percentInt >= 100) c.income else c.primary
+                                    SecondaryActionButton(
+                                        text = "Setor",
+                                        onClick = { onOpenSheet(ActiveSheet.TopUpGoal(goal)) }
                                     )
                                 }
+                                FlatProgressTrack(
+                                    progress = goal.progressRatio,
+                                    fillColor = if (goal.percentInt >= 100) c.income else c.primary
+                                )
                             }
                         }
                     }
@@ -291,8 +337,8 @@ fun AkunScreen(
         item(key = "appearance_section") {
             Column(
                 modifier = Modifier
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 12.dp)
+                    .padding(horizontal = 14.dp)
+                    .padding(bottom = 10.dp)
             ) {
                 SectionHeader(title = "Tampilan & Tata Letak")
                 Spacer(Modifier.height(6.dp))
@@ -378,8 +424,8 @@ fun AkunScreen(
         item(key = "settings_section") {
             Column(
                 modifier = Modifier
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 12.dp)
+                    .padding(horizontal = 14.dp)
+                    .padding(bottom = 10.dp)
             ) {
                 SectionHeader(title = "Pengaturan Buku Kas")
                 Spacer(Modifier.height(6.dp))
@@ -468,7 +514,9 @@ private fun SettingClickRow(
             text = title,
             style = MaterialTheme.typography.bodyMedium,
             color = c.onSurface,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -477,7 +525,8 @@ private fun SettingClickRow(
             Text(
                 text = value,
                 style = MaterialTheme.typography.labelMedium,
-                color = c.onSurfaceVariant
+                color = c.onSurfaceVariant,
+                maxLines = 1
             )
             ChevronVector(color = c.onSurfaceVariant, sizeDp = 14.dp)
         }

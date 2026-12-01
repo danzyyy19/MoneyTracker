@@ -10,6 +10,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -27,8 +28,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -374,36 +373,11 @@ fun MoneyTrackerScaffold(
                 )
             }
         },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = { actions.onOpenAddTransaction(TxType.EXPENSE) },
-                containerColor = c.primary,
-                contentColor = c.onPrimary,
-                shape = RoundedCornerShape(13.dp),
-                elevation = FloatingActionButtonDefaults.elevation(
-                    defaultElevation = 3.dp,
-                    pressedElevation = 1.dp
-                ),
-                modifier = Modifier.height(48.dp)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    PlusVector(color = c.onPrimary, modifier = Modifier.size(16.dp))
-                    Text(
-                        text = "Catat",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-        },
         bottomBar = {
             MoneyBottomNavBar(
                 activeTab = state.activeTab,
-                onSelectTab = actions.onSelectTab
+                onSelectTab = actions.onSelectTab,
+                onAddClick = { actions.onOpenAddTransaction(TxType.EXPENSE) }
             )
         }
     ) { innerPadding ->
@@ -500,7 +474,8 @@ fun MoneyTrackerScaffold(
 @Composable
 private fun MoneyBottomNavBar(
     activeTab: MainTab,
-    onSelectTab: (MainTab) -> Unit
+    onSelectTab: (MainTab) -> Unit,
+    onAddClick: () -> Unit
 ) {
     val c = MoneyTheme.colors
     Column(
@@ -513,49 +488,112 @@ private fun MoneyBottomNavBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 64.dp)
+                .heightIn(min = 66.dp)
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            MainTab.entries.forEach { tab ->
-                val active = tab == activeTab
+            NavSlotItem(
+                tab = MainTab.BERANDA,
+                active = activeTab == MainTab.BERANDA,
+                onClick = { onSelectTab(MainTab.BERANDA) },
+                modifier = Modifier.weight(1f)
+            )
+            NavSlotItem(
+                tab = MainTab.RIWAYAT,
+                active = activeTab == MainTab.RIWAYAT,
+                onClick = { onSelectTab(MainTab.RIWAYAT) },
+                modifier = Modifier.weight(1f)
+            )
+
+            // Signature myBCA-style Center Banking Action Pill (eliminates floating FAB collision)
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 58.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onAddClick)
+                    .padding(vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
                 Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 58.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { onSelectTab(tab) },
+                        .width(46.dp)
+                        .height(30.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(c.primary)
+                        .border(1.dp, c.headerArc.copy(alpha = 0.55f), RoundedCornerShape(10.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (active) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .width(34.dp)
-                                .height(2.5.dp)
-                                .background(c.primary)
-                        )
-                    }
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        NavTabVector(tab = tab, active = active, modifier = Modifier.size(21.dp))
-                        Text(
-                            text = tab.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (active) c.primary else c.onSurfaceVariant,
-                            maxLines = 1
-                        )
-                    }
+                    PlusVector(color = c.onPrimary, modifier = Modifier.size(16.dp))
                 }
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = "Catat",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = c.primary,
+                    maxLines = 1
+                )
             }
+
+            NavSlotItem(
+                tab = MainTab.CATATAN,
+                active = activeTab == MainTab.CATATAN,
+                onClick = { onSelectTab(MainTab.CATATAN) },
+                modifier = Modifier.weight(1f)
+            )
+            NavSlotItem(
+                tab = MainTab.AKUN,
+                active = activeTab == MainTab.AKUN,
+                onClick = { onSelectTab(MainTab.AKUN) },
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }
 
-@Preview(showBackground = true, widthDp = 396, heightDp = 816)
+@Composable
+private fun NavSlotItem(
+    tab: MainTab,
+    active: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val c = MoneyTheme.colors
+    Box(
+        modifier = modifier
+            .heightIn(min = 58.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        if (active) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .width(28.dp)
+                    .height(2.5.dp)
+                    .background(c.primary)
+            )
+        }
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            NavTabVector(tab = tab, active = active, modifier = Modifier.size(20.dp))
+            Text(
+                text = tab.label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (active) c.primary else c.onSurfaceVariant,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true, widthDp = 396, heightDp = 860)
 @Composable
 private fun MoneyTrackerEmptyPreview() {
     val today = LocalDate.of(2026, 11, 30)

@@ -1568,11 +1568,19 @@ private fun RecurringBillsSheet(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(bill.title, style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+                        Text(
+                            text = bill.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = c.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                         Text(
                             text = "${bill.dueLabel} · $accName · ${MoneyCalculator.formatMoney(bill.amount, sym)}",
                             style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                            color = c.onSurfaceVariant
+                            color = c.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     if (bill.paid) {
@@ -1756,13 +1764,21 @@ private fun DebtsSheet(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(debt.personName, style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+                        Text(
+                            text = debt.personName,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = c.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                         val typeLabel = if (debt.isReceivable) "Piutang" else "Hutang"
                         val notePart = if (debt.note.isNotBlank()) " · ${debt.note}" else ""
                         Text(
                             text = "$typeLabel · ${MoneyCalculator.formatMoney(debt.amount, sym)}$notePart",
                             style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                            color = if (debt.isReceivable) c.income else c.error
+                            color = if (debt.isReceivable) c.income else c.error,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     SecondaryActionButton(
@@ -2170,8 +2186,10 @@ private fun DetailRow(label: String, value: String) {
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.SemiBold,
             color = c.onSurface,
+            textAlign = TextAlign.End,
             maxLines = 2,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false)
         )
     }
 }
