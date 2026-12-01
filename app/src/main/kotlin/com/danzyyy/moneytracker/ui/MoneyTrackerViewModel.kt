@@ -48,6 +48,7 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.temporal.ChronoUnit
 
 enum class RiwayatTypeFilter(val label: String) {
     SEMUA("Semua"),
@@ -82,7 +83,7 @@ data class OverlayNotification(
 )
 
 data class UpdateUiState(
-    val currentVersionName: String = "2.2.0",
+    val currentVersionName: String = "2.2.1",
     val isChecking: Boolean = false,
     val isDownloading: Boolean = false,
     val downloadProgressPct: Int = 0,
@@ -169,6 +170,7 @@ data class MoneyTrackerUiState(
     val viewedCycleStats: CycleStats = CycleStats(emptyList(), 0L, 0L, 0L, 0L, 0L, 1, 0L, emptyList()),
     val viewedCreditYearMonth: String = YearMonth.now().toString(),
     val cycleOffset: Int = 0,
+    val riwayatSelectedDate: LocalDate? = null,
     val allTransactions: List<TransactionRecord> = emptyList(),
     val filteredRiwayatGroups: List<Pair<String, List<TransactionRecord>>> = emptyList(),
     val riwayatQuery: String = "",
@@ -204,6 +206,8 @@ private data class LocalNavState(
     val activeTab: MainTab = MainTab.BERANDA,
     val selectedPocketId: String = "semua",
     val cycleOffset: Int = 0,
+    val creditMonthOffset: Int = 0,
+    val riwayatSelectedDate: LocalDate? = null,
     val riwayatQuery: String = "",
     val riwayatTypeFilter: RiwayatTypeFilter = RiwayatTypeFilter.SEMUA,
     val riwayatAccountFilter: String = "semua",
@@ -258,11 +262,13 @@ class MoneyTrackerViewModel(
     private var startupUpdateChecked = false
 
     init {
-        val existingApk = updateManager.findAnyCachedApk()
-        if (existingApk != null) {
-            updateStateFlow.value = updateStateFlow.value.copy(
-                downloadedApkPath = existingApk.absolutePath
-            )
+        viewModelScope.launch {
+            val existingApk = updateManager.findValidCachedApkAsync()
+            if (existingApk != null) {
+                updateStateFlow.value = updateStateFlow.value.copy(
+                    downloadedApkPath = existingApk.absolutePath
+                )
+            }
         }
     }
 
@@ -327,7 +333,7 @@ class MoneyTrackerViewModel(
         )
 
         val currentYmKey = YearMonth.from(today).toString()
-        val viewedYmKey = YearMonth.from(today).plusMonths(local.cycleOffset.toLong()).toString()
+        val viewedYmKey = YearMonth.from(today).plusMonths(local.creditMonthOffset.toLong()).toString()
 
         val currentStatements = db.facilities.map { fac ->
             CreditCalculator.buildStatementForFacility(
@@ -363,7 +369,12 @@ class MoneyTrackerViewModel(
         }
 
         val query = local.riwayatQuery.trim().lowercase()
-        val filteredRiwayat = viewedStats.cycleTransactions.filter { tx ->
+        val sourceTxs = if (local.riwayatSelectedDate != null) {
+            db.transactions.filter { MoneyCalculator.toLocalDate(it.occurredAtMillis) == local.riwayatSelectedDate }
+        } else {
+            viewedStats.cycleTransactions
+        }
+        val filteredRiwayat = sourceTxs.filter { tx ->
             val matchAccount = validRiwayatAccount == "semua" ||
                 tx.accountId == validRiwayatAccount ||
                 tx.toAccountId == validRiwayatAccount
@@ -418,6 +429,7 @@ class MoneyTrackerViewModel(
             viewedCycleStats = viewedStats,
             viewedCreditYearMonth = viewedYmKey,
             cycleOffset = local.cycleOffset,
+            riwayatSelectedDate = local.riwayatSelectedDate,
             allTransactions = db.transactions,
             filteredRiwayatGroups = grouped,
             riwayatQuery = local.riwayatQuery,
@@ -639,16 +651,16 @@ class MoneyTrackerViewModel(
     }
 
     fun triggerInstallDownloadedApk() {
-        val currentPath = updateStateFlow.value.downloadedApkPath
-        val resolvedFile = currentPath?.let(::File)?.takeIf { updateManager.isValidMatchingApk(it) }
-            ?: updateManager.findAnyCachedApk()
-        if (resolvedFile == null) {
-            updateStateFlow.value = updateStateFlow.value.copy(downloadedApkPath = null)
-            postNotification(NotifyKind.ERROR, "File Tidak Ditemukan", "Silakan unduh ulang pembaruan.")
-            return
-        }
-        updateStateFlow.value = updateStateFlow.value.copy(downloadedApkPath = resolvedFile.absolutePath)
         viewModelScope.launch {
+            val currentPath = updateStateFlow.value.downloadedApkPath
+            val resolvedFile = currentPath?.let(::File)?.takeIf { updateManager.isValidNewerMatchingApk(it) }
+                ?: updateManager.findValidCachedApkAsync()
+            if (resolvedFile == null) {
+                updateStateFlow.value = updateStateFlow.value.copy(downloadedApkPath = null)
+                postNotification(NotifyKind.ERROR, "File Tidak Ditemukan", "Unduhan belum tersedia atau versi sudah terpasang.")
+                return@launch
+            }
+            updateStateFlow.value = updateStateFlow.value.copy(downloadedApkPath = resolvedFile.absolutePath)
             _events.send(UiEvent.InstallApkFile(resolvedFile.absolutePath))
         }
     }
@@ -666,8 +678,44 @@ class MoneyTrackerViewModel(
     fun selectTab(tab: MainTab) { localState.value = localState.value.copy(activeTab = tab) }
     fun selectPocket(pocketId: String) { localState.value = localState.value.copy(selectedPocketId = pocketId) }
     fun stepCycle(delta: Int) {
-        val next = (localState.value.cycleOffset + delta).coerceIn(-12, 6)
-        localState.value = localState.value.copy(cycleOffset = next)
+        val nextCycle = (localState.value.cycleOffset + delta).coerceIn(-120, 120)
+        val nextCredit = (localState.value.creditMonthOffset + delta).coerceIn(-120, 120)
+        localState.value = localState.value.copy(
+            cycleOffset = nextCycle,
+            creditMonthOffset = nextCredit,
+            riwayatSelectedDate = null
+        )
+    }
+
+    fun selectCyclePeriod(year: Int, month: Int, dayOfMonth: Int?) {
+        val today = LocalDate.now()
+        val targetYm = YearMonth.of(year, month.coerceIn(1, 12))
+        val startDay = uiState.value.cycleStartDay
+        if (dayOfMonth != null) {
+            val pickedDate = targetYm.atDay(dayOfMonth.coerceIn(1, targetYm.lengthOfMonth()))
+            val offset = MoneyCalculator.computeOffsetForDate(today, startDay, pickedDate).coerceIn(-120, 120)
+            localState.value = localState.value.copy(
+                cycleOffset = offset,
+                riwayatSelectedDate = pickedDate
+            )
+        } else {
+            val offset = MoneyCalculator.computeOffsetForYearMonth(today, startDay, targetYm).coerceIn(-120, 120)
+            localState.value = localState.value.copy(
+                cycleOffset = offset,
+                riwayatSelectedDate = null
+            )
+        }
+    }
+
+    fun clearRiwayatSelectedDate() {
+        localState.value = localState.value.copy(riwayatSelectedDate = null)
+    }
+
+    fun selectCreditMonth(year: Int, month: Int) {
+        val todayYm = YearMonth.from(LocalDate.now())
+        val targetYm = YearMonth.of(year, month.coerceIn(1, 12))
+        val offset = ChronoUnit.MONTHS.between(todayYm, targetYm).toInt().coerceIn(-120, 120)
+        localState.value = localState.value.copy(creditMonthOffset = offset)
     }
     fun updateRiwayatQuery(query: String) { localState.value = localState.value.copy(riwayatQuery = query) }
     fun selectRiwayatType(filter: RiwayatTypeFilter) { localState.value = localState.value.copy(riwayatTypeFilter = filter) }

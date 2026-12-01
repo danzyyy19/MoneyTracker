@@ -14,7 +14,7 @@ Aplikasi manajemen keuangan pribadi lengkap untuk Android berbasis **Kotlin** da
 
 Unduh berkas installer Android (`.apk` release bertanda tangan) langsung dari halaman [**GitHub Releases**](https://github.com/danzyyy19/MoneyTracker/releases/latest), atau aktifkan **Cek & Unduh Pembaruan Otomatis** langsung dari tab **Akun** di dalam aplikasi.
 
-- **Versi Terbaru**: `v2.2.0` (`versionCode = 7`)
+- **Versi Terbaru**: `v2.2.1` (`versionCode = 8`)
 - **Minimum Android**: Android 8.0 Oreo (API 26)
 - **Target SDK**: Android 15 (API 35)
 - **Penyimpanan**: Lokal di perangkat menggunakan SQLite (**Room 2.7.0**, skema v4 dengan migrasi non-destruktif) dan **DataStore Preferences**.
@@ -23,9 +23,9 @@ Unduh berkas installer Android (`.apk` release bertanda tangan) langsung dari ha
 
 ## Tangkapan Layar
 
-| Tampilan Awal (Kosong, Tanpa Data Demo) | Beranda Utama & Notifikasi Overlay | Cicilan Kartu Kredit, PayLater & Loan |
-| :---: | :---: | :---: |
-| <img src="docs/screenshots/01-beranda-awal.png" width="240" alt="Tampilan Awal MoneyTracker"/> | <img src="docs/screenshots/02-beranda-ringkasan.png" width="240" alt="Beranda Utama MoneyTracker"/> | <img src="docs/screenshots/03-cicilan-kartu.png" width="240" alt="Cicilan Kartu Kredit dan PayLater"/> |
+| Tampilan Awal (Kosong, Tanpa Data Demo) | Beranda Utama & Notifikasi Overlay | Cicilan Kartu Kredit, PayLater & Loan | Pemilih Tahun, Bulan & Hari |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/01-beranda-awal.png" width="200" alt="Tampilan Awal MoneyTracker"/> | <img src="docs/screenshots/02-beranda-ringkasan.png" width="200" alt="Beranda Utama MoneyTracker"/> | <img src="docs/screenshots/03-cicilan-kartu.png" width="200" alt="Cicilan Kartu Kredit dan PayLater"/> | <img src="docs/screenshots/08-pemilih-periode.png" width="200" alt="Pemilih Tahun Bulan dan Hari"/> |
 
 | Riwayat Mutasi & Filter Cicilan | Analisis Arus Kas & Komposisi | Akun, Buku Panduan & Update Otomatis | Tema Gelap (`Kopi`) |
 | :---: | :---: | :---: | :---: |
@@ -73,9 +73,10 @@ Unduh berkas installer Android (`.apk` release bertanda tangan) langsung dari ha
 app/src/main/kotlin/com/danzyyy/moneytracker/
 ├── domain/          # Model, MoneyCalculator, CreditCalculator, BackupSerializer, AppUpdateParser
 ├── data/
-│   ├── local/       # Entitas, DAO, MoneyTrackerDatabase (Room v3), AppPreferences (DataStore)
-│   ├── AppUpdateManager.kt  # Pemeriksa rilis & pengunduh APK FileProvider
-│   └── MoneyRepository.kt   # Transaksi atomik kas, kartu kredit, Loan on App & backup
+│   ├── local/       # Entitas, DAO, MoneyTrackerDatabase (Room v4), AppPreferences (DataStore)
+│   ├── AppUpdateManager.kt        # Pemeriksa rilis & pengunduh APK FileProvider
+│   ├── MoneyUpdateReplacedReceiver.kt # Pembersih cache installer pasca-pembaruan
+│   └── MoneyRepository.kt         # Transaksi atomik kas, kartu kredit, Loan on App & backup
 └── ui/
     ├── theme/       # Token warna 4 palet & tipografi perbankan tegas (tnum)
     ├── components/  # CustomVectors, BankingControls, NumberFormatting, ActionOverlayBanner, ManualBookSheet, Sheets & CreditSheets

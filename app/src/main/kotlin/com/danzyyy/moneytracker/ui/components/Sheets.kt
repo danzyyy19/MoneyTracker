@@ -23,8 +23,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -35,7 +33,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -75,7 +72,6 @@ import com.danzyyy.moneytracker.ui.theme.MoneyTheme
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
-import java.time.ZoneOffset
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -719,26 +715,23 @@ private fun AddOrEditTransactionSheet(
     }
 
     if (showDatePicker) {
-        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = occurredMillis)
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    datePickerState.selectedDateMillis?.let { utcMillis ->
-                        val pickedDate = Instant.ofEpochMilli(utcMillis).atZone(ZoneOffset.UTC).toLocalDate()
-                        occurredMillis = pickedDate.atTime(LocalTime.now()).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                    }
-                    showDatePicker = false
-                }) {
-                    Text("Pilih")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("Batal") }
+        val currentPickedDate = MoneyCalculator.toLocalDate(occurredMillis)
+        YearMonthDayPickerDialog(
+            title = "Pilih Tanggal Transaksi",
+            initialYear = currentPickedDate.year,
+            initialMonth = currentPickedDate.monthValue,
+            initialDay = currentPickedDate.dayOfMonth,
+            includeDayPicker = true,
+            allowAllDaysOption = false,
+            onDismiss = { showDatePicker = false },
+            onConfirm = { yr, mo, day ->
+                val safeDay = (day ?: currentPickedDate.dayOfMonth)
+                    .coerceIn(1, java.time.YearMonth.of(yr, mo).lengthOfMonth())
+                val pickedDate = java.time.LocalDate.of(yr, mo, safeDay)
+                occurredMillis = pickedDate.atTime(LocalTime.now()).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                showDatePicker = false
             }
-        ) {
-            DatePicker(state = datePickerState)
-        }
+        )
     }
 
     Spacer(Modifier.height(16.dp))

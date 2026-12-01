@@ -26,6 +26,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,6 +49,7 @@ import com.danzyyy.moneytracker.ui.MoneyTrackerUiState
 import com.danzyyy.moneytracker.ui.components.ChevronVector
 import com.danzyyy.moneytracker.ui.components.CreditFacilityVector
 import com.danzyyy.moneytracker.ui.components.FlatProgressTrack
+import com.danzyyy.moneytracker.ui.components.HeaderPeriodDropdownPill
 import com.danzyyy.moneytracker.ui.components.HeaderWatermark
 import com.danzyyy.moneytracker.ui.components.PlusVector
 import com.danzyyy.moneytracker.ui.components.PrimaryActionButton
@@ -52,12 +57,13 @@ import com.danzyyy.moneytracker.ui.components.QuickActionVector
 import com.danzyyy.moneytracker.ui.components.SecondaryActionButton
 import com.danzyyy.moneytracker.ui.components.SectionBand
 import com.danzyyy.moneytracker.ui.components.SectionHeader
+import com.danzyyy.moneytracker.ui.components.YearMonthDayPickerDialog
 import com.danzyyy.moneytracker.ui.theme.MoneyTheme
 
 @Composable
 fun CicilanScreen(
     state: MoneyTrackerUiState,
-    onStepCycle: (Int) -> Unit,
+    onSelectMonthYear: (year: Int, month: Int) -> Unit,
     onAddFacility: (CreditFacilityKind) -> Unit,
     onEditFacility: (CreditFacility) -> Unit,
     onOpenFacilityDetail: (String) -> Unit,
@@ -70,6 +76,22 @@ fun CicilanScreen(
     val c = MoneyTheme.colors
     val sym = state.currencySymbol
     val viewedMonthLabel = CreditCalculator.formatYearMonthLabel(state.viewedCreditYearMonth)
+    var showMonthPicker by remember { mutableStateOf(false) }
+
+    if (showMonthPicker) {
+        val currentYm = CreditCalculator.parseYearMonth(state.viewedCreditYearMonth)
+        YearMonthDayPickerDialog(
+            title = "Pilih Tahun & Bulan Tagihan",
+            initialYear = currentYm.year,
+            initialMonth = currentYm.monthValue,
+            includeDayPicker = false,
+            onDismiss = { showMonthPicker = false },
+            onConfirm = { yr, mo, _ ->
+                showMonthPicker = false
+                onSelectMonthYear(yr, mo)
+            }
+        )
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -114,43 +136,10 @@ fun CicilanScreen(
                             )
                         }
 
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .background(c.headerChip)
-                                    .border(1.dp, c.headerBorder, RoundedCornerShape(9.dp))
-                                    .clickable { onStepCycle(-1) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                ChevronVector(color = c.headerFg, pointingLeft = true, sizeDp = 14.dp)
-                            }
-                            Text(
-                                text = viewedMonthLabel,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = c.headerFg,
-                                modifier = Modifier.padding(horizontal = 4.dp)
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .background(c.headerChip)
-                                    .border(1.dp, c.headerBorder, RoundedCornerShape(9.dp))
-                                    .clickable(enabled = state.cycleOffset < 6) { onStepCycle(1) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                ChevronVector(
-                                    color = if (state.cycleOffset < 6) c.headerFg else c.headerMuted.copy(alpha = 0.35f),
-                                    pointingLeft = false,
-                                    sizeDp = 14.dp
-                                )
-                            }
-                        }
+                        HeaderPeriodDropdownPill(
+                            label = viewedMonthLabel,
+                            onClick = { showMonthPicker = true }
+                        )
                     }
 
                     // Summary Panel

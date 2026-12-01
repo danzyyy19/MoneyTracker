@@ -29,6 +29,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,8 +45,8 @@ import com.danzyyy.moneytracker.domain.MoneyCalculator
 import com.danzyyy.moneytracker.domain.TransactionRecord
 import com.danzyyy.moneytracker.ui.MoneyTrackerUiState
 import com.danzyyy.moneytracker.ui.RiwayatTypeFilter
-import com.danzyyy.moneytracker.ui.components.ChevronVector
 import com.danzyyy.moneytracker.ui.components.CloseVector
+import com.danzyyy.moneytracker.ui.components.HeaderPeriodDropdownPill
 import com.danzyyy.moneytracker.ui.components.HeaderWatermark
 import com.danzyyy.moneytracker.ui.components.PrimaryActionButton
 import com.danzyyy.moneytracker.ui.components.SearchVector
@@ -50,12 +54,14 @@ import com.danzyyy.moneytracker.ui.components.SecondaryActionButton
 import com.danzyyy.moneytracker.ui.components.SectionBand
 import com.danzyyy.moneytracker.ui.components.SegmentedToggleRow
 import com.danzyyy.moneytracker.ui.components.TransactionRow
+import com.danzyyy.moneytracker.ui.components.YearMonthDayPickerDialog
 import com.danzyyy.moneytracker.ui.theme.MoneyTheme
 
 @Composable
 fun RiwayatScreen(
     state: MoneyTrackerUiState,
-    onStepCycle: (Int) -> Unit,
+    onSelectPeriod: (year: Int, month: Int, dayOfMonth: Int?) -> Unit,
+    onClearSelectedDate: () -> Unit,
     onUpdateQuery: (String) -> Unit,
     onSelectType: (RiwayatTypeFilter) -> Unit,
     onSelectAccount: (String) -> Unit,
@@ -66,6 +72,28 @@ fun RiwayatScreen(
 ) {
     val c = MoneyTheme.colors
     val sym = state.currencySymbol
+    var showPeriodPicker by remember { mutableStateOf(false) }
+
+    val activePeriodLabel = state.riwayatSelectedDate
+        ?.let { MoneyCalculator.formatFullDate(it) }
+        ?: state.activeCycle.titleLabel
+
+    if (showPeriodPicker) {
+        val anchorDate = state.riwayatSelectedDate ?: state.activeCycle.startDate
+        YearMonthDayPickerDialog(
+            title = "Pilih Tahun, Bulan & Hari",
+            initialYear = anchorDate.year,
+            initialMonth = anchorDate.monthValue,
+            initialDay = state.riwayatSelectedDate?.dayOfMonth,
+            includeDayPicker = true,
+            allowAllDaysOption = true,
+            onDismiss = { showPeriodPicker = false },
+            onConfirm = { yr, mo, day ->
+                showPeriodPicker = false
+                onSelectPeriod(yr, mo, day)
+            }
+        )
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -101,49 +129,17 @@ fun RiwayatScreen(
                                 color = c.headerFg
                             )
                             Text(
-                                text = state.activeCycle.rangeLabel,
+                                text = state.riwayatSelectedDate?.let { "Filter tanggal: ${MoneyCalculator.formatFullDate(it)}" }
+                                    ?: state.activeCycle.rangeLabel,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = c.headerMuted
                             )
                         }
 
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .background(c.headerChip)
-                                    .border(1.dp, c.headerBorder, RoundedCornerShape(9.dp))
-                                    .clickable { onStepCycle(-1) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                ChevronVector(color = c.headerFg, pointingLeft = true, sizeDp = 14.dp)
-                            }
-                            Text(
-                                text = state.activeCycle.titleLabel,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = c.headerFg,
-                                modifier = Modifier.padding(horizontal = 4.dp)
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .background(c.headerChip)
-                                    .border(1.dp, c.headerBorder, RoundedCornerShape(9.dp))
-                                    .clickable(enabled = state.cycleOffset < 6) { onStepCycle(1) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                ChevronVector(
-                                    color = if (state.cycleOffset < 6) c.headerFg else c.headerMuted.copy(alpha = 0.35f),
-                                    pointingLeft = false,
-                                    sizeDp = 14.dp
-                                )
-                            }
-                        }
+                        HeaderPeriodDropdownPill(
+                            label = activePeriodLabel,
+                            onClick = { showPeriodPicker = true }
+                        )
                     }
 
                     Row(
@@ -252,13 +248,20 @@ fun RiwayatScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                if (state.accounts.isNotEmpty() || state.categories.isNotEmpty()) {
+                if (state.riwayatSelectedDate != null || state.accounts.isNotEmpty() || state.categories.isNotEmpty()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        state.riwayatSelectedDate?.let { d ->
+                            FilterTagChip(
+                                label = "${MoneyCalculator.formatFullDate(d)} ×",
+                                selected = true,
+                                onClick = onClearSelectedDate
+                            )
+                        }
                         FilterTagChip(
                             label = "Semua Rekening",
                             selected = state.riwayatAccountFilter == "semua",

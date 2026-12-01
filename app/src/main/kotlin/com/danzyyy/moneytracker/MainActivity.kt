@@ -115,6 +115,9 @@ data class MoneyActions(
     val onOpenAddTransaction: (TxType) -> Unit = {},
     val onOpenAddCreditPlan: (CreditPlanKind) -> Unit = {},
     val onStepCycle: (Int) -> Unit = {},
+    val onSelectCyclePeriod: (Int, Int, Int?) -> Unit = { _, _, _ -> },
+    val onClearRiwayatDate: () -> Unit = {},
+    val onSelectCreditMonth: (Int, Int) -> Unit = { _, _ -> },
     val onUpdateQuery: (String) -> Unit = {},
     val onSelectRiwayatType: (RiwayatTypeFilter) -> Unit = {},
     val onSelectRiwayatAccount: (String) -> Unit = {},
@@ -206,12 +209,27 @@ class MainActivity : FragmentActivity() {
             var suppressRelock by remember { mutableStateOf(false) }
             var pendingBackupJson by remember { mutableStateOf<String?>(null) }
             val uiScope = rememberCoroutineScope()
+            var activeFallbackPath by remember { mutableStateOf<String?>(null) }
 
+            lateinit var apkInstallerLauncherRef: androidx.activity.result.ActivityResultLauncher<Intent>
             lateinit var installPermissionLauncherRef: androidx.activity.result.ActivityResultLauncher<Intent>
 
             fun launchApkInstall(apkPath: String) {
                 uiScope.launch {
-                    when (val res = app.updateManager.startInstallSession(apkPath)) {
+                    when (val res = app.updateManager.prepareInstall(apkPath)) {
+                        is InstallLaunchResult.ViewIntent -> {
+                            suppressRelock = true
+                            activeFallbackPath = apkPath
+                            runCatching {
+                                apkInstallerLauncherRef.launch(res.intent)
+                            }.onFailure {
+                                when (val fallback = app.updateManager.startFallbackInstallSession(apkPath)) {
+                                    InstallLaunchResult.SessionStarted -> suppressRelock = true
+                                    is InstallLaunchResult.Error -> vm.notifyError("Pemasangan Gagal", fallback.message)
+                                    else -> Unit
+                                }
+                            }
+                        }
                         InstallLaunchResult.SessionStarted -> {
                             suppressRelock = true
                         }
@@ -224,26 +242,37 @@ class MainActivity : FragmentActivity() {
                             )
                         }
                         is InstallLaunchResult.Error -> {
-                            val f = File(apkPath)
-                            if (app.updateManager.isValidMatchingApk(f)) {
-                                suppressRelock = true
-                                runCatching {
-                                    startActivity(app.updateManager.buildFallbackViewApkIntent(f))
-                                }.onFailure {
-                                    vm.notifyError("Pemasangan Gagal", res.message)
-                                }
-                            } else {
-                                vm.notifyError("Pemasangan Gagal", res.message)
-                            }
+                            vm.notifyError("Pemasangan Gagal", res.message)
                         }
                     }
                 }
             }
 
+            val apkInstallerLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.StartActivityForResult()
+            ) { result ->
+                val attemptedPath = activeFallbackPath
+                activeFallbackPath = null
+                if (result.resultCode == RESULT_OK) {
+                    vm.onApkInstallCompleted(true, null)
+                } else if (result.resultCode == RESULT_CANCELED) {
+                    vm.notifyInfo("Pemasangan Belum Selesai", "Tekan Pasang pada dialog sistem untuk memperbarui.")
+                } else if (attemptedPath != null) {
+                    uiScope.launch {
+                        when (val fallback = app.updateManager.startFallbackInstallSession(attemptedPath)) {
+                            InstallLaunchResult.SessionStarted -> suppressRelock = true
+                            is InstallLaunchResult.Error -> vm.onApkInstallCompleted(false, fallback.message)
+                            else -> Unit
+                        }
+                    }
+                }
+            }
+            apkInstallerLauncherRef = apkInstallerLauncher
+
             val installPermissionLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.StartActivityForResult()
             ) {
-                val pendingPath = app.updateManager.getPendingInstallPath() ?: return@rememberLauncherForActivityResult
+                val pendingPath = app.updateManager.consumePendingInstallPath() ?: return@rememberLauncherForActivityResult
                 if (app.updateManager.canRequestPackageInstalls()) {
                     launchApkInstall(pendingPath)
                 } else {
@@ -363,8 +392,12 @@ class MainActivity : FragmentActivity() {
                         }
                         Lifecycle.Event.ON_RESUME -> {
                             suppressRelock = false
-                            val pendingPath = app.updateManager.getPendingInstallPath()
-                            if (pendingPath != null && app.updateManager.canRequestPackageInstalls()) {
+                            val pendingPath = if (app.updateManager.canRequestPackageInstalls()) {
+                                app.updateManager.consumePendingInstallPath()
+                            } else {
+                                null
+                            }
+                            if (pendingPath != null) {
                                 launchApkInstall(pendingPath)
                             }
                         }
@@ -438,6 +471,9 @@ class MainActivity : FragmentActivity() {
                     onOpenAddTransaction = vm::openAddTransactionOrAccount,
                     onOpenAddCreditPlan = vm::openAddCreditPlanOrFacility,
                     onStepCycle = vm::stepCycle,
+                    onSelectCyclePeriod = vm::selectCyclePeriod,
+                    onClearRiwayatDate = vm::clearRiwayatSelectedDate,
+                    onSelectCreditMonth = vm::selectCreditMonth,
                     onUpdateQuery = vm::updateRiwayatQuery,
                     onSelectRiwayatType = vm::selectRiwayatType,
                     onSelectRiwayatAccount = vm::selectRiwayatAccount,
@@ -511,41 +547,47 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun canAuthenticateWithBiometrics(): Boolean {
-        val manager = BiometricManager.from(this)
-        val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or
-            BiometricManager.Authenticators.DEVICE_CREDENTIAL
-        return manager.canAuthenticate(authenticators) == BiometricManager.BIOMETRIC_SUCCESS
+        return runCatching {
+            val manager = BiometricManager.from(this)
+            val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                BiometricManager.Authenticators.DEVICE_CREDENTIAL
+            manager.canAuthenticate(authenticators) == BiometricManager.BIOMETRIC_SUCCESS
+        }.getOrDefault(false)
     }
 
     private fun launchBiometricPrompt(onSuccess: () -> Unit) {
-        val executor = ContextCompat.getMainExecutor(this)
-        val prompt = BiometricPrompt(
-            this,
-            executor,
-            object : BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                    onSuccess()
+        runCatching {
+            val executor = ContextCompat.getMainExecutor(this)
+            val prompt = BiometricPrompt(
+                this,
+                executor,
+                object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                        onSuccess()
+                    }
                 }
-            }
-        )
-        val info = BiometricPrompt.PromptInfo.Builder()
-            .setTitle("Buka MoneyTracker")
-            .setSubtitle("Konfirmasi identitas untuk membuka catatan kas Anda")
-            .setAllowedAuthenticators(
-                BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                    BiometricManager.Authenticators.DEVICE_CREDENTIAL
             )
-            .build()
-        prompt.authenticate(info)
+            val info = BiometricPrompt.PromptInfo.Builder()
+                .setTitle("Buka MoneyTracker")
+                .setSubtitle("Konfirmasi identitas untuk membuka catatan kas Anda")
+                .setAllowedAuthenticators(
+                    BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                        BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                )
+                .build()
+            prompt.authenticate(info)
+        }
     }
 
     private fun shareCsvText(csv: String) {
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/csv"
-            putExtra(Intent.EXTRA_SUBJECT, "Mutasi MoneyTracker")
-            putExtra(Intent.EXTRA_TEXT, csv)
+        runCatching {
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/csv"
+                putExtra(Intent.EXTRA_SUBJECT, "Mutasi MoneyTracker")
+                putExtra(Intent.EXTRA_TEXT, csv)
+            }
+            startActivity(Intent.createChooser(intent, "Ekspor Mutasi CSV"))
         }
-        startActivity(Intent.createChooser(intent, "Ekspor Mutasi CSV"))
     }
 }
 
@@ -630,7 +672,8 @@ fun MoneyTrackerScaffold(
                     )
                     MainTab.RIWAYAT -> RiwayatScreen(
                         state = state,
-                        onStepCycle = actions.onStepCycle,
+                        onSelectPeriod = actions.onSelectCyclePeriod,
+                        onClearSelectedDate = actions.onClearRiwayatDate,
                         onUpdateQuery = actions.onUpdateQuery,
                         onSelectType = actions.onSelectRiwayatType,
                         onSelectAccount = actions.onSelectRiwayatAccount,
@@ -641,7 +684,7 @@ fun MoneyTrackerScaffold(
                     )
                     MainTab.CICILAN -> CicilanScreen(
                         state = state,
-                        onStepCycle = actions.onStepCycle,
+                        onSelectMonthYear = actions.onSelectCreditMonth,
                         onAddFacility = { kind -> actions.onOpenSheet(ActiveSheet.AddOrEditFacility(null, kind)) },
                         onEditFacility = { fac -> actions.onOpenSheet(ActiveSheet.AddOrEditFacility(fac, fac.kind)) },
                         onOpenFacilityDetail = { facId -> actions.onOpenSheet(ActiveSheet.FacilityDetail(facId)) },
@@ -663,7 +706,7 @@ fun MoneyTrackerScaffold(
                         state = state,
                         onSelectChartMode = actions.onSelectChartMode,
                         onSelectBar = actions.onSelectBar,
-                        onStepCycle = actions.onStepCycle,
+                        onSelectPeriod = actions.onSelectCyclePeriod,
                         onEditBudget = { env -> actions.onOpenSheet(ActiveSheet.EditBudget(env)) },
                         onManageCategories = { actions.onOpenSheet(ActiveSheet.ManageCategories) },
                         onAddCategory = {

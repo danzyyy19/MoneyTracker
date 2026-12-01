@@ -29,6 +29,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,13 +51,14 @@ import com.danzyyy.moneytracker.domain.MoneyCalculator
 import com.danzyyy.moneytracker.ui.ChartPeriodMode
 import com.danzyyy.moneytracker.ui.MoneyTrackerUiState
 import com.danzyyy.moneytracker.ui.components.CategoryVector
-import com.danzyyy.moneytracker.ui.components.ChevronVector
 import com.danzyyy.moneytracker.ui.components.FlatProgressTrack
+import com.danzyyy.moneytracker.ui.components.HeaderPeriodDropdownPill
 import com.danzyyy.moneytracker.ui.components.HeaderWatermark
 import com.danzyyy.moneytracker.ui.components.SecondaryActionButton
 import com.danzyyy.moneytracker.ui.components.SectionBand
 import com.danzyyy.moneytracker.ui.components.SectionHeader
 import com.danzyyy.moneytracker.ui.components.SegmentedToggleRow
+import com.danzyyy.moneytracker.ui.components.YearMonthDayPickerDialog
 import com.danzyyy.moneytracker.ui.theme.MoneyTheme
 import kotlin.math.max
 
@@ -62,7 +67,7 @@ fun CatatanScreen(
     state: MoneyTrackerUiState,
     onSelectChartMode: (ChartPeriodMode) -> Unit,
     onSelectBar: (Int) -> Unit,
-    onStepCycle: (Int) -> Unit,
+    onSelectPeriod: (year: Int, month: Int, dayOfMonth: Int?) -> Unit,
     onEditBudget: (BudgetEnvelope) -> Unit,
     onManageCategories: () -> Unit,
     onAddCategory: () -> Unit
@@ -71,6 +76,24 @@ fun CatatanScreen(
     val sym = state.currencySymbol
     val stats = state.viewedCycleStats
     val dailyExpenseOnly = (stats.totalExpense - stats.installmentExpense).coerceAtLeast(0L)
+    var showPeriodPicker by remember { mutableStateOf(false) }
+
+    if (showPeriodPicker) {
+        val anchorDate = state.riwayatSelectedDate ?: state.activeCycle.startDate
+        YearMonthDayPickerDialog(
+            title = "Pilih Periode Analisis",
+            initialYear = anchorDate.year,
+            initialMonth = anchorDate.monthValue,
+            initialDay = state.riwayatSelectedDate?.dayOfMonth,
+            includeDayPicker = true,
+            allowAllDaysOption = true,
+            onDismiss = { showPeriodPicker = false },
+            onConfirm = { yr, mo, day ->
+                showPeriodPicker = false
+                onSelectPeriod(yr, mo, day)
+            }
+        )
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -115,43 +138,10 @@ fun CatatanScreen(
                             )
                         }
 
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .background(c.headerChip)
-                                    .border(1.dp, c.headerBorder, RoundedCornerShape(9.dp))
-                                    .clickable(enabled = state.cycleOffset > -12) { onStepCycle(-1) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                ChevronVector(color = c.headerFg, pointingLeft = true, sizeDp = 15.dp)
-                            }
-                            Text(
-                                text = state.activeCycle.titleLabel,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = c.headerFg
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .background(c.headerChip)
-                                    .border(1.dp, c.headerBorder, RoundedCornerShape(9.dp))
-                                    .clickable(enabled = state.cycleOffset < 6) { onStepCycle(1) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                ChevronVector(
-                                    color = if (state.cycleOffset < 6) c.headerFg else c.headerMuted.copy(alpha = 0.4f),
-                                    pointingLeft = false,
-                                    sizeDp = 15.dp
-                                )
-                            }
-                        }
+                        HeaderPeriodDropdownPill(
+                            label = state.activeCycle.titleLabel,
+                            onClick = { showPeriodPicker = true }
+                        )
                     }
 
                     // 3-Column Metrics: Arus Kas Bersih | Pengeluaran Cicilan | Sisa Pagu

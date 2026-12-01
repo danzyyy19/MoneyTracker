@@ -131,6 +131,39 @@ object MoneyCalculator {
         )
     }
 
+    fun computeOffsetForYearMonth(
+        referenceDate: LocalDate,
+        cycleStartDay: Int,
+        targetMonth: YearMonth
+    ): Int {
+        val safeStart = cycleStartDay.coerceIn(1, 28)
+        val anchor = if (safeStart == 1 || referenceDate.dayOfMonth >= safeStart) {
+            YearMonth.from(referenceDate)
+        } else {
+            YearMonth.from(referenceDate).minusMonths(1)
+        }
+        return ChronoUnit.MONTHS.between(anchor, targetMonth).toInt()
+    }
+
+    fun computeOffsetForDate(
+        referenceDate: LocalDate,
+        cycleStartDay: Int,
+        targetDate: LocalDate
+    ): Int {
+        val safeStart = cycleStartDay.coerceIn(1, 28)
+        val anchor = if (safeStart == 1 || referenceDate.dayOfMonth >= safeStart) {
+            YearMonth.from(referenceDate)
+        } else {
+            YearMonth.from(referenceDate).minusMonths(1)
+        }
+        val targetAnchor = if (safeStart == 1 || targetDate.dayOfMonth >= safeStart) {
+            YearMonth.from(targetDate)
+        } else {
+            YearMonth.from(targetDate).minusMonths(1)
+        }
+        return ChronoUnit.MONTHS.between(anchor, targetAnchor).toInt()
+    }
+
     fun computeCycleStats(
         allTransactions: List<TransactionRecord>,
         categories: List<CategoryItem>,

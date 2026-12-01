@@ -6,10 +6,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import androidx.core.content.pm.PackageInfoCompat
 import com.danzyyy.moneytracker.BuildConfig
 import com.danzyyy.moneytracker.domain.AppReleaseInfo
 import com.danzyyy.moneytracker.domain.AppUpdateParser
@@ -33,6 +35,7 @@ sealed interface ApkDownloadResult {
 }
 
 sealed interface InstallLaunchResult {
+    data class ViewIntent(val intent: Intent) : InstallLaunchResult
     data object SessionStarted : InstallLaunchResult
     data class NeedPermission(val permissionIntent: Intent) : InstallLaunchResult
     data class Error(val message: String) : InstallLaunchResult
@@ -61,7 +64,7 @@ class AppUpdateManager(private val context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 context.packageManager.getPackageArchiveInfo(
                     apkPath,
-                    android.content.pm.PackageManager.PackageInfoFlags.of(0L)
+                    PackageManager.PackageInfoFlags.of(0L)
                 )
             } else {
                 @Suppress("DEPRECATION")
@@ -70,10 +73,12 @@ class AppUpdateManager(private val context: Context) {
         }.getOrNull()
     }
 
-    fun isValidMatchingApk(apkFile: File): Boolean {
+    fun isValidNewerMatchingApk(apkFile: File): Boolean {
         if (!apkFile.exists() || apkFile.length() < 100_000L) return false
         val info = getPackageArchiveInfoCompat(apkFile.absolutePath) ?: return false
-        return info.packageName == context.packageName
+        if (info.packageName != context.packageName) return false
+        val archiveVersionCode = PackageInfoCompat.getLongVersionCode(info)
+        return archiveVersionCode > currentVersionCode.toLong()
     }
 
     fun validateApkForInstall(apkFile: File): String? {
@@ -84,6 +89,10 @@ class AppUpdateManager(private val context: Context) {
             ?: return "File APK tidak valid atau unduhan belum lengkap."
         if (info.packageName != context.packageName) {
             return "Paket APK (${info.packageName}) berbeda dengan aplikasi terpasang (${context.packageName}). Unduh rilis yang sesuai."
+        }
+        val archiveVersionCode = PackageInfoCompat.getLongVersionCode(info)
+        if (archiveVersionCode <= currentVersionCode.toLong()) {
+            return "APK versi ini (${info.versionName ?: archiveVersionCode}) tidak lebih baru dari versi terpasang ($currentVersionName)."
         }
         return null
     }
@@ -113,7 +122,7 @@ class AppUpdateManager(private val context: Context) {
             } else {
                 UpdateCheckResult.UpToDate(currentVersionName)
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             UpdateCheckResult.Error("Tidak dapat memeriksa pembaruan. Periksa koneksi internet.")
         }
     }
@@ -129,13 +138,14 @@ class AppUpdateManager(private val context: Context) {
             if (!exists()) mkdirs()
         }
         updatesDir.listFiles()?.forEach { old ->
-            if (old.isFile && old.name.endsWith(".apk")) old.delete()
+            if (old.isFile && (old.name.endsWith(".apk") || old.name.endsWith(".part"))) {
+                old.delete()
+            }
         }
 
         val safeTag = release.tagName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
         val targetFile = File(updatesDir, "MoneyTracker-$safeTag.apk")
         val tempFile = File(updatesDir, "MoneyTracker-$safeTag.apk.part")
-        if (tempFile.exists()) tempFile.delete()
 
         var conn: HttpURLConnection? = null
         try {
@@ -214,7 +224,7 @@ class AppUpdateManager(private val context: Context) {
 
             onProgress(100)
             ApkDownloadResult.Success(targetFile)
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             tempFile.delete()
             ApkDownloadResult.Error("Unduhan terputus. Pastikan koneksi internet stabil.")
         } finally {
@@ -225,28 +235,53 @@ class AppUpdateManager(private val context: Context) {
     fun getExistingCachedApk(tagName: String): File? {
         val safeTag = tagName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
         val file = File(File(context.cacheDir, "updates"), "MoneyTracker-$safeTag.apk")
-        return if (isValidMatchingApk(file)) file else {
+        return if (isValidNewerMatchingApk(file)) {
+            file
+        } else {
             if (file.exists()) file.delete()
             null
         }
     }
 
-    fun findAnyCachedApk(): File? {
+    suspend fun findValidCachedApkAsync(): File? = withContext(Dispatchers.IO) {
         val dir = File(context.cacheDir, "updates")
-        if (!dir.exists()) return null
-        return dir.listFiles()
-            ?.filter { it.isFile && it.name.endsWith(".apk") && isValidMatchingApk(it) }
-            ?.maxByOrNull { it.lastModified() }
+        if (!dir.exists()) return@withContext null
+        val files = dir.listFiles().orEmpty()
+        var best: File? = null
+        for (f in files) {
+            if (!f.isFile || !f.name.endsWith(".apk")) continue
+            if (isValidNewerMatchingApk(f)) {
+                if (best == null || f.lastModified() > best.lastModified()) {
+                    best = f
+                }
+            } else {
+                f.delete()
+            }
+        }
+        best
+    }
+
+    fun clearCachedApksAndPendingState() {
+        runCatching {
+            File(context.cacheDir, "updates").listFiles()?.forEach { f ->
+                if (f.isFile) f.delete()
+            }
+        }
+        savePendingInstallPath(null)
     }
 
     fun savePendingInstallPath(path: String?) {
         updaterPrefs.edit().apply {
             if (path.isNullOrBlank()) remove(KEY_PENDING_APK_PATH)
             else putString(KEY_PENDING_APK_PATH, path)
-        }.apply()
+        }.commit()
     }
 
-    fun getPendingInstallPath(): String? = updaterPrefs.getString(KEY_PENDING_APK_PATH, null)
+    fun consumePendingInstallPath(): String? {
+        val path = updaterPrefs.getString(KEY_PENDING_APK_PATH, null) ?: return null
+        updaterPrefs.edit().remove(KEY_PENDING_APK_PATH).commit()
+        return path
+    }
 
     fun canRequestPackageInstalls(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -263,7 +298,7 @@ class AppUpdateManager(private val context: Context) {
         )
     }
 
-    suspend fun startInstallSession(apkPath: String): InstallLaunchResult = withContext(Dispatchers.IO) {
+    suspend fun prepareInstall(apkPath: String): InstallLaunchResult = withContext(Dispatchers.IO) {
         val apkFile = File(apkPath)
         val validationError = validateApkForInstall(apkFile)
         if (validationError != null) {
@@ -277,13 +312,25 @@ class AppUpdateManager(private val context: Context) {
         }
 
         savePendingInstallPath(null)
+        return@withContext runCatching {
+            InstallLaunchResult.ViewIntent(buildViewApkIntent(apkFile))
+        }.getOrElse { err ->
+            InstallLaunchResult.Error("Gagal menyiapkan file installer: ${err.message ?: "error"}")
+        }
+    }
 
-        try {
+    suspend fun startFallbackInstallSession(apkPath: String): InstallLaunchResult = withContext(Dispatchers.IO) {
+        val apkFile = File(apkPath)
+        val validationError = validateApkForInstall(apkFile)
+        if (validationError != null) {
+            return@withContext InstallLaunchResult.Error(validationError)
+        }
+        return@withContext try {
             val installer = context.packageManager.packageInstaller
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
                 setAppPackageName(context.packageName)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                    setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
                 }
             }
             val sessionId = installer.createSession(params)
@@ -303,11 +350,11 @@ class AppUpdateManager(private val context: Context) {
             }
             InstallLaunchResult.SessionStarted
         } catch (e: Exception) {
-            InstallLaunchResult.Error("Gagal membuka installer pembaruan: ${e.message ?: "error sistem"}")
+            InstallLaunchResult.Error("Gagal membuka installer sistem: ${e.message ?: "error sistem"}")
         }
     }
 
-    fun buildFallbackViewApkIntent(apkFile: File): Intent {
+    fun buildViewApkIntent(apkFile: File): Intent {
         val contentUri = FileProvider.getUriForFile(
             context,
             "${BuildConfig.APPLICATION_ID}.fileprovider",
@@ -317,6 +364,8 @@ class AppUpdateManager(private val context: Context) {
             setDataAndType(contentUri, "application/vnd.android.package-archive")
             clipData = ClipData.newRawUri("", contentUri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
+            putExtra(Intent.EXTRA_RETURN_RESULT, true)
         }
     }
 }

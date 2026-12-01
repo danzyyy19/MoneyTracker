@@ -234,6 +234,7 @@ abstract class MoneyTrackerDatabase : RoomDatabase() {
                     MIGRATION_2_4,
                     MIGRATION_3_4
                 )
+                .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
                 .build()
         }
     }

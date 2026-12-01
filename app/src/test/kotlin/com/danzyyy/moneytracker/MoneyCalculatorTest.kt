@@ -30,6 +30,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 
 class MoneyCalculatorTest {
@@ -311,5 +312,22 @@ class MoneyCalculatorTest {
         val csv = MoneyCalculator.buildCsvReport(txs, accounts, zone)
         assertTrue(csv.contains("\"Konsumsi\",\"Dompet\",\"Bakso \"\"Spesial\"\"\",-25000"))
         assertTrue(csv.contains("\"Bank Utama -> Dompet\""))
+    }
+
+    @Test
+    fun computeOffsetForYearMonthAndDate_handlesCalendarAndCustomPayday() {
+        val dec1 = LocalDate.of(2026, 12, 1)
+
+        assertEquals(3, MoneyCalculator.computeOffsetForYearMonth(dec1, 1, YearMonth.of(2027, 3)))
+        assertEquals(-11, MoneyCalculator.computeOffsetForYearMonth(dec1, 1, YearMonth.of(2026, 1)))
+        assertEquals(0, MoneyCalculator.computeOffsetForDate(dec1, 1, LocalDate.of(2026, 12, 24)))
+        assertEquals(1, MoneyCalculator.computeOffsetForDate(dec1, 1, LocalDate.of(2027, 1, 5)))
+
+        // With cycleStartDay=25 on Dec 1, current anchor is Nov (25 Nov - 24 Des).
+        assertEquals(0, MoneyCalculator.computeOffsetForDate(dec1, 25, LocalDate.of(2026, 12, 10)))
+        assertEquals(1, MoneyCalculator.computeOffsetForDate(dec1, 25, LocalDate.of(2026, 12, 28)))
+        val decPeriod = MoneyCalculator.computeCyclePeriod(dec1, 25, MoneyCalculator.computeOffsetForDate(dec1, 25, LocalDate.of(2026, 12, 28)))
+        assertTrue(!LocalDate.of(2026, 12, 28).isBefore(decPeriod.startDate))
+        assertTrue(!LocalDate.of(2026, 12, 28).isAfter(decPeriod.endDate))
     }
 }

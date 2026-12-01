@@ -25,6 +25,7 @@ import com.danzyyy.moneytracker.domain.SavingsGoal
 import com.danzyyy.moneytracker.domain.ThemePreference
 import com.danzyyy.moneytracker.domain.TransactionRecord
 import com.danzyyy.moneytracker.domain.TxType
+import com.danzyyy.moneytracker.ui.components.YearMonthDayPickerDialog
 import com.danzyyy.moneytracker.ui.theme.MoneyTrackerTheme
 import java.time.LocalDate
 import java.time.ZoneId
@@ -201,9 +202,9 @@ private fun sampleGalleryState(
         viewedFacilityStatements = statements,
         overlayNotification = overlay,
         updateState = UpdateUiState(
-            currentVersionName = "2.2.0",
-            statusText = "Tersedia pembaruan v2.2.0",
-            availableRelease = AppReleaseInfo("v2.2.0", "MoneyTracker v2.2.0", "Pembaruan fitur", "", "https://example.com/app.apk", "MoneyTracker.apk", 2_400_000L)
+            currentVersionName = "2.2.1",
+            statusText = "Tersedia pembaruan v2.2.1",
+            availableRelease = AppReleaseInfo("v2.2.1", "MoneyTracker v2.2.1", "Pembaruan fitur", "", "https://example.com/app.apk", "MoneyTracker.apk", 2_400_000L)
         )
     )
 }
@@ -305,6 +306,28 @@ fun Gallery07TemaGelapKopi() {
         MoneyTrackerScaffold(
             state = state,
             actions = MoneyActions()
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 396, heightDp = 860)
+@Composable
+fun Gallery08PeriodPicker() {
+    val state = sampleGalleryState(tab = MainTab.RIWAYAT, palette = AppPalette.ONYX, theme = ThemePreference.LIGHT)
+    MoneyTrackerTheme(palette = AppPalette.ONYX, themePreference = ThemePreference.LIGHT) {
+        MoneyTrackerScaffold(
+            state = state,
+            actions = MoneyActions()
+        )
+        YearMonthDayPickerDialog(
+            title = "Pilih Tahun, Bulan & Hari",
+            initialYear = 2026,
+            initialMonth = 12,
+            initialDay = 15,
+            includeDayPicker = true,
+            allowAllDaysOption = true,
+            onDismiss = {},
+            onConfirm = { _, _, _ -> }
         )
     }
 }

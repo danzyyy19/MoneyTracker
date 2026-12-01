@@ -522,19 +522,27 @@ internal fun AddOrEditCreditPlanSheet(
     }
 
     val nowYm = remember { YearMonth.now() }
-    val monthOptions = remember(nowYm) {
-        listOf(
-            nowYm.minusMonths(1).toString(),
-            nowYm.toString(),
-            nowYm.plusMonths(1).toString(),
-            nowYm.plusMonths(2).toString()
-        )
-    }
     var startYm by remember(editing) {
         mutableStateOf(editing?.startYearMonth ?: nowYm.toString())
     }
+    var showStartMonthPicker by remember { mutableStateOf(false) }
     var disburseAccountId by remember(state.accounts) {
         mutableStateOf<String?>(null)
+    }
+
+    if (showStartMonthPicker) {
+        val parsedStart = CreditCalculator.parseYearMonth(startYm)
+        YearMonthDayPickerDialog(
+            title = "Mulai Masuk Tagihan",
+            initialYear = parsedStart.year,
+            initialMonth = parsedStart.monthValue,
+            includeDayPicker = false,
+            onDismiss = { showStartMonthPicker = false },
+            onConfirm = { yr, mo, _ ->
+                startYm = YearMonth.of(yr, mo).toString()
+                showStartMonthPicker = false
+            }
+        )
     }
 
     SheetHeader(
@@ -629,20 +637,31 @@ internal fun AddOrEditCreditPlanSheet(
     }
 
     Spacer(Modifier.height(12.dp))
-    SheetFieldLabel("Mulai Masuk Tagihan Bulan")
-    Spacer(Modifier.height(6.dp))
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(c.surfaceLow)
+            .clickable { showStartMonthPicker = true }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        monthOptions.forEach { ym ->
-            SelectableChip(
-                label = CreditCalculator.formatYearMonthLabel(ym),
-                selected = startYm == ym,
-                onClick = { startYm = ym }
+        Text(
+            text = "Mulai Masuk Tagihan",
+            style = MaterialTheme.typography.bodyMedium,
+            color = c.onSurfaceVariant
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = CreditCalculator.formatYearMonthLabel(startYm),
+                style = MaterialTheme.typography.titleSmall,
+                color = c.onSurface
             )
+            ChevronDownVector(color = c.onSurfaceVariant, sizeDp = 14.dp)
         }
     }
 

@@ -79,7 +79,7 @@ private val manualChapters = listOf(
             "Tekan + Loan untuk mencatat penarikan dana tunai (Loan on App). Bila Anda memilih rekening bank/e-wallet tujuan pencairan, saldo rekening tersebut otomatis bertambah setelah dipotong biaya admin (jika memilih mode Potong Pencairan).",
             "Semua barang dan pinjaman yang memakai kartu/PayLater yang sama otomatis dikonsolidasikan menjadi satu total tagihan bulanan pada kartu tersebut."
         ),
-        tips = "Gunakan panah bulan (< dan >) di bagian atas tab Cicilan untuk meninjau proyeksi tagihan bulan-bulan mendatang."
+        tips = "Ketuk tombol pemilih bulan di sudut kanan atas tab Cicilan, Riwayat, atau Analisis untuk langsung memilih Tahun, Bulan, dan Hari tanpa harus menggeser panah."
     ),
     ManualChapter(
         number = "Bab 4",
