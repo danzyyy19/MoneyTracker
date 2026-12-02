@@ -1,6 +1,5 @@
 package com.danzyyy.moneytracker.ui.components
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,12 +10,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -32,16 +31,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.danzyyy.moneytracker.ui.theme.MoneyRadius
+import com.danzyyy.moneytracker.ui.theme.MoneySpacing
 import com.danzyyy.moneytracker.ui.theme.MoneyTheme
 import java.time.LocalDate
 import java.time.YearMonth
@@ -54,15 +51,11 @@ private val PICKER_MONTH_LABELS = listOf(
 
 @Composable
 fun ChevronDownVector(color: Color, sizeDp: Dp = 14.dp) {
-    Canvas(modifier = Modifier.size(sizeDp)) {
-        val s = size.width / 24f
-        val p = Path().apply {
-            moveTo(6f * s, 9f * s)
-            lineTo(12f * s, 15f * s)
-            lineTo(18f * s, 9f * s)
-        }
-        drawPath(p, color, style = Stroke(2.3f * s, cap = StrokeCap.Round, join = StrokeJoin.Round))
-    }
+    AppIcon(
+        resId = AppIcons.ChevronDown,
+        tint = color,
+        modifier = Modifier.size(sizeDp)
+    )
 }
 
 @Composable
@@ -74,13 +67,14 @@ fun HeaderPeriodDropdownPill(
     val c = MoneyTheme.colors
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(c.headerChip)
-            .border(1.dp, c.headerBorder, RoundedCornerShape(10.dp))
+            .heightIn(min = MoneySpacing.touchTarget)
+            .clip(MoneyRadius.mdShape)
+            .background(c.headerSecondaryBg)
+            .border(MoneySpacing.borderWidth, c.headerSecondaryBorder, MoneyRadius.mdShape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+            .padding(horizontal = MoneySpacing.sm, vertical = MoneySpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(MoneySpacing.xs)
     ) {
         Text(
             text = label,
@@ -88,11 +82,11 @@ fun HeaderPeriodDropdownPill(
                 fontFeatureSettings = "tnum",
                 fontWeight = FontWeight.SemiBold
             ),
-            color = c.headerFg,
+            color = c.headerSecondaryFg,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        ChevronDownVector(color = c.headerFg, sizeDp = 14.dp)
+        ChevronDownVector(color = c.headerSecondaryFg, sizeDp = 14.dp)
     }
 }
 
@@ -142,17 +136,17 @@ fun YearMonthDayPickerDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            shape = RoundedCornerShape(18.dp),
+            shape = MoneyRadius.lgShape,
             color = c.surfaceLowest,
             tonalElevation = 0.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, c.outlineVariant, RoundedCornerShape(18.dp))
+                .border(MoneySpacing.borderWidth, c.outlineVariant, MoneyRadius.lgShape)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp)
+                    .padding(MoneySpacing.md)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -168,7 +162,7 @@ fun YearMonthDayPickerDialog(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .weight(1f)
-                            .padding(end = 8.dp)
+                            .padding(end = MoneySpacing.xs)
                     )
                     Text(
                         text = "Hari Ini",
@@ -177,7 +171,7 @@ fun YearMonthDayPickerDialog(
                         color = c.primary,
                         maxLines = 1,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(MoneyRadius.smShape)
                             .background(c.primary.copy(alpha = 0.1f))
                             .clickable {
                                 pickedYear = today.year.coerceIn(years.first(), years.last())
@@ -188,31 +182,32 @@ fun YearMonthDayPickerDialog(
                                     pickedDay = today.dayOfMonth
                                 }
                             }
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                            .padding(horizontal = MoneySpacing.sm, vertical = MoneySpacing.xs)
                     )
                 }
 
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(MoneySpacing.sm))
                 SheetFieldLabel("Pilih Tahun")
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(MoneySpacing.xs))
                 LazyRow(
                     state = yearListState,
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(MoneySpacing.xs)
                 ) {
                     items(years, key = { it }) { yr ->
                         val selected = yr == pickedYear
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(9.dp))
+                                .heightIn(min = 40.dp)
+                                .clip(MoneyRadius.smShape)
                                 .background(if (selected) c.primary else c.surfaceLow)
                                 .border(
-                                    1.dp,
+                                    MoneySpacing.borderWidth,
                                     if (selected) c.primary else c.outlineVariant,
-                                    RoundedCornerShape(9.dp)
+                                    MoneyRadius.smShape
                                 )
                                 .clickable { pickedYear = yr }
-                                .padding(horizontal = 13.dp, vertical = 7.dp),
+                                .padding(horizontal = MoneySpacing.sm, vertical = MoneySpacing.xs),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -225,14 +220,14 @@ fun YearMonthDayPickerDialog(
                     }
                 }
 
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(MoneySpacing.sm))
                 SheetFieldLabel("Pilih Bulan")
-                Spacer(Modifier.height(6.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Spacer(Modifier.height(MoneySpacing.xs))
+                Column(verticalArrangement = Arrangement.spacedBy(MoneySpacing.xs)) {
                     for (rowIdx in 0 until 3) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(MoneySpacing.xs)
                         ) {
                             for (colIdx in 0 until 4) {
                                 val mNum = rowIdx * 4 + colIdx + 1
@@ -240,15 +235,16 @@ fun YearMonthDayPickerDialog(
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clip(RoundedCornerShape(9.dp))
+                                        .heightIn(min = 40.dp)
+                                        .clip(MoneyRadius.smShape)
                                         .background(if (selected) c.primary else c.surfaceLow)
                                         .border(
-                                            1.dp,
+                                            MoneySpacing.borderWidth,
                                             if (selected) c.primary else c.outlineVariant,
-                                            RoundedCornerShape(9.dp)
+                                            MoneyRadius.smShape
                                         )
                                         .clickable { pickedMonth = mNum }
-                                        .padding(vertical = 8.dp),
+                                        .padding(vertical = MoneySpacing.xs),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
@@ -264,7 +260,7 @@ fun YearMonthDayPickerDialog(
                 }
 
                 if (includeDayPicker) {
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(MoneySpacing.sm))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -279,25 +275,25 @@ fun YearMonthDayPickerDialog(
                                 fontWeight = if (allSelected) FontWeight.Bold else FontWeight.Medium,
                                 color = if (allSelected) c.onPrimary else c.onSurfaceVariant,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(MoneyRadius.smShape)
                                     .background(if (allSelected) c.primary else c.surfaceLow)
                                     .border(
-                                        1.dp,
+                                        MoneySpacing.borderWidth,
                                         if (allSelected) c.primary else c.outlineVariant,
-                                        RoundedCornerShape(8.dp)
+                                        MoneyRadius.smShape
                                     )
                                     .clickable { pickedDay = null }
-                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                                    .padding(horizontal = MoneySpacing.sm, vertical = MoneySpacing.xs)
                             )
                         }
                     }
-                    Spacer(Modifier.height(6.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Spacer(Modifier.height(MoneySpacing.xs))
+                    Column(verticalArrangement = Arrangement.spacedBy(MoneySpacing.xxs)) {
                         var dayCursor = 1
                         while (dayCursor <= daysInMonth) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                horizontalArrangement = Arrangement.spacedBy(MoneySpacing.xxs)
                             ) {
                                 for (col in 0 until 7) {
                                     if (dayCursor <= daysInMonth) {
@@ -306,15 +302,16 @@ fun YearMonthDayPickerDialog(
                                         Box(
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .clip(RoundedCornerShape(8.dp))
+                                                .heightIn(min = 36.dp)
+                                                .clip(MoneyRadius.smShape)
                                                 .background(if (selected) c.primary else c.surfaceLow)
                                                 .border(
-                                                    1.dp,
+                                                    MoneySpacing.borderWidth,
                                                     if (selected) c.primary else c.outlineVariant,
-                                                    RoundedCornerShape(8.dp)
+                                                    MoneyRadius.smShape
                                                 )
                                                 .clickable { pickedDay = d }
-                                                .padding(vertical = 7.dp),
+                                                .padding(vertical = MoneySpacing.xs),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Text(

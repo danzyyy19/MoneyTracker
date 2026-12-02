@@ -31,13 +31,16 @@ import com.danzyyy.moneytracker.domain.DebtRecord
 import com.danzyyy.moneytracker.domain.FacilityStatement
 import com.danzyyy.moneytracker.domain.MainTab
 import com.danzyyy.moneytracker.domain.MoneyCalculator
+import com.danzyyy.moneytracker.domain.PeriodResolver
 import com.danzyyy.moneytracker.domain.PersonBillingStatement
 import com.danzyyy.moneytracker.domain.PersonCreditSummary
+import com.danzyyy.moneytracker.domain.QuickActionId
 import com.danzyyy.moneytracker.domain.RecurringBill
 import com.danzyyy.moneytracker.domain.SavingsGoal
 import com.danzyyy.moneytracker.domain.ThemePreference
 import com.danzyyy.moneytracker.domain.TransactionRecord
 import com.danzyyy.moneytracker.domain.TxType
+import com.danzyyy.moneytracker.domain.UpcomingBillSummary
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -50,8 +53,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.YearMonth
-import java.time.temporal.ChronoUnit
+import java.time.format.DateTimeFormatter
 
 enum class RiwayatTypeFilter(val label: String) {
     SEMUA("Semua Jenis"),
@@ -94,6 +98,24 @@ data class UpdateUiState(
     val availableRelease: AppReleaseInfo? = null,
     val downloadedApkPath: String? = null,
     val statusText: String = "Belum diperiksa"
+)
+
+data class CreditPlanSaveRequest(
+    val existingId: String? = null,
+    val facilityId: String,
+    val kind: CreditPlanKind,
+    val title: String,
+    val principalAmount: Long,
+    val tenorMonths: Int,
+    val interestRateMonthlyPct: Double = 0.0,
+    val adminFee: Long = 0L,
+    val adminFeeMode: AdminFeeMode = AdminFeeMode.FIRST_BILL,
+    val startYearMonth: String,
+    val responsiblePerson: String = "",
+    val disburseToAccountId: String? = null,
+    val isPreExisting: Boolean = false,
+    val startingInstallmentNumber: Int = 1,
+    val keepSheetOpen: Boolean = false
 )
 
 sealed interface ActiveSheet {
@@ -142,6 +164,7 @@ sealed interface ActiveSheet {
     ) : ActiveSheet
 
     data object EditProfile : ActiveSheet
+    data object CustomizeQuickActions : ActiveSheet
     data object PickCycleDay : ActiveSheet
     data object EditCurrency : ActiveSheet
     data object BackupRestore : ActiveSheet
@@ -153,8 +176,8 @@ sealed interface ActiveSheet {
 }
 
 sealed interface UiEvent {
-    data class ShareCsv(val csvContent: String) : UiEvent
-    data class SaveBackupFile(val jsonContent: String) : UiEvent
+    data class SaveCsvFile(val suggestedFileName: String) : UiEvent
+    data class SaveBackupFile(val suggestedFileName: String) : UiEvent
     data object PickRestoreFile : UiEvent
     data class InstallApkFile(val apkPath: String) : UiEvent
     data class ExportStatementPdf(val statement: PersonBillingStatement, val share: Boolean) : UiEvent
@@ -169,6 +192,7 @@ sealed interface UiEvent {
     data object OpenNotificationSettings : UiEvent
     data object OpenInstallPermissionSettings : UiEvent
     data object TriggerManualBillReminder : UiEvent
+    data class SyncWeeklyAutoBackup(val enabled: Boolean) : UiEvent
 }
 
 data class MoneyTrackerUiState(
@@ -182,8 +206,11 @@ data class MoneyTrackerUiState(
     val cycleStartDay: Int = 1,
     val hideAmounts: Boolean = false,
     val biometricLockEnabled: Boolean = false,
+    val biometricPromptShown: Boolean = false,
     val showQuickActionsOnHome: Boolean = true,
     val showBudgetOnHome: Boolean = true,
+    val homeQuickActions: List<QuickActionId> = QuickActionId.DEFAULT_HOME,
+    val weeklyAutoBackupEnabled: Boolean = false,
     val autoCheckUpdates: Boolean = true,
     val autoDownloadUpdates: Boolean = false,
     val billRemindersEnabled: Boolean = true,
@@ -192,10 +219,11 @@ data class MoneyTrackerUiState(
     val accounts: List<Account> = emptyList(),
     val categories: List<CategoryItem> = emptyList(),
     val selectedPocketId: String = "semua",
-    val activeCycle: CyclePeriod = MoneyCalculator.computeCyclePeriod(LocalDate.now(), 1, 0),
+    val currentCycle: CyclePeriod = PeriodResolver.resolveBudgetPeriod(LocalDate.now(), 1, 0),
+    val activeCycle: CyclePeriod = PeriodResolver.resolveBudgetPeriod(LocalDate.now(), 1, 0),
     val currentCycleStats: CycleStats = CycleStats(emptyList(), 0L, 0L, 0L, 0L, 0L, 1, 0L, emptyList()),
     val viewedCycleStats: CycleStats = CycleStats(emptyList(), 0L, 0L, 0L, 0L, 0L, 1, 0L, emptyList()),
-    val viewedCreditYearMonth: String = YearMonth.now().toString(),
+    val viewedCreditYearMonth: String = PeriodResolver.currentCardBillingMonth().toString(),
     val cycleOffset: Int = 0,
     val riwayatSelectedDate: LocalDate? = null,
     val allTransactions: List<TransactionRecord> = emptyList(),
@@ -215,8 +243,10 @@ data class MoneyTrackerUiState(
     val creditPayments: List<CreditPaymentRecord> = emptyList(),
     val currentFacilityStatements: List<FacilityStatement> = emptyList(),
     val viewedFacilityStatements: List<FacilityStatement> = emptyList(),
+    val nearestUpcomingBill: UpcomingBillSummary? = null,
     val creditPersonFilter: String = "semua",
     val creditPersonSummaries: List<PersonCreditSummary> = emptyList(),
+    val personBillingStatementsByKey: Map<String, PersonBillingStatement> = emptyMap(),
     val billingContacts: List<BillingContact> = emptyList(),
     val activeSheet: ActiveSheet? = null,
     val overlayNotification: OverlayNotification? = null,
@@ -228,6 +258,8 @@ data class MoneyTrackerUiState(
     val totalAlertCount: Int get() = unpaidBillsCount + unpaidCreditStatementsCount
     val totalUnpaidCreditThisCycle: Long get() = currentFacilityStatements.sumOf { it.remainingToPay }
     val totalViewedCreditRemaining: Long get() = viewedFacilityStatements.sumOf { it.remainingToPay }
+    val totalViewedCreditPaid: Long get() = viewedFacilityStatements.sumOf { it.paidThisCycle }
+    val totalViewedOverpaymentCredit: Long get() = viewedFacilityStatements.sumOf { it.overpaymentCredit }
     val accountsById: Map<String, Account> get() = accounts.associateBy { it.id }
     val categoriesById: Map<String, CategoryItem> get() = categories.associateBy { it.id }
     val facilitiesById: Map<String, CreditFacility> get() = facilities.associateBy { it.id }
@@ -296,6 +328,20 @@ class MoneyTrackerViewModel(
     private var notifySeq = 0L
     private var dismissJob: Job? = null
     private var startupUpdateChecked = false
+    private var pendingBackupJson: String? = null
+    private var pendingCsvContent: String? = null
+
+    fun consumePendingBackupJson(): String? {
+        val value = pendingBackupJson
+        pendingBackupJson = null
+        return value
+    }
+
+    fun consumePendingCsvContent(): String? {
+        val value = pendingCsvContent
+        pendingCsvContent = null
+        return value
+    }
 
     init {
         viewModelScope.launch {
@@ -355,8 +401,8 @@ class MoneyTrackerViewModel(
         val prefs = meta.first
         val overlayPack = meta.second
         val today = LocalDate.now()
-        val currentCycle = MoneyCalculator.computeCyclePeriod(today, prefs.cycleStartDay, 0)
-        val viewedCycle = MoneyCalculator.computeCyclePeriod(today, prefs.cycleStartDay, local.cycleOffset)
+        val currentCycle = PeriodResolver.resolveBudgetPeriod(today, prefs.cycleStartDay, 0)
+        val viewedCycle = PeriodResolver.resolveBudgetPeriod(today, prefs.cycleStartDay, local.cycleOffset)
 
         val currentStats = MoneyCalculator.computeCycleStats(
             allTransactions = db.transactions,
@@ -371,8 +417,9 @@ class MoneyTrackerViewModel(
             today = today
         )
 
-        val currentYmKey = YearMonth.from(today).toString()
-        val viewedYmKey = YearMonth.from(today).plusMonths(local.creditMonthOffset.toLong()).toString()
+        val currentCardYm = PeriodResolver.currentCardBillingMonth(today)
+        val currentYmKey = currentCardYm.toString()
+        val viewedYmKey = currentCardYm.plusMonths(local.creditMonthOffset.toLong()).toString()
 
         val currentStatements = db.facilities.map { fac ->
             CreditCalculator.buildStatementForFacility(
@@ -445,11 +492,53 @@ class MoneyTrackerViewModel(
         }
         val safeBarIdx = local.selectedChartIndex.coerceIn(0, (chartSeries.size - 1).coerceAtLeast(0))
 
-        val personSummaries = CreditCalculator.computePersonCreditSummaries(
-            plans = db.creditPlans,
-            statements = viewedStatements,
-            targetYearMonth = viewedYmKey
-        )
+        val facilitiesById = db.facilities.associateBy { it.id }
+        val ownerKeys = LinkedHashSet<String>().apply {
+            db.creditPlans.forEach { add(it.ownerDisplayLabel) }
+        }
+        val personStatementsByKey = LinkedHashMap<String, PersonBillingStatement>().apply {
+            put(
+                "semua",
+                CreditCalculator.buildPersonBillingStatement(
+                    personFilter = "semua",
+                    plans = db.creditPlans,
+                    facilitiesById = facilitiesById,
+                    statements = viewedStatements,
+                    contacts = db.billingContacts,
+                    targetYearMonth = viewedYmKey,
+                    issuerName = prefs.displayName,
+                    paymentAccounts = db.accounts,
+                    today = today
+                )
+            )
+            ownerKeys.forEach { owner ->
+                put(
+                    owner,
+                    CreditCalculator.buildPersonBillingStatement(
+                        personFilter = owner,
+                        plans = db.creditPlans,
+                        facilitiesById = facilitiesById,
+                        statements = viewedStatements,
+                        contacts = db.billingContacts,
+                        targetYearMonth = viewedYmKey,
+                        issuerName = prefs.displayName,
+                        paymentAccounts = db.accounts,
+                        today = today
+                    )
+                )
+            }
+        }
+        val personSummaries = ownerKeys.map { owner ->
+            val stmt = personStatementsByKey.getValue(owner)
+            PersonCreditSummary(
+                personName = owner,
+                isPersonal = owner == "Saya",
+                activePlanCount = stmt.activeCount,
+                currentMonthDue = stmt.totalDueThisMonth,
+                totalRemainingObligation = stmt.totalRemainingObligation
+            )
+        }.sortedWith(compareBy<PersonCreditSummary> { !it.isPersonal }.thenBy { it.personName.lowercase() })
+
         val validCreditPerson = if (
             local.creditPersonFilter == "semua" ||
             personSummaries.any { it.personName == local.creditPersonFilter }
@@ -470,8 +559,11 @@ class MoneyTrackerViewModel(
             cycleStartDay = prefs.cycleStartDay,
             hideAmounts = prefs.hideAmounts,
             biometricLockEnabled = prefs.biometricLockEnabled,
+            biometricPromptShown = prefs.biometricPromptShown,
             showQuickActionsOnHome = prefs.showQuickActionsOnHome,
             showBudgetOnHome = prefs.showBudgetOnHome,
+            homeQuickActions = prefs.homeQuickActions,
+            weeklyAutoBackupEnabled = prefs.weeklyAutoBackupEnabled,
             autoCheckUpdates = prefs.autoCheckUpdates,
             autoDownloadUpdates = prefs.autoDownloadUpdates,
             billRemindersEnabled = prefs.billRemindersEnabled,
@@ -480,6 +572,7 @@ class MoneyTrackerViewModel(
             accounts = db.accounts,
             categories = db.categories,
             selectedPocketId = validPocket,
+            currentCycle = currentCycle,
             activeCycle = viewedCycle,
             currentCycleStats = currentStats,
             viewedCycleStats = viewedStats,
@@ -503,8 +596,10 @@ class MoneyTrackerViewModel(
             creditPayments = db.creditPayments,
             currentFacilityStatements = currentStatements,
             viewedFacilityStatements = viewedStatements,
+            nearestUpcomingBill = CreditCalculator.findNearestUpcomingBill(currentStatements, today),
             creditPersonFilter = validCreditPerson,
             creditPersonSummaries = personSummaries,
+            personBillingStatementsByKey = personStatementsByKey,
             billingContacts = db.billingContacts,
             activeSheet = local.activeSheet,
             overlayNotification = overlayPack.notification,
@@ -755,10 +850,8 @@ class MoneyTrackerViewModel(
     fun selectPocket(pocketId: String) { localState.value = localState.value.copy(selectedPocketId = pocketId) }
     fun stepCycle(delta: Int) {
         val nextCycle = (localState.value.cycleOffset + delta).coerceIn(-120, 120)
-        val nextCredit = (localState.value.creditMonthOffset + delta).coerceIn(-120, 120)
         localState.value = localState.value.copy(
             cycleOffset = nextCycle,
-            creditMonthOffset = nextCredit,
             riwayatSelectedDate = null
         )
     }
@@ -769,13 +862,13 @@ class MoneyTrackerViewModel(
         val startDay = uiState.value.cycleStartDay
         if (dayOfMonth != null) {
             val pickedDate = targetYm.atDay(dayOfMonth.coerceIn(1, targetYm.lengthOfMonth()))
-            val offset = MoneyCalculator.computeOffsetForDate(today, startDay, pickedDate).coerceIn(-120, 120)
+            val offset = PeriodResolver.budgetOffsetForDate(today, startDay, pickedDate).coerceIn(-120, 120)
             localState.value = localState.value.copy(
                 cycleOffset = offset,
                 riwayatSelectedDate = pickedDate
             )
         } else {
-            val offset = MoneyCalculator.computeOffsetForYearMonth(today, startDay, targetYm).coerceIn(-120, 120)
+            val offset = PeriodResolver.budgetOffsetForMonthSelection(today, startDay, targetYm).coerceIn(-120, 120)
             localState.value = localState.value.copy(
                 cycleOffset = offset,
                 riwayatSelectedDate = null
@@ -788,9 +881,8 @@ class MoneyTrackerViewModel(
     }
 
     fun selectCreditMonth(year: Int, month: Int) {
-        val todayYm = YearMonth.from(LocalDate.now())
         val targetYm = YearMonth.of(year, month.coerceIn(1, 12))
-        val offset = ChronoUnit.MONTHS.between(todayYm, targetYm).toInt().coerceIn(-120, 120)
+        val offset = PeriodResolver.cardBillingOffsetForMonth(LocalDate.now(), targetYm).coerceIn(-120, 120)
         localState.value = localState.value.copy(creditMonthOffset = offset)
     }
 
@@ -965,6 +1057,18 @@ class MoneyTrackerViewModel(
         }
     }
 
+    fun deleteTransactionsBulk(txs: List<TransactionRecord>) {
+        if (txs.isEmpty()) return
+        viewModelScope.launch {
+            txs.forEach { tx -> repository.deleteTransaction(tx) }
+            postNotification(
+                kind = NotifyKind.SUCCESS,
+                title = "${txs.size} Transaksi Dihapus",
+                message = "Saldo rekening telah disesuaikan secara otomatis."
+            )
+        }
+    }
+
     // ---------- GOALS ----------
     fun saveGoal(existingId: String?, name: String, targetAmount: Long, savedAmount: Long, etaLabel: String) {
         viewModelScope.launch {
@@ -1112,29 +1216,39 @@ class MoneyTrackerViewModel(
         }
     }
 
-    fun saveCreditPlan(
-        existingId: String?,
-        facilityId: String,
-        kind: CreditPlanKind,
-        title: String,
-        principalAmount: Long,
-        tenorMonths: Int,
-        interestRateMonthlyPct: Double,
-        adminFee: Long,
-        adminFeeMode: AdminFeeMode,
-        startYearMonth: String,
-        responsiblePerson: String,
-        disburseToAccountId: String?
-    ) {
+    fun saveCreditPlan(request: CreditPlanSaveRequest) {
         viewModelScope.launch {
-            when (val res = repository.saveCreditPlan(
-                existingId, facilityId, kind, title, principalAmount,
-                tenorMonths, interestRateMonthlyPct, adminFee, adminFeeMode,
-                startYearMonth, responsiblePerson, disburseToAccountId
-            )) {
+            when (
+                val res = repository.saveCreditPlan(
+                    existingId = request.existingId,
+                    facilityId = request.facilityId,
+                    kind = request.kind,
+                    title = request.title,
+                    principalAmount = request.principalAmount,
+                    tenorMonths = request.tenorMonths,
+                    interestRateMonthlyPct = request.interestRateMonthlyPct,
+                    adminFee = request.adminFee,
+                    adminFeeMode = request.adminFeeMode,
+                    startYearMonth = request.startYearMonth,
+                    responsiblePerson = request.responsiblePerson,
+                    disburseToAccountId = request.disburseToAccountId,
+                    isPreExisting = request.isPreExisting,
+                    startingInstallmentNumber = request.startingInstallmentNumber
+                )
+            ) {
                 is ActionResult.Success -> {
-                    closeSheet()
-                    postNotification(NotifyKind.SUCCESS, "${kind.label} Tersimpan", "\"${title.trim()}\" berhasil ditambahkan ke tagihan kartu.")
+                    if (!request.keepSheetOpen) {
+                        closeSheet()
+                    }
+                    postNotification(
+                        NotifyKind.SUCCESS,
+                        "${request.kind.label} Tersimpan",
+                        if (request.keepSheetOpen) {
+                            "\"${request.title.trim()}\" disimpan. Silakan tambah cicilan berikutnya."
+                        } else {
+                            "\"${request.title.trim()}\" berhasil ditambahkan ke tagihan kartu."
+                        }
+                    )
                 }
                 is ActionResult.Failure -> postNotification(NotifyKind.ERROR, "Gagal Menyimpan", res.message)
             }
@@ -1210,15 +1324,23 @@ class MoneyTrackerViewModel(
 
     fun buildStatementForExport(personFilter: String): PersonBillingStatement {
         val st = uiState.value
-        return CreditCalculator.buildPersonBillingStatement(
-            personFilter = personFilter,
-            plans = st.creditPlans,
-            facilitiesById = st.facilitiesById,
-            statements = st.viewedFacilityStatements,
-            contacts = st.billingContacts,
-            targetYearMonth = st.viewedCreditYearMonth,
-            issuerName = st.displayName
-        )
+        val normalizedKey = if (personFilter.isBlank() || personFilter.equals("semua", ignoreCase = true)) {
+            "semua"
+        } else {
+            st.personBillingStatementsByKey.keys.firstOrNull { it.equals(personFilter.trim(), ignoreCase = true) }
+                ?: personFilter.trim()
+        }
+        return st.personBillingStatementsByKey[normalizedKey]
+            ?: CreditCalculator.buildPersonBillingStatement(
+                personFilter = personFilter,
+                plans = st.creditPlans,
+                facilitiesById = st.facilitiesById,
+                statements = st.viewedFacilityStatements,
+                contacts = st.billingContacts,
+                targetYearMonth = st.viewedCreditYearMonth,
+                issuerName = st.displayName,
+                paymentAccounts = st.accounts
+            )
     }
 
     fun exportStatementPdf(personFilter: String, share: Boolean) {
@@ -1439,6 +1561,34 @@ class MoneyTrackerViewModel(
         }
     }
 
+    fun setHomeQuickActions(actions: List<QuickActionId>) {
+        viewModelScope.launch {
+            repository.setHomeQuickActions(actions)
+            closeSheet()
+            postNotification(NotifyKind.SUCCESS, "Menu Cepat Disimpan", "Susunan menu cepat Beranda diperbarui.")
+        }
+    }
+
+    fun markBiometricPromptShown() {
+        viewModelScope.launch { repository.setBiometricPromptShown() }
+    }
+
+    fun setWeeklyAutoBackup(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setWeeklyAutoBackupEnabled(enabled)
+            _events.send(UiEvent.SyncWeeklyAutoBackup(enabled))
+            postNotification(
+                kind = if (enabled) NotifyKind.SUCCESS else NotifyKind.INFO,
+                title = if (enabled) "Auto-Backup Mingguan Aktif" else "Auto-Backup Mingguan Mati",
+                message = if (enabled) {
+                    "Salinan JSON akan dibuat otomatis tiap 7 hari di penyimpanan lokal."
+                } else {
+                    "Pencadangan otomatis mingguan dinonaktifkan."
+                }
+            )
+        }
+    }
+
     fun resetAllData() {
         viewModelScope.launch {
             repository.resetAllData()
@@ -1454,11 +1604,16 @@ class MoneyTrackerViewModel(
             postNotification(NotifyKind.ERROR, "Tidak Ada Data", "Belum ada mutasi transaksi untuk diekspor ke CSV.")
             return
         }
-        val csv = MoneyCalculator.buildCsvReport(list, state.accountsById)
         viewModelScope.launch {
-            closeSheet()
-            _events.send(UiEvent.ShareCsv(csv))
-            postNotification(NotifyKind.SUCCESS, "CSV Siap Dibagikan", "${list.size} mutasi berhasil disiapkan ke CSV.")
+            try {
+                val csv = MoneyCalculator.buildCsvReport(list, state.accountsById)
+                pendingCsvContent = csv
+                val ts = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmm"))
+                closeSheet()
+                _events.send(UiEvent.SaveCsvFile("transaksi-$ts.csv"))
+            } catch (e: Exception) {
+                postNotification(NotifyKind.ERROR, "Ekspor CSV Gagal", "Gagal menyiapkan laporan CSV: ${e.message ?: "kesalahan sistem"}")
+            }
         }
     }
 
@@ -1466,10 +1621,12 @@ class MoneyTrackerViewModel(
         viewModelScope.launch {
             try {
                 val json = repository.exportBackupJson()
+                pendingBackupJson = json
+                val ts = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmm"))
                 closeSheet()
-                _events.send(UiEvent.SaveBackupFile(json))
+                _events.send(UiEvent.SaveBackupFile("backup-$ts.json"))
             } catch (e: Exception) {
-                postNotification(NotifyKind.ERROR, "Backup Gagal", "Gagal menyiapkan file backup: ${e.message}")
+                postNotification(NotifyKind.ERROR, "Backup Gagal", "Gagal menyiapkan file backup: ${e.message ?: "kesalahan sistem"}")
             }
         }
     }

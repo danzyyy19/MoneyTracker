@@ -5,7 +5,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,29 +15,27 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.danzyyy.moneytracker.ui.NotifyKind
 import com.danzyyy.moneytracker.ui.OverlayNotification
+import com.danzyyy.moneytracker.ui.theme.MoneyRadius
+import com.danzyyy.moneytracker.ui.theme.MoneySpacing
 import com.danzyyy.moneytracker.ui.theme.MoneyTheme
 
 @Composable
@@ -60,68 +57,64 @@ fun ActionOverlayBanner(
         val item = notification ?: return@AnimatedVisibility
 
         val (accentColor, badgeBg, badgeFg) = when (item.kind) {
-            NotifyKind.SUCCESS -> Triple(c.income, c.incomeContainer, c.onIncomeContainer)
-            NotifyKind.ERROR -> Triple(c.error, c.errorContainer, c.onErrorContainer)
+            NotifyKind.SUCCESS -> Triple(c.positive, c.incomeContainer, c.onIncomeContainer)
+            NotifyKind.ERROR -> Triple(c.negative, c.errorContainer, c.onErrorContainer)
             NotifyKind.INFO, NotifyKind.DOWNLOADING -> {
-                val infoAccent = if (c.isDark) c.headerArc else c.primary
+                val infoAccent = if (c.isDark) c.accent else c.primary
                 Triple(infoAccent, c.primaryContainer, c.onPrimaryContainer)
             }
         }
 
-        val cardBg = if (c.isDark) c.headerBg else c.surfaceLowest
-        val borderColor = if (c.isDark) {
-            accentColor.copy(alpha = 0.50f)
-        } else {
-            accentColor.copy(alpha = 0.32f)
-        }
+        val cardBg = if (c.isDark) c.headerBg else c.container
+        val borderColor = accentColor.copy(alpha = if (c.isDark) 0.55f else 0.35f)
         val titleColor = if (c.isDark) c.headerFg else c.onSurface
         val msgColor = if (c.isDark) c.headerMuted else c.onSurfaceVariant
-        val actionBg = if (c.isDark && item.kind != NotifyKind.SUCCESS && item.kind != NotifyKind.ERROR) {
-            c.headerArc
-        } else {
-            accentColor
+        val (actionBg, actionFg) = when (item.kind) {
+            NotifyKind.SUCCESS -> c.positive to c.onPositive
+            NotifyKind.ERROR -> c.negative to c.onNegative
+            NotifyKind.INFO, NotifyKind.DOWNLOADING -> {
+                if (c.isDark) c.accent to c.onAccent else c.primary to c.onPrimary
+            }
         }
-        val actionFg = if (actionBg == c.headerArc) Color(0xFF171307) else Color(0xFFFFFFFF)
 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(if (applyStatusBarPadding) Modifier.statusBarsPadding() else Modifier)
-                .padding(horizontal = 14.dp, vertical = 8.dp)
+                .padding(horizontal = MoneySpacing.md, vertical = MoneySpacing.xs)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .shadow(elevation = 10.dp, shape = RoundedCornerShape(16.dp))
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(MoneyRadius.lgShape)
                     .background(cardBg)
-                    .border(1.dp, borderColor, RoundedCornerShape(16.dp))
+                    .border(MoneySpacing.borderWidth, borderColor, MoneyRadius.lgShape)
                     .clickable(onClick = onDismiss)
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 13.dp, vertical = 11.dp),
+                        .padding(horizontal = MoneySpacing.sm, vertical = MoneySpacing.sm),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(11.dp)
+                    horizontalArrangement = Arrangement.spacedBy(MoneySpacing.sm)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .size(40.dp)
+                            .clip(MoneyRadius.mdShape)
                             .background(if (c.isDark) accentColor.copy(alpha = 0.16f) else badgeBg),
                         contentAlignment = Alignment.Center
                     ) {
-                        NotifyVectorIcon(
-                            kind = item.kind,
-                            color = if (c.isDark) accentColor else badgeFg,
-                            modifier = Modifier.size(18.dp)
+                        AppIcon(
+                            resId = AppIcons.forNotifyKind(item.kind),
+                            tint = if (c.isDark) accentColor else badgeFg,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
 
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                        verticalArrangement = Arrangement.spacedBy(MoneySpacing.xxs)
                     ) {
                         Text(
                             text = item.title,
@@ -143,10 +136,11 @@ fun ActionOverlayBanner(
                     if (!item.actionLabel.isNullOrBlank()) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(9.dp))
+                                .heightIn(min = MoneySpacing.touchTarget)
+                                .clip(MoneyRadius.smShape)
                                 .background(actionBg)
-                                .clickable { onActionClick(item) }
-                                .padding(horizontal = 11.dp, vertical = 7.dp),
+                                .clickable(role = Role.Button) { onActionClick(item) }
+                                .padding(horizontal = MoneySpacing.sm, vertical = MoneySpacing.xs),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -160,13 +154,24 @@ fun ActionOverlayBanner(
                     } else {
                         Box(
                             modifier = Modifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .background(c.surfaceContainer.copy(alpha = if (c.isDark) 0.25f else 0.7f))
-                                .clickable(onClick = onDismiss),
+                                .size(MoneySpacing.touchTarget)
+                                .semantics { contentDescription = "Tutup notifikasi" }
+                                .clickable(role = Role.Button, onClick = onDismiss),
                             contentAlignment = Alignment.Center
                         ) {
-                            CloseVector(color = msgColor, modifier = Modifier.size(13.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(c.surfaceContainer.copy(alpha = if (c.isDark) 0.30f else 0.75f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                AppIcon(
+                                    resId = AppIcons.Close,
+                                    tint = msgColor,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -176,9 +181,9 @@ fun ActionOverlayBanner(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 13.dp)
-                            .padding(bottom = 10.dp)
-                            .height(5.dp)
+                            .padding(horizontal = MoneySpacing.sm)
+                            .padding(bottom = MoneySpacing.sm)
+                            .height(6.dp)
                             .clip(CircleShape)
                             .background(if (c.isDark) c.headerChip else c.barTrack)
                     ) {
@@ -191,44 +196,6 @@ fun ActionOverlayBanner(
                         )
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun NotifyVectorIcon(
-    kind: NotifyKind,
-    color: Color,
-    modifier: Modifier = Modifier
-) {
-    Canvas(modifier = modifier) {
-        val s = size.width / 24f
-        val stroke = Stroke(width = 2.3f * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        when (kind) {
-            NotifyKind.SUCCESS -> {
-                val p = Path().apply {
-                    moveTo(5.5f * s, 12.5f * s)
-                    lineTo(10f * s, 17f * s)
-                    lineTo(18.5f * s, 7.5f * s)
-                }
-                drawPath(p, color, style = stroke)
-            }
-            NotifyKind.ERROR -> {
-                drawLine(color, Offset(6.5f * s, 6.5f * s), Offset(17.5f * s, 17.5f * s), strokeWidth = 2.3f * s, cap = StrokeCap.Round)
-                drawLine(color, Offset(17.5f * s, 6.5f * s), Offset(6.5f * s, 17.5f * s), strokeWidth = 2.3f * s, cap = StrokeCap.Round)
-            }
-            NotifyKind.INFO -> {
-                drawLine(color, Offset(12f * s, 10.5f * s), Offset(12f * s, 17.5f * s), strokeWidth = 2.3f * s, cap = StrokeCap.Round)
-                drawCircle(color, radius = 1.6f * s, center = Offset(12f * s, 6.5f * s))
-            }
-            NotifyKind.DOWNLOADING -> {
-                val arrow = Path().apply {
-                    moveTo(12f * s, 4.5f * s); lineTo(12f * s, 15.5f * s)
-                    moveTo(8f * s, 11.5f * s); lineTo(12f * s, 15.5f * s); lineTo(16f * s, 11.5f * s)
-                    moveTo(5f * s, 19.5f * s); lineTo(19f * s, 19.5f * s)
-                }
-                drawPath(arrow, color, style = stroke)
             }
         }
     }

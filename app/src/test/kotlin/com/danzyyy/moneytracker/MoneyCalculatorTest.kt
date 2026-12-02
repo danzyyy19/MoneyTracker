@@ -290,7 +290,7 @@ class MoneyCalculatorTest {
         val original = BackupPayload(
             formatVersion = 3,
             exportedAtMillis = 1764500000000L,
-            displayName = "Andi \"Pratama\"",
+            displayName = "Pengguna \"Utama\"",
             ledgerSubtitle = "Kas & Kartu",
             currencySymbol = "Rp",
             cycleStartDay = 25,
@@ -301,7 +301,7 @@ class MoneyCalculatorTest {
             ),
             goals = listOf(SavingsGoal("g_1", "Dana Darurat", 2_000_000L, 10_000_000L, "2027")),
             bills = listOf(RecurringBill("b_1", "Listrik", "Tgl 20", 350_000L, "acc_1", false)),
-            debts = listOf(DebtRecord("d_1", "Rudi", "Pinjam", true, 500_000L, paidAmount = 200_000L, dueDateLabel = "10 Jan", settled = false)),
+            debts = listOf(DebtRecord("d_1", "Pihak A", "Pinjam", true, 500_000L, paidAmount = 200_000L, dueDateLabel = "10 Jan", settled = false)),
             facilities = listOf(
                 CreditFacility("f_1", "Tokopedia Card", CreditFacilityKind.CREDIT_CARD, 15_000_000L, 18, 15, 5_000L, "Biaya Materai", 0L, 0)
             ),
@@ -312,7 +312,7 @@ class MoneyCalculatorTest {
                 CreditPaymentRecord(3L, "f_1", "2026-11", 505_000L, "acc_1", 7L, 1764500000000L)
             ),
             billingContacts = listOf(
-                BillingContact("bc_1", "Suhendrik", "081234567890", "suhendrik@example.com", "Rekan kantor")
+                BillingContact("bc_1", "Kontak A", "080000000001", "kontak.a@example.com", "Rekan kantor")
             )
         )
 
@@ -377,8 +377,8 @@ class MoneyCalculatorTest {
         val paylater = CreditFacility("pl1", "SPayLater", CreditFacilityKind.PAYLATER, 5_000_000L, 25, 10, 0L, "Admin", 0L, 1)
 
         val personalPlan = CreditPlan("p1", "cc1", CreditPlanKind.CICILAN_BARANG, "Meja", 1_200_000L, 3, 0.0, 0L, AdminFeeMode.FIRST_BILL, "2026-11", 1L, "")
-        val parentPlan1 = CreditPlan("p2", "cc1", CreditPlanKind.CICILAN_BARANG, "Blender", 900_000L, 3, 0.0, 0L, AdminFeeMode.FIRST_BILL, "2026-11", 2L, "Suhendrik")
-        val parentPlan2 = CreditPlan("p3", "pl1", CreditPlanKind.CICILAN_BARANG, "Beras", 600_000L, 2, 0.0, 0L, AdminFeeMode.FIRST_BILL, "2026-12", 3L, "Suhendrik")
+        val parentPlan1 = CreditPlan("p2", "cc1", CreditPlanKind.CICILAN_BARANG, "Blender", 900_000L, 3, 0.0, 0L, AdminFeeMode.FIRST_BILL, "2026-11", 2L, "Kontak A")
+        val parentPlan2 = CreditPlan("p3", "pl1", CreditPlanKind.CICILAN_BARANG, "Beras", 600_000L, 2, 0.0, 0L, AdminFeeMode.FIRST_BILL, "2026-12", 3L, "Kontak A")
 
         val plans = listOf(personalPlan, parentPlan1, parentPlan2)
         // Pay SPayLater full bill in 2026-12 (300_000); leave Tokopedia Card unpaid (700_000)
@@ -395,16 +395,16 @@ class MoneyCalculatorTest {
         assertEquals(400_000L, summaries[0].currentMonthDue)
         assertEquals(800_000L, summaries[0].totalRemainingObligation) // Dec (400k) + Jan (400k) since cc1 unpaid
 
-        assertEquals("Suhendrik", summaries[1].personName)
+        assertEquals("Kontak A", summaries[1].personName)
         assertEquals(false, summaries[1].isPersonal)
         assertEquals(600_000L, summaries[1].currentMonthDue) // Dec: 300k (cc1) + 300k (pl1)
-        // Remaining for Suhendrik: Blender Dec(300k)+Jan(300k)=600k (unpaid cc1), Beras Jan(300k) only (pl1 Dec already paid!) = 900k
+        // Remaining for Kontak A: Blender Dec(300k)+Jan(300k)=600k (unpaid cc1), Beras Jan(300k) only (pl1 Dec already paid!) = 900k
         assertEquals(900_000L, summaries[1].totalRemainingObligation)
 
         // Blank, "Saya", and legacy "Pribadi" all normalize to default "Saya"
         assertEquals("Saya", personalPlan.copy(responsiblePerson = "Saya").ownerDisplayLabel)
         assertEquals("Saya", personalPlan.copy(responsiblePerson = "Pribadi").ownerDisplayLabel)
-        assertEquals("Eneng", personalPlan.copy(responsiblePerson = " Eneng ").ownerDisplayLabel)
+        assertEquals("Kontak B", personalPlan.copy(responsiblePerson = " Kontak B ").ownerDisplayLabel)
     }
 
     @Test
@@ -413,7 +413,7 @@ class MoneyCalculatorTest {
             {
               "formatVersion": 3,
               "exportedAtMillis": 1764500000000,
-              "displayName": "Budi",
+              "displayName": "Pengguna",
               "ledgerSubtitle": "Kas",
               "currencySymbol": "Rp",
               "cycleStartDay": 1,
@@ -499,39 +499,39 @@ class MoneyCalculatorTest {
         val paylater = CreditFacility("pl1", "SPayLater", CreditFacilityKind.PAYLATER, 5_000_000L, 25, 10, 0L, "Admin", 0L, 1)
 
         val pSaya = CreditPlan("p1", "cc1", CreditPlanKind.CICILAN_BARANG, "Meja Kerja", 1_200_000L, 3, 0.0, 0L, AdminFeeMode.FIRST_BILL, "2026-11", 1L, "")
-        val pSuhendrik1 = CreditPlan("p2", "cc1", CreditPlanKind.CICILAN_BARANG, "Blender", 900_000L, 3, 0.0, 0L, AdminFeeMode.FIRST_BILL, "2026-11", 2L, "Suhendrik")
-        val pSuhendrik2 = CreditPlan("p3", "pl1", CreditPlanKind.LOAN_ON_APP, "Pinjaman Tunai", 600_000L, 2, 0.0, 0L, AdminFeeMode.FIRST_BILL, "2026-12", 3L, "Suhendrik")
+        val pKontak1 = CreditPlan("p2", "cc1", CreditPlanKind.CICILAN_BARANG, "Blender", 900_000L, 3, 0.0, 0L, AdminFeeMode.FIRST_BILL, "2026-11", 2L, "Kontak A")
+        val pKontak2 = CreditPlan("p3", "pl1", CreditPlanKind.LOAN_ON_APP, "Pinjaman Tunai", 600_000L, 2, 0.0, 0L, AdminFeeMode.FIRST_BILL, "2026-12", 3L, "Kontak A")
 
-        val plans = listOf(pSaya, pSuhendrik1, pSuhendrik2)
+        val plans = listOf(pSaya, pKontak1, pKontak2)
         val payments = listOf(CreditPaymentRecord(1L, "pl1", "2026-12", 300_000L, "acc1", null, 1L))
         val stmts = listOf(
             CreditCalculator.buildStatementForFacility(cc, plans, payments, "2026-12"),
             CreditCalculator.buildStatementForFacility(paylater, plans, payments, "2026-12")
         )
         val contacts = listOf(
-            BillingContact("bc1", "Suhendrik", "0812-8888-9999", "suhendrik@mail.com", "Teman")
+            BillingContact("bc1", "Kontak A", "0800-0000-0001", "kontak.a@example.com", "Teman")
         )
 
-        val suhendrikStmt = CreditCalculator.buildPersonBillingStatement(
-            personFilter = "Suhendrik",
+        val contactStmt = CreditCalculator.buildPersonBillingStatement(
+            personFilter = "Kontak A",
             plans = plans,
             facilitiesById = mapOf(cc.id to cc, paylater.id to paylater),
             statements = stmts,
             contacts = contacts,
             targetYearMonth = "2026-12",
-            issuerName = "Dani",
+            issuerName = "Pengguna",
             today = LocalDate.of(2026, 12, 2)
         )
 
-        assertEquals("Suhendrik", suhendrikStmt.personName)
-        assertFalse(suhendrikStmt.isAllPeople)
-        assertEquals("0812-8888-9999", suhendrikStmt.contact?.phone)
-        assertEquals("Desember 2026", suhendrikStmt.periodLabel)
-        assertEquals(2, suhendrikStmt.items.size)
-        assertEquals(600_000L, suhendrikStmt.totalDueThisMonth)
-        assertEquals(300_000L, suhendrikStmt.totalPaidThisMonth) // SPayLater paid
-        assertEquals(300_000L, suhendrikStmt.totalUnpaidThisMonth) // Tokopedia Card unpaid
-        assertEquals(900_000L, suhendrikStmt.totalRemainingObligation)
+        assertEquals("Kontak A", contactStmt.personName)
+        assertFalse(contactStmt.isAllPeople)
+        assertEquals("0800-0000-0001", contactStmt.contact?.phone)
+        assertEquals("Desember 2026", contactStmt.periodLabel)
+        assertEquals(2, contactStmt.items.size)
+        assertEquals(600_000L, contactStmt.totalDueThisMonth)
+        assertEquals(300_000L, contactStmt.totalPaidThisMonth) // SPayLater paid
+        assertEquals(300_000L, contactStmt.totalUnpaidThisMonth) // Tokopedia Card unpaid
+        assertEquals(900_000L, contactStmt.totalRemainingObligation)
 
         val allStmt = CreditCalculator.buildPersonBillingStatement(
             personFilter = "semua",
@@ -540,15 +540,15 @@ class MoneyCalculatorTest {
             statements = stmts,
             contacts = contacts,
             targetYearMonth = "2026-12",
-            issuerName = "Dani",
+            issuerName = "Pengguna",
             today = LocalDate.of(2026, 12, 2)
         )
         assertTrue(allStmt.isAllPeople)
         assertEquals(3, allStmt.items.size)
         assertEquals(1_000_000L, allStmt.totalDueThisMonth)
 
-        val shareText = CreditCalculator.buildShareableStatementText(suhendrikStmt, "Rp")
-        assertTrue(shareText.contains("Suhendrik"))
+        val shareText = CreditCalculator.buildShareableStatementText(contactStmt, "Rp")
+        assertTrue(shareText.contains("Kontak A"))
         assertTrue(shareText.contains("Blender"))
         assertTrue(shareText.contains("Cicilan ke-2/3"))
         assertTrue(shareText.contains("MoneyTracker"))

@@ -2,9 +2,11 @@ package com.danzyyy.moneytracker.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,13 +24,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,7 +45,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -52,6 +55,8 @@ import com.danzyyy.moneytracker.domain.MoneyCalculator
 import com.danzyyy.moneytracker.domain.TransactionRecord
 import com.danzyyy.moneytracker.domain.TxType
 import com.danzyyy.moneytracker.ui.theme.MoneyMotion
+import com.danzyyy.moneytracker.ui.theme.MoneyRadius
+import com.danzyyy.moneytracker.ui.theme.MoneySpacing
 import com.danzyyy.moneytracker.ui.theme.MoneyTheme
 import com.danzyyy.moneytracker.ui.theme.tactileClickable
 
@@ -70,15 +75,15 @@ fun PrimaryActionButton(
             onClick()
         },
         enabled = enabled,
-        shape = RoundedCornerShape(12.dp),
+        shape = MoneyRadius.mdShape,
         colors = ButtonDefaults.buttonColors(
             containerColor = c.primary,
             contentColor = c.onPrimary,
             disabledContainerColor = c.surfaceContainer,
             disabledContentColor = c.onSurfaceVariant
         ),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-        modifier = modifier.heightIn(min = 48.dp)
+        contentPadding = PaddingValues(horizontal = MoneySpacing.lg, vertical = MoneySpacing.sm),
+        modifier = modifier.heightIn(min = MoneySpacing.touchTarget)
     ) {
         Text(
             text = text,
@@ -100,25 +105,62 @@ fun SecondaryActionButton(
     val c = MoneyTheme.colors
     Button(
         onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
+        shape = MoneyRadius.mdShape,
         colors = ButtonDefaults.buttonColors(
             containerColor = c.surfaceContainer,
             contentColor = c.onSurface
         ),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-        modifier = modifier.heightIn(min = 40.dp)
+        contentPadding = PaddingValues(horizontal = MoneySpacing.md, vertical = MoneySpacing.sm),
+        modifier = modifier.heightIn(min = MoneySpacing.touchTarget)
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
         if (showTrailingChevron) {
-            Spacer(Modifier.width(4.dp))
-            ChevronVector(color = c.onSurfaceVariant, pointingLeft = false, sizeDp = 13.dp)
+            Spacer(Modifier.width(MoneySpacing.xxs))
+            ChevronVector(color = c.onSurfaceVariant, pointingLeft = false, sizeDp = 14.dp)
         }
+    }
+}
+
+/**
+ * Tombol sekunder tonal + border kontras tinggi di atas kartu hero gelap (Fase 2.1).
+ */
+@Composable
+fun HeroSecondaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    leadingIcon: (@Composable () -> Unit)? = null
+) {
+    val c = MoneyTheme.colors
+    Row(
+        modifier = modifier
+            .heightIn(min = MoneySpacing.touchTarget)
+            .clip(MoneyRadius.mdShape)
+            .background(c.headerSecondaryBg)
+            .border(MoneySpacing.borderWidth, c.headerSecondaryBorder, MoneyRadius.mdShape)
+            .tactileClickable(haptic = true, onClick = onClick)
+            .padding(horizontal = MoneySpacing.sm, vertical = MoneySpacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        if (leadingIcon != null) {
+            leadingIcon()
+            Spacer(Modifier.width(MoneySpacing.xs))
+        }
+        Text(
+            text = text,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = c.headerSecondaryFg,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -133,10 +175,10 @@ fun HeaderIconButton(
     val c = MoneyTheme.colors
     Box(
         modifier = modifier
-            .size(44.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(c.headerChip)
-            .border(1.dp, c.headerBorder, RoundedCornerShape(12.dp))
+            .size(MoneySpacing.touchTarget)
+            .clip(MoneyRadius.mdShape)
+            .background(c.headerSecondaryBg)
+            .border(MoneySpacing.borderWidth, c.headerSecondaryBorder, MoneyRadius.mdShape)
             .semantics { contentDescription = contentDescriptionText }
             .tactileClickable(haptic = true, onClick = onClick),
         contentAlignment = Alignment.Center
@@ -146,7 +188,7 @@ fun HeaderIconButton(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(8.dp)
+                    .padding(MoneySpacing.xs)
                     .size(8.dp)
                     .clip(CircleShape)
                     .background(c.headerArc)
@@ -168,48 +210,48 @@ fun PocketTabStrip(
             .fillMaxWidth()
             .background(c.headerBg)
             .horizontalScroll(scrollState)
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(horizontal = MoneySpacing.screenHorizontal, vertical = MoneySpacing.xxs),
+        horizontalArrangement = Arrangement.spacedBy(MoneySpacing.xs)
     ) {
         tabs.forEach { (id, label) ->
             val selected = id == selectedId
             val isAdd = id == "__add__"
             val bgColor by animateColorAsState(
                 targetValue = when {
-                    selected -> c.headerArc
+                    selected -> c.accent
                     isAdd -> Color.Transparent
-                    else -> c.headerChip
+                    else -> c.headerSecondaryBg
                 },
                 animationSpec = MoneyMotion.fastTween(),
                 label = "pocketBg"
             )
             val borderColor by animateColorAsState(
-                targetValue = if (selected) c.headerArc else c.headerBorder,
+                targetValue = if (selected) c.accent else c.headerSecondaryBorder,
                 animationSpec = MoneyMotion.fastTween(),
                 label = "pocketBorder"
             )
             val textColor by animateColorAsState(
                 targetValue = when {
-                    selected -> Color(0xFF171307)
-                    isAdd -> c.headerArc
-                    else -> c.headerFg
+                    selected -> c.onAccent
+                    isAdd -> c.accent
+                    else -> c.headerSecondaryFg
                 },
                 animationSpec = MoneyMotion.fastTween(),
                 label = "pocketText"
             )
             Box(
                 modifier = Modifier
-                    .heightIn(min = 40.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .heightIn(min = MoneySpacing.touchTarget)
+                    .clip(MoneyRadius.smShape)
                     .background(bgColor)
-                    .border(1.dp, borderColor, RoundedCornerShape(10.dp))
+                    .border(MoneySpacing.borderWidth, borderColor, MoneyRadius.smShape)
                     .tactileClickable(onClick = { onSelect(id) })
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                    .padding(horizontal = MoneySpacing.md, vertical = MoneySpacing.xs),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelLarge,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                     color = textColor,
                     maxLines = 1,
@@ -220,6 +262,9 @@ fun PocketTabStrip(
     }
 }
 
+/**
+ * Segmented control resmi Material 3 (SingleChoiceSegmentedButtonRow + SegmentedButton, target 48dp).
+ */
 @Composable
 fun SegmentedToggleRow(
     options: List<String>,
@@ -228,40 +273,34 @@ fun SegmentedToggleRow(
     modifier: Modifier = Modifier
 ) {
     val c = MoneyTheme.colors
-    Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(c.surfaceContainer)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    SingleChoiceSegmentedButtonRow(
+        modifier = modifier.fillMaxWidth()
     ) {
         options.forEachIndexed { idx, label ->
             val selected = idx == selectedIndex
-            val itemBg by animateColorAsState(
-                targetValue = if (selected) c.surfaceLowest else Color.Transparent,
-                animationSpec = MoneyMotion.fastTween(),
-                label = "segBg"
-            )
-            val itemFg by animateColorAsState(
-                targetValue = if (selected) c.onSurface else c.onSurfaceVariant,
-                animationSpec = MoneyMotion.fastTween(),
-                label = "segFg"
-            )
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 38.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(itemBg)
-                    .clickable(role = Role.Tab) { onSelect(idx) }
-                    .padding(horizontal = 6.dp),
-                contentAlignment = Alignment.Center
+            SegmentedButton(
+                selected = selected,
+                onClick = { onSelect(idx) },
+                shape = SegmentedButtonDefaults.itemShape(
+                    index = idx,
+                    count = options.size,
+                    baseShape = MoneyRadius.mdShape
+                ),
+                icon = {},
+                colors = SegmentedButtonDefaults.colors(
+                    activeContainerColor = c.primaryContainer,
+                    activeContentColor = c.onPrimaryContainer,
+                    activeBorderColor = c.primary,
+                    inactiveContainerColor = c.surfaceLow,
+                    inactiveContentColor = c.onSurfaceVariant,
+                    inactiveBorderColor = c.outlineVariant
+                ),
+                modifier = Modifier.heightIn(min = MoneySpacing.touchTarget)
             ) {
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    color = itemFg,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -297,9 +336,9 @@ fun StatusPill(
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(MoneyRadius.smShape)
             .background(containerColor)
-            .padding(horizontal = 7.dp, vertical = 2.dp),
+            .padding(horizontal = MoneySpacing.xs, vertical = MoneySpacing.xxs),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -325,13 +364,13 @@ fun GuidedEmptyState(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(MoneyRadius.lgShape)
             .background(c.surfaceLow)
-            .border(1.dp, c.outlineVariant, RoundedCornerShape(16.dp))
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .border(MoneySpacing.borderWidth, c.outlineVariant, MoneyRadius.lgShape)
+            .padding(MoneySpacing.cardPadding),
+        verticalArrangement = Arrangement.spacedBy(MoneySpacing.sm)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(MoneySpacing.xxs)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
@@ -351,6 +390,7 @@ fun GuidedEmptyState(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TransactionRow(
     tx: TransactionRecord,
@@ -358,9 +398,12 @@ fun TransactionRow(
     currencySymbol: String,
     masked: Boolean,
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+    isSelected: Boolean = false,
     compact: Boolean = false
 ) {
     val c = MoneyTheme.colors
+    val isCardPayment = tx.isCreditPayment || MoneyCalculator.isCreditOrInstallmentExpense(tx)
     val amountColor = when (tx.type) {
         TxType.INCOME -> c.income
         TxType.EXPENSE -> c.onSurface
@@ -371,28 +414,45 @@ fun TransactionRow(
         else -> MoneyCalculator.formatMoney(tx.signedAmount, currencySymbol, signed = true, masked = masked)
     }
 
+    val rowModifier = if (onLongClick != null) {
+        Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
+    } else {
+        Modifier.clickable(onClick = onClick)
+    }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .background(if (isSelected) c.primaryContainer.copy(alpha = 0.45f) else c.surfaceLowest)
             .heightIn(min = if (compact) 60.dp else 64.dp)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .then(rowModifier)
+            .padding(horizontal = MoneySpacing.screenHorizontal, vertical = MoneySpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(MoneySpacing.sm)
     ) {
         Box(
             modifier = Modifier
                 .size(44.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(c.icoBg),
+                .clip(MoneyRadius.mdShape)
+                .background(
+                    when {
+                        isSelected -> c.primary
+                        isCardPayment -> c.primaryContainer
+                        else -> c.icoBg
+                    }
+                ),
             contentAlignment = Alignment.Center
         ) {
-            CategoryVector(iconKey = tx.iconKey, modifier = Modifier.size(20.dp))
+            when {
+                isSelected -> AppIcon(resId = AppIcons.Check, tint = c.onPrimary, modifier = Modifier.size(20.dp))
+                isCardPayment -> AppIcon(resId = AppIcons.CreditCard, tint = c.onPrimaryContainer, modifier = Modifier.size(20.dp))
+                else -> CategoryVector(iconKey = tx.iconKey, modifier = Modifier.size(20.dp))
+            }
         }
 
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(MoneySpacing.xxs)
         ) {
             Text(
                 text = tx.title,
@@ -401,22 +461,18 @@ fun TransactionRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                StatusPill(
-                    text = accountLabel,
-                    containerColor = c.surfaceLow,
-                    contentColor = c.onSurfaceVariant
-                )
-                Text(
-                    text = MoneyCalculator.formatTime(tx.occurredAtMillis),
-                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                    color = c.onSurfaceVariant,
-                    maxLines = 1
-                )
-            }
+            Text(
+                text = buildString {
+                    append(accountLabel)
+                    if (isCardPayment) append(" · Bayar kartu")
+                    append(" · ")
+                    append(MoneyCalculator.formatTime(tx.occurredAtMillis))
+                },
+                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                color = c.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
 
         Text(
@@ -482,9 +538,9 @@ fun SurfaceCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(MoneyRadius.lgShape)
             .background(c.surfaceLowest)
-            .border(1.dp, c.outlineVariant, RoundedCornerShape(16.dp))
+            .border(MoneySpacing.borderWidth, c.outlineVariant, MoneyRadius.lgShape)
     ) {
         content()
     }
@@ -545,12 +601,12 @@ fun FilterTagChip(
     )
     Box(
         modifier = Modifier
-            .heightIn(min = 40.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .heightIn(min = MoneySpacing.touchTarget)
+            .clip(MoneyRadius.smShape)
             .background(bg)
-            .border(1.dp, border, RoundedCornerShape(10.dp))
+            .border(MoneySpacing.borderWidth, border, MoneyRadius.smShape)
             .tactileClickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = MoneySpacing.md, vertical = MoneySpacing.xs),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -606,12 +662,12 @@ fun <T> FilterDropdownButton(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 42.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .heightIn(min = MoneySpacing.touchTarget)
+                .clip(MoneyRadius.mdShape)
                 .background(bg)
-                .border(1.dp, border, RoundedCornerShape(10.dp))
+                .border(MoneySpacing.borderWidth, border, MoneyRadius.mdShape)
                 .tactileClickable(onClick = { expanded = true })
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = MoneySpacing.sm, vertical = MoneySpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -709,24 +765,24 @@ fun <T> DarkHeaderDropdownPill(
     Box(modifier = modifier) {
         Row(
             modifier = Modifier
-                .heightIn(min = 38.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(c.headerBg)
-                .border(1.dp, c.headerBorder, RoundedCornerShape(10.dp))
+                .heightIn(min = MoneySpacing.touchTarget)
+                .clip(MoneyRadius.mdShape)
+                .background(c.headerSecondaryBg)
+                .border(MoneySpacing.borderWidth, c.headerSecondaryBorder, MoneyRadius.mdShape)
                 .tactileClickable(onClick = { expanded = true })
-                .padding(horizontal = 12.dp, vertical = 7.dp),
+                .padding(horizontal = MoneySpacing.sm, vertical = MoneySpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(MoneySpacing.xs)
         ) {
             Text(
                 text = selectedOption?.label ?: fallbackLabel,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
-                color = c.headerFg,
+                color = c.headerSecondaryFg,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            ChevronDownVector(color = c.headerArc, sizeDp = 12.dp)
+            ChevronDownVector(color = c.headerArc, sizeDp = 14.dp)
         }
 
         DropdownMenu(
@@ -802,12 +858,12 @@ fun <T> FormDropdownField(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .heightIn(min = MoneySpacing.touchTarget)
+                .clip(MoneyRadius.mdShape)
                 .background(c.surfaceLow)
-                .border(1.dp, c.outlineVariant, RoundedCornerShape(12.dp))
+                .border(MoneySpacing.borderWidth, c.outlineVariant, MoneyRadius.mdShape)
                 .tactileClickable(onClick = { expanded = true })
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = MoneySpacing.md, vertical = MoneySpacing.sm),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {

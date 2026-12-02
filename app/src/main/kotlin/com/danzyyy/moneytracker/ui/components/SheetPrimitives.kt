@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -29,10 +30,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.danzyyy.moneytracker.ui.theme.MoneyMotion
+import com.danzyyy.moneytracker.ui.theme.MoneyRadius
+import com.danzyyy.moneytracker.ui.theme.MoneySpacing
 import com.danzyyy.moneytracker.ui.theme.MoneyTheme
 import com.danzyyy.moneytracker.ui.theme.tactileClickable
 
@@ -46,10 +50,10 @@ internal fun SheetHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 16.dp),
+            .padding(bottom = MoneySpacing.md),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+        Column(modifier = Modifier.weight(1f).padding(end = MoneySpacing.sm)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleLarge,
@@ -66,14 +70,14 @@ internal fun SheetHeader(
         }
         Box(
             modifier = Modifier
-                .size(40.dp)
+                .size(MoneySpacing.touchTarget)
                 .clip(CircleShape)
                 .background(c.surfaceContainer)
                 .semantics { contentDescription = "Tutup" }
                 .tactileClickable(onClick = onClose),
             contentAlignment = Alignment.Center
         ) {
-            CloseVector(color = c.onSurface, modifier = Modifier.size(16.dp))
+            CloseVector(color = c.onSurface, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -113,8 +117,8 @@ internal fun SelectableChip(
     )
     Row(
         modifier = Modifier
-            .heightIn(min = 40.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .heightIn(min = MoneySpacing.touchTarget)
+            .clip(MoneyRadius.smShape)
             .background(bg)
             .border(
                 width = if (selected) 1.5.dp else 1.dp,
@@ -146,21 +150,37 @@ internal fun CleanTextField(
     onValueChange: (String) -> Unit,
     label: String,
     keyboardType: KeyboardType = KeyboardType.Text,
+    imeAction: ImeAction = ImeAction.Next,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    errorText: String? = null,
     modifier: Modifier = Modifier.fillMaxWidth()
 ) {
     val c = MoneyTheme.colors
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        label = { Text(label) },
+        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-        shape = RoundedCornerShape(12.dp),
+        isError = errorText != null,
+        supportingText = errorText?.let { msg ->
+            {
+                Text(
+                    text = msg,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = c.negative
+                )
+            }
+        },
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction),
+        keyboardActions = keyboardActions,
+        shape = MoneyRadius.mdShape,
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = c.primary,
             unfocusedBorderColor = c.outlineVariant,
+            errorBorderColor = c.negative,
             focusedContainerColor = c.surfaceLowest,
-            unfocusedContainerColor = c.surfaceLowest
+            unfocusedContainerColor = c.surfaceLowest,
+            errorContainerColor = c.surfaceLowest
         ),
         modifier = modifier
     )
@@ -173,6 +193,9 @@ internal fun AmountTextField(
     label: String,
     currencySymbol: String,
     allowNegative: Boolean = false,
+    imeAction: ImeAction = ImeAction.Next,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    errorText: String? = null,
     modifier: Modifier = Modifier.fillMaxWidth()
 ) {
     val c = MoneyTheme.colors
@@ -182,7 +205,7 @@ internal fun AmountTextField(
         onValueChange = { raw ->
             onValueChange(sanitizeNumericInput(raw, allowNegative = allowNegative))
         },
-        label = { Text(label) },
+        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         prefix = {
             Text(
                 text = "$currencySymbol ",
@@ -192,15 +215,28 @@ internal fun AmountTextField(
             )
         },
         singleLine = true,
+        isError = errorText != null,
+        supportingText = errorText?.let { msg ->
+            {
+                Text(
+                    text = msg,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = c.negative
+                )
+            }
+        },
         visualTransformation = transformation,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = imeAction),
+        keyboardActions = keyboardActions,
         textStyle = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-        shape = RoundedCornerShape(12.dp),
+        shape = MoneyRadius.mdShape,
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = c.primary,
             unfocusedBorderColor = c.outlineVariant,
+            errorBorderColor = c.negative,
             focusedContainerColor = c.surfaceLowest,
-            unfocusedContainerColor = c.surfaceLowest
+            unfocusedContainerColor = c.surfaceLowest,
+            errorContainerColor = c.surfaceLowest
         ),
         modifier = modifier
     )

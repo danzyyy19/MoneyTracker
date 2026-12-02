@@ -96,6 +96,11 @@ class BillingStatementExporter(private val context: Context) {
         return "MoneyTracker-Tagihan-${statement.periodYearMonth}-$cleanOwner.$ext"
     }
 
+    private fun computePaymentBlockHeight(statement: PersonBillingStatement): Float {
+        if (statement.paymentInstructions.isEmpty()) return 0f
+        return 30f + (statement.paymentInstructions.size * 15f) + 14f
+    }
+
     private fun computeDocumentHeight(statement: PersonBillingStatement): Float {
         val headerH = 122f
         val infoCardH = 98f
@@ -104,9 +109,10 @@ class BillingStatementExporter(private val context: Context) {
         val rowCount = max(1, statement.items.size)
         val rowsH = rowCount * 48f
         val totalRowH = 44f
+        val payBlockH = computePaymentBlockHeight(statement)
         val footerH = 78f
         val gaps = 16f + 14f + 18f + 16f + 26f
-        return headerH + infoCardH + kpiH + tableHeaderH + rowsH + totalRowH + footerH + gaps
+        return headerH + infoCardH + kpiH + tableHeaderH + rowsH + totalRowH + payBlockH + footerH + gaps
     }
 
     private fun drawStatement(
@@ -254,7 +260,7 @@ class BillingStatementExporter(private val context: Context) {
         val midX = MARGIN + CONTENT_W * 0.56f
         canvas.drawLine(midX, y + 14f, midX, y + infoH - 14f, strokePaint)
 
-        // Left: Recipient
+        // Left: Recipient (sembunyikan field kosong; tampilkan baris jatuh tempo bila ada)
         canvas.drawText("DITUJUKAN KEPADA", MARGIN + 14f, y + 20f, textPaint(8f, COL_MUTED, tfSemi))
         canvas.drawText(
             ellipsize(statement.personName, 28),
@@ -262,20 +268,36 @@ class BillingStatementExporter(private val context: Context) {
             y + 40f,
             textPaint(14.5f, COL_INK, tfBold)
         )
-        val phoneLine = statement.contact?.phone?.takeIf { it.isNotBlank() }
-        val emailLine = statement.contact?.email?.takeIf { it.isNotBlank() }
-        val line1 = when {
-            phoneLine != null -> "No. HP: $phoneLine"
-            statement.isAllPeople -> "Seluruh penanggung jawab cicilan"
-            else -> "No. HP: Belum diisi"
+        val contactLine = listOfNotNull(
+            statement.contact?.phone?.takeIf { it.isNotBlank() }?.let { "HP: $it" },
+            statement.contact?.email?.takeIf { it.isNotBlank() }?.let { ellipsize(it, 28) }
+        ).joinToString(" · ")
+        val leftMetaLines = buildList {
+            if (contactLine.isNotEmpty()) {
+                add(ellipsize(contactLine, 44) to false)
+            } else if (statement.isAllPeople) {
+                add("Seluruh penanggung jawab cicilan" to false)
+            }
+            statement.dueDateSummaryLine?.let { add(it to true) }
+            if (size < 2) {
+                statement.contact?.note?.takeIf { it.isNotBlank() }?.let {
+                    add(ellipsize(it, 40) to false)
+                }
+            }
         }
-        val line2 = when {
-            emailLine != null -> "Email: ${ellipsize(emailLine, 34)}"
-            statement.contact?.note?.isNotBlank() == true -> "Catatan: ${ellipsize(statement.contact.note, 34)}"
-            else -> "Daftar cicilan ditarik dari seluruh kartu & PayLater"
+
+        leftMetaLines.forEachIndexed { idx, (line, isDue) ->
+            canvas.drawText(
+                line,
+                MARGIN + 14f,
+                y + 58f + (idx * 15f),
+                textPaint(
+                    if (idx == 0) 9f else 8.5f,
+                    if (isDue) COL_INK else COL_MUTED,
+                    if (isDue) tfSemi else tfRegular
+                )
+            )
         }
-        canvas.drawText(line1, MARGIN + 14f, y + 58f, textPaint(9f, COL_MUTED, tfRegular))
-        canvas.drawText(line2, MARGIN + 14f, y + 73f, textPaint(8.5f, COL_MUTED, tfRegular))
 
         // Right: Status & Issuer
         val rightColX = midX + 14f
@@ -368,7 +390,7 @@ class BillingStatementExporter(private val context: Context) {
         )
         canvas.drawText(
             if (statement.totalPaidThisMonth > 0L) {
-                "Terbayar ${MoneyCalculator.formatCompact(statement.totalPaidThisMonth)}"
+                "Terbayar ${MoneyCalculator.formatMoney(statement.totalPaidThisMonth, currencySymbol)}"
             } else {
                 "${statement.activeCount} cicilan aktif"
             },
@@ -542,8 +564,37 @@ class BillingStatementExporter(private val context: Context) {
         strokePaint.strokeWidth = 0.8f
         canvas.drawRoundRect(RectF(MARGIN, tableTop, PAGE_W - MARGIN, y), 8f, 8f, strokePaint)
 
+        // 8b. Compact "Cara bayar" Block (Transfer Destinations)
+        var afterTotalBottom = totalRect.bottom
+        if (statement.paymentInstructions.isNotEmpty()) {
+            val payTop = totalRect.bottom + 12f
+            val payH = 26f + (statement.paymentInstructions.size * 15f)
+            val payRect = RectF(MARGIN, payTop, PAGE_W - MARGIN, payTop + payH)
+            fillPaint.color = COL_SURFACE
+            canvas.drawRoundRect(payRect, 8f, 8f, fillPaint)
+            strokePaint.color = COL_BORDER
+            strokePaint.strokeWidth = 0.8f
+            canvas.drawRoundRect(payRect, 8f, 8f, strokePaint)
+
+            canvas.drawText(
+                "CARA BAYAR · REKENING TUJUAN",
+                payRect.left + 12f,
+                payRect.top + 16f,
+                textPaint(8f, COL_MUTED, tfBold)
+            )
+            statement.paymentInstructions.forEachIndexed { idx, accLine ->
+                canvas.drawText(
+                    "• ${ellipsize(accLine, 68)}",
+                    payRect.left + 12f,
+                    payRect.top + 31f + (idx * 15f),
+                    textPaint(9f, COL_INK, tfSemi)
+                )
+            }
+            afterTotalBottom = payRect.bottom
+        }
+
         // 9. Bank-Style Document Footer
-        val footerY = max(totalRect.bottom + 24f, totalHeight - 46f)
+        val footerY = max(afterTotalBottom + 24f, totalHeight - 46f)
         strokePaint.color = COL_BORDER
         strokePaint.strokeWidth = 0.8f
         canvas.drawLine(MARGIN, footerY, PAGE_W - MARGIN, footerY, strokePaint)

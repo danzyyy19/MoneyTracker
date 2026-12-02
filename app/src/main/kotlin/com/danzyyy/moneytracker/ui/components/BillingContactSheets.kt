@@ -259,7 +259,7 @@ internal fun AddOrEditBillingContactSheet(
     CleanTextField(
         value = name,
         onValueChange = { name = it },
-        label = "Nama (mis. Suhendrik, Eneng, Saya)"
+        label = "Nama Kontak"
     )
 
     Spacer(Modifier.height(10.dp))
@@ -327,7 +327,7 @@ internal fun ExportBillingStatementSheet(
         names.forEach { person ->
             val sum = state.creditPersonSummaries.firstOrNull { it.personName.equals(person, ignoreCase = true) }
             val sub = sum?.let {
-                "${it.activePlanCount} cicilan · Sisa ${MoneyCalculator.formatCompact(it.totalRemainingObligation)}"
+                "${it.activePlanCount} cicilan · Sisa ${MoneyCalculator.formatMoney(it.totalRemainingObligation, sym)}"
             }
             list.add(DropdownOption(person, person, sub))
         }
@@ -342,22 +342,29 @@ internal fun ExportBillingStatementSheet(
 
     val statement = remember(
         selectedPerson,
+        state.personBillingStatementsByKey,
         state.creditPlans,
         state.facilitiesById,
         state.viewedFacilityStatements,
         state.billingContacts,
         state.viewedCreditYearMonth,
-        state.displayName
+        state.displayName,
+        state.accounts
     ) {
-        CreditCalculator.buildPersonBillingStatement(
-            personFilter = selectedPerson,
-            plans = state.creditPlans,
-            facilitiesById = state.facilitiesById,
-            statements = state.viewedFacilityStatements,
-            contacts = state.billingContacts,
-            targetYearMonth = state.viewedCreditYearMonth,
-            issuerName = state.displayName
-        )
+        val cachedKey = state.personBillingStatementsByKey.keys.firstOrNull {
+            it.equals(selectedPerson, ignoreCase = true)
+        }
+        cachedKey?.let { state.personBillingStatementsByKey[it] }
+            ?: CreditCalculator.buildPersonBillingStatement(
+                personFilter = selectedPerson,
+                plans = state.creditPlans,
+                facilitiesById = state.facilitiesById,
+                statements = state.viewedFacilityStatements,
+                contacts = state.billingContacts,
+                targetYearMonth = state.viewedCreditYearMonth,
+                issuerName = state.displayName,
+                paymentAccounts = state.accounts
+            )
     }
 
     SheetHeader(
@@ -483,6 +490,16 @@ internal fun ExportBillingStatementSheet(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            statement.dueDateSummaryLine?.let { dueLine ->
+                Text(
+                    text = dueLine,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = c.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
 
         HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
@@ -581,7 +598,7 @@ internal fun ExportBillingStatementSheet(
                                 color = if (item.isSettledThisMonth) c.income else c.onSurface
                             )
                             Text(
-                                text = "Sisa ${MoneyCalculator.formatCompact(item.remainingTotalAmount)}",
+                                text = "Sisa ${MoneyCalculator.formatMoney(item.remainingTotalAmount, sym)}",
                                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                 color = c.onSurfaceVariant
                             )

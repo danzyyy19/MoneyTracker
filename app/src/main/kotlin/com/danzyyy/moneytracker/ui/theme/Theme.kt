@@ -18,6 +18,9 @@ object MoneyTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalMoneyColors.current
+
+    val spacing: MoneySpacing = MoneySpacing
+    val radius: MoneyRadius = MoneyRadius
 }
 
 @Composable
@@ -42,6 +45,8 @@ fun MoneyTrackerTheme(
             primaryContainer = colors.primaryContainer,
             onPrimaryContainer = colors.onPrimaryContainer,
             secondary = colors.gold,
+            secondaryContainer = colors.surfaceContainer,
+            onSecondaryContainer = colors.onSurface,
             background = colors.surface,
             onBackground = colors.onSurface,
             surface = colors.surfaceLowest,
@@ -51,6 +56,7 @@ fun MoneyTrackerTheme(
             outline = colors.outline,
             outlineVariant = colors.outlineVariant,
             error = colors.error,
+            onError = colors.onNegative,
             errorContainer = colors.errorContainer,
             onErrorContainer = colors.onErrorContainer
         )
@@ -61,6 +67,8 @@ fun MoneyTrackerTheme(
             primaryContainer = colors.primaryContainer,
             onPrimaryContainer = colors.onPrimaryContainer,
             secondary = colors.gold,
+            secondaryContainer = colors.surfaceContainer,
+            onSecondaryContainer = colors.onSurface,
             background = colors.surface,
             onBackground = colors.onSurface,
             surface = colors.surfaceLowest,
@@ -70,6 +78,7 @@ fun MoneyTrackerTheme(
             outline = colors.outline,
             outlineVariant = colors.outlineVariant,
             error = colors.error,
+            onError = colors.onNegative,
             errorContainer = colors.errorContainer,
             onErrorContainer = colors.onErrorContainer
         )
@@ -79,6 +88,7 @@ fun MoneyTrackerTheme(
         MaterialTheme(
             colorScheme = m3Scheme,
             typography = MoneyTypography,
+            shapes = MoneyShapes,
             content = content
         )
     }

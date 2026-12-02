@@ -32,10 +32,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -44,10 +47,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -64,10 +71,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -76,10 +87,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.danzyyy.moneytracker.data.AppUpdateManager
 import com.danzyyy.moneytracker.data.BillReminderManager
+import com.danzyyy.moneytracker.data.ExportFileManager
+import com.danzyyy.moneytracker.data.ExportSavedFile
 import com.danzyyy.moneytracker.data.InstallCommitEvent
 import com.danzyyy.moneytracker.data.InstallLaunchResult
 import com.danzyyy.moneytracker.data.MoneyInstallResultReceiver
 import com.danzyyy.moneytracker.data.StatementExportResult
+import com.danzyyy.moneytracker.data.WeeklyAutoBackupScheduler
 import com.danzyyy.moneytracker.domain.Account
 import com.danzyyy.moneytracker.domain.AccountKind
 import com.danzyyy.moneytracker.domain.AdminFeeMode
@@ -103,23 +117,32 @@ import com.danzyyy.moneytracker.domain.TransactionRecord
 import com.danzyyy.moneytracker.domain.TxType
 import com.danzyyy.moneytracker.ui.ActiveSheet
 import com.danzyyy.moneytracker.ui.ChartPeriodMode
+import com.danzyyy.moneytracker.ui.CreditPlanSaveRequest
 import com.danzyyy.moneytracker.ui.MoneyTrackerUiState
 import com.danzyyy.moneytracker.ui.MoneyTrackerViewModel
 import com.danzyyy.moneytracker.ui.OverlayNotification
 import com.danzyyy.moneytracker.ui.RiwayatTypeFilter
 import com.danzyyy.moneytracker.ui.UiEvent
 import com.danzyyy.moneytracker.ui.components.ActionOverlayBanner
+import com.danzyyy.moneytracker.ui.components.AppIcon
+import com.danzyyy.moneytracker.ui.components.AppIcons
 import com.danzyyy.moneytracker.ui.components.BrandLogoMark
+import com.danzyyy.moneytracker.ui.components.ExportSavedFallbackDialog
 import com.danzyyy.moneytracker.ui.components.MoneyBottomSheets
 import com.danzyyy.moneytracker.ui.components.NavTabVector
 import com.danzyyy.moneytracker.ui.components.PrimaryActionButton
+import com.danzyyy.moneytracker.ui.components.StatusBarScrim
 import com.danzyyy.moneytracker.ui.screens.AkunScreen
 import com.danzyyy.moneytracker.ui.screens.BerandaScreen
 import com.danzyyy.moneytracker.ui.screens.CatatanScreen
 import com.danzyyy.moneytracker.ui.screens.CicilanScreen
 import com.danzyyy.moneytracker.ui.screens.RiwayatScreen
+import com.danzyyy.moneytracker.ui.theme.MoneyRadius
+import com.danzyyy.moneytracker.ui.theme.MoneySpacing
 import com.danzyyy.moneytracker.ui.theme.MoneyTheme
 import com.danzyyy.moneytracker.ui.theme.MoneyTrackerTheme
+import com.danzyyy.moneytracker.ui.theme.rememberAnimationsEnabled
+import com.danzyyy.moneytracker.widget.NearestBillWidgetUpdater
 import java.io.File
 import java.time.LocalDate
 
@@ -153,6 +176,8 @@ data class MoneyActions(
     val onUpdateBudgetCap: (String, String, Long) -> Unit = { _, _, _ -> },
     val onSaveTransaction: (TransactionRecord?, TxType, Long, CategoryItem?, String, String, Long) -> Unit = { _, _, _, _, _, _, _ -> },
     val onDeleteTransaction: (TransactionRecord) -> Unit = {},
+    val onRestoreTransaction: (TransactionRecord) -> Unit = {},
+    val onDeleteTransactionsBulk: (List<TransactionRecord>) -> Unit = {},
     val onTransfer: (String, String, Long) -> Unit = { _, _, _ -> },
     val onSaveGoal: (String?, String, Long, Long, String) -> Unit = { _, _, _, _, _ -> },
     val onTopUpGoal: (SavingsGoal, String, Long) -> Unit = { _, _, _ -> },
@@ -167,7 +192,7 @@ data class MoneyActions(
     val onDeleteDebt: (DebtRecord) -> Unit = {},
     val onSaveFacility: (String?, String, CreditFacilityKind, Long, Int, Int, Long, String, Long) -> Unit = { _, _, _, _, _, _, _, _, _ -> },
     val onDeleteFacility: (CreditFacility) -> Unit = {},
-    val onSaveCreditPlan: (String?, String, CreditPlanKind, String, Long, Int, Double, Long, AdminFeeMode, String, String, String?) -> Unit = { _, _, _, _, _, _, _, _, _, _, _, _ -> },
+    val onSaveCreditPlan: (CreditPlanSaveRequest) -> Unit = {},
     val onDeleteCreditPlan: (CreditPlan) -> Unit = {},
     val onPayFacilityStatement: (FacilityStatement, Long, String) -> Unit = { _, _, _ -> },
     val onSaveBillingContact: (String?, String, String, String, String) -> Unit = { _, _, _, _, _ -> },
@@ -185,6 +210,8 @@ data class MoneyActions(
     val onToggleBiometric: (Boolean) -> Unit = {},
     val onToggleQuickActionsHome: (Boolean) -> Unit = {},
     val onToggleBudgetHome: (Boolean) -> Unit = {},
+    val onSaveHomeQuickActions: (List<QuickActionId>) -> Unit = {},
+    val onToggleWeeklyAutoBackup: (Boolean) -> Unit = {},
     val onToggleAutoCheckUpdates: (Boolean) -> Unit = {},
     val onToggleAutoDownloadUpdates: (Boolean) -> Unit = {},
     val onToggleBillReminders: (Boolean) -> Unit = {},
@@ -203,9 +230,35 @@ data class MoneyActions(
 
 class MainActivity : FragmentActivity() {
 
+    companion object {
+        const val ACTION_SHORTCUT_EXPENSE = "com.danzyyy.moneytracker.SHORTCUT_EXPENSE"
+        const val ACTION_SHORTCUT_INCOME = "com.danzyyy.moneytracker.SHORTCUT_INCOME"
+        const val ACTION_SHORTCUT_PAY_BILL = "com.danzyyy.moneytracker.SHORTCUT_PAY_BILL"
+    }
+
+    private var pendingShortcutAction by mutableStateOf<String?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureShortcutAction(intent)
+    }
+
+    private fun captureShortcutAction(src: Intent?) {
+        val act = src?.action
+        if (act == ACTION_SHORTCUT_EXPENSE || act == ACTION_SHORTCUT_INCOME || act == ACTION_SHORTCUT_PAY_BILL) {
+            pendingShortcutAction = act
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
+        captureShortcutAction(intent)
         enableEdgeToEdge()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
 
         val app = application as MoneyTrackerApp
 
@@ -237,7 +290,9 @@ class MainActivity : FragmentActivity() {
             var isUnlocked by remember { mutableStateOf(false) }
             var lockEvaluated by remember { mutableStateOf(false) }
             var suppressRelock by remember { mutableStateOf(false) }
-            var pendingBackupJson by remember { mutableStateOf<String?>(null) }
+            var lastSuggestedBackupName by remember { mutableStateOf(ExportFileManager.buildBackupFileName()) }
+            var lastSuggestedCsvName by remember { mutableStateOf(ExportFileManager.buildCsvFileName()) }
+            var fallbackSavedFile by remember { mutableStateOf<ExportSavedFile?>(null) }
             val uiScope = rememberCoroutineScope()
             var waitingInstallPermission by remember { mutableStateOf(false) }
 
@@ -404,28 +459,87 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
+            fun handleExportSaved(saved: ExportSavedFile) {
+                val posted = app.exportFileManager.postExportSavedNotification(saved)
+                val title = if (saved.isBackup) "Backup Tersimpan" else "CSV Tersimpan"
+                if (posted) {
+                    vm.notifySuccess(title, "${saved.fileName} · ${saved.folderLocation}")
+                } else {
+                    fallbackSavedFile = saved
+                }
+            }
+
+            fun openSavedExportFile(file: ExportSavedFile) {
+                suppressRelock = true
+                runCatching {
+                    startActivity(app.exportFileManager.buildOpenFileIntent(file))
+                }.onFailure {
+                    vm.notifyError("Tidak Ada Aplikasi Pembuka", "File tersimpan di ${file.folderLocation} (${file.fileName}).")
+                }
+            }
+
+            fun shareSavedExportFile(file: ExportSavedFile) {
+                suppressRelock = true
+                runCatching {
+                    startActivity(app.exportFileManager.buildShareFileIntent(file))
+                }.onFailure {
+                    vm.notifyError("Gagal Membagikan", it.message ?: "Tidak dapat membuka menu bagikan.")
+                }
+            }
+
             val saveBackupLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.CreateDocument("application/json")
             ) { uri ->
-                val json = pendingBackupJson
-                pendingBackupJson = null
+                val json = vm.consumePendingBackupJson()
                 if (uri == null) {
                     vm.notifyInfo("Backup Dibatalkan", "Penyimpanan file backup tidak jadi dilanjutkan.")
                     return@rememberLauncherForActivityResult
                 }
-                if (json == null) {
-                    vm.notifyError("Backup Gagal", "Data backup kosong atau kadaluarsa.")
+                if (json.isNullOrBlank()) {
+                    vm.notifyError("Backup Gagal", "Data backup kosong atau kadaluarsa. Coba ulangi backup.")
                     return@rememberLauncherForActivityResult
                 }
-                val result = runCatching {
-                    contentResolver.openOutputStream(uri)?.use { out ->
-                        out.write(json.toByteArray(Charsets.UTF_8))
-                    } ?: error("Tidak dapat membuka file tujuan.")
+                uiScope.launch {
+                    val result = app.exportFileManager.writeTextToDocumentUri(
+                        uri = uri,
+                        content = json,
+                        fallbackFileName = lastSuggestedBackupName,
+                        mimeType = "application/json",
+                        isBackup = true
+                    )
+                    result.onSuccess { saved ->
+                        handleExportSaved(saved)
+                    }.onFailure { err ->
+                        vm.notifyError("Backup Gagal", err.message ?: "Gagal menulis file backup ke penyimpanan.")
+                    }
                 }
-                if (result.isSuccess) {
-                    vm.notifySuccess("Backup Tersimpan", "File backup JSON berhasil disimpan.")
-                } else {
-                    vm.notifyError("Backup Gagal", result.exceptionOrNull()?.message ?: "Gagal menulis file.")
+            }
+
+            val saveCsvLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.CreateDocument("text/csv")
+            ) { uri ->
+                val csv = vm.consumePendingCsvContent()
+                if (uri == null) {
+                    vm.notifyInfo("Ekspor CSV Dibatalkan", "Penyimpanan laporan CSV tidak jadi dilanjutkan.")
+                    return@rememberLauncherForActivityResult
+                }
+                if (csv.isNullOrBlank()) {
+                    vm.notifyError("Ekspor CSV Gagal", "Data CSV kosong atau kadaluarsa. Coba ulangi ekspor.")
+                    return@rememberLauncherForActivityResult
+                }
+                uiScope.launch {
+                    val result = app.exportFileManager.writeTextToDocumentUri(
+                        uri = uri,
+                        content = csv,
+                        fallbackFileName = lastSuggestedCsvName,
+                        mimeType = "text/csv",
+                        isBackup = false
+                    )
+                    result.onSuccess { saved ->
+                        handleExportSaved(saved)
+                    }.onFailure { err ->
+                        vm.notifyError("Ekspor CSV Gagal", err.message ?: "Gagal menyimpan file CSV.")
+                    }
                 }
             }
 
@@ -436,14 +550,13 @@ class MainActivity : FragmentActivity() {
                     vm.notifyInfo("Pemulihan Dibatalkan", "Tidak ada file backup yang dipilih.")
                     return@rememberLauncherForActivityResult
                 }
-                val contentRes = runCatching {
-                    contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                }
-                val text = contentRes.getOrNull()
-                if (text.isNullOrBlank()) {
-                    vm.notifyError("Gagal Membaca File", "File yang dipilih kosong atau tidak dapat dibaca.")
-                } else {
-                    vm.restoreFromJsonContent(text)
+                uiScope.launch {
+                    val contentRes = app.exportFileManager.readTextFromDocumentUri(uri)
+                    contentRes.onSuccess { text ->
+                        vm.restoreFromJsonContent(text)
+                    }.onFailure { err ->
+                        vm.notifyError("Gagal Membaca File", err.message ?: "File yang dipilih tidak dapat dibaca.")
+                    }
                 }
             }
 
@@ -513,21 +626,80 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
+            LaunchedEffect(state.isReady, state.weeklyAutoBackupEnabled) {
+                if (state.isReady) {
+                    WeeklyAutoBackupScheduler.sync(this@MainActivity, state.weeklyAutoBackupEnabled)
+                }
+            }
+
+            // Sinkronkan widget Glance "Tagihan terdekat" saat status tagihan berubah (Fase 5)
+            LaunchedEffect(state.isReady, state.nearestUpcomingBill, state.currencySymbol) {
+                if (state.isReady) {
+                    NearestBillWidgetUpdater.refresh(this@MainActivity)
+                }
+            }
+
+            // Tangani App Shortcuts & ketukan widget Glance (Fase 5)
+            LaunchedEffect(state.isReady, isUnlocked, pendingShortcutAction) {
+                val act = pendingShortcutAction ?: return@LaunchedEffect
+                if (state.isReady && isUnlocked) {
+                    pendingShortcutAction = null
+                    when (act) {
+                        ACTION_SHORTCUT_EXPENSE -> vm.openAddTransactionOrAccount(TxType.EXPENSE)
+                        ACTION_SHORTCUT_INCOME -> vm.openAddTransactionOrAccount(TxType.INCOME)
+                        ACTION_SHORTCUT_PAY_BILL -> {
+                            val nearestId = state.nearestUpcomingBill?.facilityId
+                            val nearestStmt = state.currentFacilityStatements.firstOrNull { it.facility.id == nearestId }
+                                ?: state.currentFacilityStatements.firstOrNull { it.remainingToPay > 0L }
+                            if (nearestStmt != null) {
+                                vm.openSheet(ActiveSheet.PayFacilityBill(nearestStmt))
+                            } else {
+                                vm.selectTab(MainTab.CICILAN)
+                            }
+                        }
+                    }
+                }
+            }
+
             LaunchedEffect(Unit) {
                 vm.events.collect { event ->
                     when (event) {
-                        is UiEvent.ShareCsv -> {
+                        is UiEvent.SaveCsvFile -> {
                             suppressRelock = true
-                            shareCsvText(event.csvContent)
+                            lastSuggestedCsvName = event.suggestedFileName
+                            runCatching {
+                                saveCsvLauncher.launch(event.suggestedFileName)
+                            }.onFailure { err ->
+                                vm.consumePendingCsvContent()
+                                vm.notifyError(
+                                    "Ekspor CSV Gagal",
+                                    "Pemilih file tidak tersedia di perangkat ini (${err.message ?: "error sistem"})."
+                                )
+                            }
                         }
                         is UiEvent.SaveBackupFile -> {
                             suppressRelock = true
-                            pendingBackupJson = event.jsonContent
-                            saveBackupLauncher.launch("moneytracker-backup-${LocalDate.now()}.json")
+                            lastSuggestedBackupName = event.suggestedFileName
+                            runCatching {
+                                saveBackupLauncher.launch(event.suggestedFileName)
+                            }.onFailure { err ->
+                                vm.consumePendingBackupJson()
+                                vm.notifyError(
+                                    "Backup Gagal",
+                                    "Pemilih file tidak tersedia di perangkat ini (${err.message ?: "error sistem"})."
+                                )
+                            }
                         }
                         UiEvent.PickRestoreFile -> {
                             suppressRelock = true
-                            openBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                            runCatching {
+                                openBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                            }.onFailure { err ->
+                                vm.notifyError(
+                                    "Pemulihan Gagal",
+                                    "Tidak dapat membuka pemilih file (${err.message ?: "error sistem"})."
+                                )
+                            }
                         }
                         is UiEvent.InstallApkFile -> {
                             launchApkInstall(event.apkPath)
@@ -623,6 +795,9 @@ class MainActivity : FragmentActivity() {
                                 }
                             }
                         }
+                        is UiEvent.SyncWeeklyAutoBackup -> {
+                            WeeklyAutoBackupScheduler.sync(this@MainActivity, event.enabled)
+                        }
                     }
                 }
             }
@@ -639,6 +814,7 @@ class MainActivity : FragmentActivity() {
                             QuickActionId.TRANSFER -> vm.openSheet(ActiveSheet.Transfer)
                             QuickActionId.CICILAN -> vm.selectTab(MainTab.CICILAN)
                             QuickActionId.TAGIHAN -> vm.openSheet(ActiveSheet.RecurringBills)
+                            QuickActionId.ANGGARAN -> vm.openSheet(ActiveSheet.ManageCategories)
                             QuickActionId.TARGET -> vm.openSheet(ActiveSheet.AddOrEditGoal(null))
                             QuickActionId.HUTANG -> vm.openSheet(ActiveSheet.Debts)
                             QuickActionId.BACKUP -> vm.openSheet(ActiveSheet.BackupRestore)
@@ -668,6 +844,8 @@ class MainActivity : FragmentActivity() {
                     onUpdateBudgetCap = vm::updateBudgetCap,
                     onSaveTransaction = vm::saveTransaction,
                     onDeleteTransaction = vm::deleteTransaction,
+                    onRestoreTransaction = vm::restoreTransaction,
+                    onDeleteTransactionsBulk = vm::deleteTransactionsBulk,
                     onTransfer = vm::transferBalance,
                     onSaveGoal = vm::saveGoal,
                     onTopUpGoal = vm::topUpGoal,
@@ -700,6 +878,8 @@ class MainActivity : FragmentActivity() {
                     onToggleBiometric = vm::setBiometricLock,
                     onToggleQuickActionsHome = vm::setShowQuickActionsOnHome,
                     onToggleBudgetHome = vm::setShowBudgetOnHome,
+                    onSaveHomeQuickActions = vm::setHomeQuickActions,
+                    onToggleWeeklyAutoBackup = vm::setWeeklyAutoBackup,
                     onToggleAutoCheckUpdates = vm::setAutoCheckUpdates,
                     onToggleAutoDownloadUpdates = vm::setAutoDownloadUpdates,
                     onToggleBillReminders = vm::setBillRemindersEnabled,
@@ -730,6 +910,59 @@ class MainActivity : FragmentActivity() {
                         state = state,
                         actions = actions
                     )
+                    // Tawarkan biometrik 1x saat pertama buka jika perangkat mendukung (Fase 3.6)
+                    if (
+                        state.isReady &&
+                        isUnlocked &&
+                        !state.biometricLockEnabled &&
+                        !state.biometricPromptShown &&
+                        canAuthenticateWithBiometrics()
+                    ) {
+                        val dialogColors = MoneyTheme.colors
+                        AlertDialog(
+                            onDismissRequest = { vm.markBiometricPromptShown() },
+                            containerColor = dialogColors.surfaceLowest,
+                            titleContentColor = dialogColors.onSurface,
+                            textContentColor = dialogColors.onSurfaceVariant,
+                            title = { Text("Lindungi Catatan Keuangan?") },
+                            text = {
+                                Text("Aktifkan kunci biometrik atau PIN perangkat agar saldo dan riwayat Anda tetap pribadi.")
+                            },
+                            confirmButton = {
+                                TextButton(
+                                    onClick = {
+                                        vm.markBiometricPromptShown()
+                                        launchBiometricPrompt(onSuccess = {
+                                            vm.setBiometricLock(true)
+                                        })
+                                    }
+                                ) {
+                                    Text("Aktifkan", color = dialogColors.primary, fontWeight = FontWeight.Bold)
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { vm.markBiometricPromptShown() }) {
+                                    Text("Nanti Saja", color = dialogColors.onSurfaceVariant)
+                                }
+                            }
+                        )
+                    }
+                    fallbackSavedFile?.let { saved ->
+                        ExportSavedFallbackDialog(
+                            title = if (saved.isBackup) "Backup Tersimpan" else "Laporan CSV Tersimpan",
+                            fileName = saved.fileName,
+                            folderLocation = saved.folderLocation,
+                            onOpen = {
+                                fallbackSavedFile = null
+                                openSavedExportFile(saved)
+                            },
+                            onShare = {
+                                fallbackSavedFile = null
+                                shareSavedExportFile(saved)
+                            },
+                            onDismiss = { fallbackSavedFile = null }
+                        )
+                    }
                 }
             }
         }
@@ -765,17 +998,6 @@ class MainActivity : FragmentActivity() {
                 )
                 .build()
             prompt.authenticate(info)
-        }
-    }
-
-    private fun shareCsvText(csv: String) {
-        runCatching {
-            val intent = Intent(Intent.ACTION_SEND).apply {
-                type = "text/csv"
-                putExtra(Intent.EXTRA_SUBJECT, "Transaksi MoneyTracker")
-                putExtra(Intent.EXTRA_TEXT, csv)
-            }
-            startActivity(Intent.createChooser(intent, "Ekspor Transaksi CSV"))
         }
     }
 
@@ -859,9 +1081,34 @@ fun MoneyTrackerScaffold(
     actions: MoneyActions
 ) {
     val c = MoneyTheme.colors
+    val animationsEnabled = rememberAnimationsEnabled()
+    val haptics = LocalHapticFeedback.current
 
     BackHandler(enabled = state.activeTab != MainTab.BERANDA && state.activeSheet == null) {
         actions.onSelectTab(MainTab.BERANDA)
+    }
+
+    val quickRecordFab: @Composable (Modifier) -> Unit = { fabModifier ->
+        FloatingActionButton(
+            onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                actions.onOpenAddTransaction(TxType.EXPENSE)
+            },
+            shape = MoneyRadius.lgShape,
+            containerColor = c.primary,
+            contentColor = c.onPrimary,
+            elevation = FloatingActionButtonDefaults.elevation(
+                defaultElevation = 2.dp,
+                pressedElevation = 4.dp
+            ),
+            modifier = fabModifier.semantics { contentDescription = "Catat cepat" }
+        ) {
+            AppIcon(
+                resId = AppIcons.Plus,
+                tint = c.onPrimary,
+                modifier = Modifier.size(22.dp)
+            )
+        }
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -870,7 +1117,7 @@ fun MoneyTrackerScaffold(
         val tabContent: @Composable (Modifier) -> Unit = { contentModifier ->
             Crossfade(
                 targetState = state.activeTab,
-                animationSpec = MoneyMotion.mediumTween(),
+                animationSpec = MoneyMotion.mediumTween(animationsEnabled),
                 modifier = contentModifier,
                 label = "mainTabCrossfade"
             ) { tab ->
@@ -892,7 +1139,8 @@ fun MoneyTrackerScaffold(
                         onAddIncome = { actions.onOpenAddTransaction(TxType.INCOME) },
                         onPayFacility = { stmt -> actions.onOpenSheet(ActiveSheet.PayFacilityBill(stmt)) },
                         onOpenFacilityDetail = { facId -> actions.onOpenSheet(ActiveSheet.FacilityDetail(facId)) },
-                        onAddFacility = { actions.onOpenSheet(ActiveSheet.AddOrEditFacility(null, CreditFacilityKind.CREDIT_CARD)) }
+                        onAddFacility = { actions.onOpenSheet(ActiveSheet.AddOrEditFacility(null, CreditFacilityKind.CREDIT_CARD)) },
+                        onCustomizeQuickActions = { actions.onOpenSheet(ActiveSheet.CustomizeQuickActions) }
                     )
                     MainTab.RIWAYAT -> RiwayatScreen(
                         state = state,
@@ -903,6 +1151,10 @@ fun MoneyTrackerScaffold(
                         onSelectAccount = actions.onSelectRiwayatAccount,
                         onSelectCategory = actions.onSelectRiwayatCategory,
                         onOpenTransaction = { tx -> actions.onOpenSheet(ActiveSheet.TransactionDetail(tx)) },
+                        onEditTransaction = { tx -> actions.onOpenSheet(ActiveSheet.AddOrEditTransaction(initialType = tx.type, editing = tx)) },
+                        onDeleteTransaction = actions.onDeleteTransaction,
+                        onRestoreTransaction = actions.onRestoreTransaction,
+                        onDeleteTransactionsBulk = actions.onDeleteTransactionsBulk,
                         onAddTransaction = { actions.onOpenAddTransaction(TxType.EXPENSE) },
                         onExportCsv = { actions.onOpenSheet(ActiveSheet.CsvExport) }
                     )
@@ -953,6 +1205,7 @@ fun MoneyTrackerScaffold(
                         onToggleAutoCheckUpdates = actions.onToggleAutoCheckUpdates,
                         onToggleAutoDownloadUpdates = actions.onToggleAutoDownloadUpdates,
                         onToggleBillReminders = actions.onToggleBillReminders,
+                        onToggleWeeklyAutoBackup = actions.onToggleWeeklyAutoBackup,
                         onRequestNotificationPermission = actions.onRequestNotificationPermission,
                         onOpenNotificationSettings = actions.onOpenNotificationSettings,
                         onOpenInstallPermissionSettings = actions.onOpenInstallPermissionSettings,
@@ -983,7 +1236,8 @@ fun MoneyTrackerScaffold(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .navigationBarsPadding(),
+                        .navigationBarsPadding()
+                        .imePadding(),
                     contentAlignment = Alignment.TopCenter
                 ) {
                     tabContent(
@@ -992,12 +1246,25 @@ fun MoneyTrackerScaffold(
                             .widthIn(max = 840.dp)
                             .fillMaxWidth()
                     )
+                    quickRecordFab(
+                        Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(MoneySpacing.lg)
+                    )
                 }
             }
         } else {
+            val hasCicilanStickyBar = state.activeTab == MainTab.CICILAN &&
+                state.viewedFacilityStatements.isNotEmpty() &&
+                (state.totalViewedCreditRemaining > 0L || state.totalViewedOverpaymentCredit > 0L)
             Scaffold(
                 containerColor = c.surfaceLowest,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                floatingActionButton = {
+                    quickRecordFab(
+                        Modifier.padding(bottom = if (hasCicilanStickyBar) 72.dp else 0.dp)
+                    )
+                },
                 bottomBar = {
                     MoneyBottomNavBar(
                         activeTab = state.activeTab,
@@ -1010,9 +1277,17 @@ fun MoneyTrackerScaffold(
                     Modifier
                         .fillMaxSize()
                         .padding(bottom = innerPadding.calculateBottomPadding())
+                        .consumeWindowInsets(innerPadding)
+                        .imePadding()
                 )
             }
         }
+
+        // Scrim pelindung status bar agar konten yang digulir tidak menimpa ikon sistem
+        StatusBarScrim(
+            modifier = Modifier.align(Alignment.TopCenter),
+            color = c.headerBg
+        )
 
         if (state.activeSheet == null) {
             ActionOverlayBanner(
@@ -1074,6 +1349,7 @@ fun MoneyTrackerScaffold(
         onInstallUpdate = actions.onInstallUpdate,
         onToggleAutoCheckUpdates = actions.onToggleAutoCheckUpdates,
         onToggleAutoDownloadUpdates = actions.onToggleAutoDownloadUpdates,
+        onSaveHomeQuickActions = actions.onSaveHomeQuickActions,
         onRequestNotificationPermission = actions.onRequestNotificationPermission
     )
 }
@@ -1161,6 +1437,7 @@ private fun MoneyBottomNavBar(
 ) {
     val c = MoneyTheme.colors
     val haptics = LocalHapticFeedback.current
+    val animationsEnabled = rememberAnimationsEnabled()
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1171,51 +1448,53 @@ private fun MoneyBottomNavBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(64.dp)
-                .padding(horizontal = 4.dp),
+                .heightIn(min = 64.dp)
+                .padding(horizontal = MoneySpacing.xxs, vertical = MoneySpacing.xxs),
             verticalAlignment = Alignment.CenterVertically
         ) {
             MainTab.entries.forEach { tab ->
                 val active = activeTab == tab
                 val indicatorWidth by animateDpAsState(
                     targetValue = if (active) 28.dp else 0.dp,
-                    animationSpec = MoneyMotion.crispSpring(),
+                    animationSpec = MoneyMotion.crispSpring(animationsEnabled),
                     label = "navIndicator"
                 )
                 val labelColor by animateColorAsState(
                     targetValue = if (active) c.primary else c.onSurfaceVariant,
-                    animationSpec = MoneyMotion.fastTween(),
+                    animationSpec = MoneyMotion.fastTween(animationsEnabled),
                     label = "navLabel"
                 )
-                Box(
+                val tabDescription = buildString {
+                    append(tab.label)
+                    if (active) append(", aktif")
+                    if (tab == MainTab.CICILAN && unpaidCreditCount > 0) {
+                        append(", $unpaidCreditCount tagihan belum lunas")
+                    }
+                }
+                Column(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(10.dp))
+                        .heightIn(min = 56.dp)
+                        .clip(MoneyRadius.mdShape)
+                        .semantics { contentDescription = tabDescription }
                         .clickable {
                             if (!active) {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onSelectTab(tab)
                             }
-                        },
-                    contentAlignment = Alignment.Center
+                        }
+                        .padding(vertical = MoneySpacing.xxs, horizontal = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(MoneySpacing.xxs)
                 ) {
-                    if (indicatorWidth > 0.dp) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .width(indicatorWidth)
-                                .height(3.dp)
-                                .clip(RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 3.dp))
-                                .background(c.primary)
-                        )
-                    }
-
                     Box(
                         modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(top = 12.dp)
-                    ) {
+                            .width(indicatorWidth)
+                            .height(3.dp)
+                            .clip(RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 3.dp))
+                            .background(if (indicatorWidth > 0.dp) c.primary else c.surfaceLowest)
+                    )
+                    Box {
                         NavTabVector(
                             tab = tab,
                             active = active,
@@ -1231,20 +1510,51 @@ private fun MoneyBottomNavBar(
                             )
                         }
                     }
-
                     Text(
                         text = tab.label,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                         color = labelColor,
                         maxLines = 1,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 8.dp)
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
         }
+    }
+}
+
+@Preview(name = "Scaffold - Font Scale 200%", showBackground = true, widthDp = 396, heightDp = 860, fontScale = 2.0f)
+@Composable
+private fun MoneyTrackerFontScale200Preview() {
+    val today = LocalDate.of(2026, 12, 1)
+    val cycle = MoneyCalculator.computeCyclePeriod(today, 1, 0)
+    val stats = MoneyCalculator.computeCycleStats(emptyList(), emptyList(), cycle, today)
+    val state = MoneyTrackerUiState(
+        isReady = true,
+        activeCycle = cycle,
+        currentCycleStats = stats,
+        viewedCycleStats = stats
+    )
+    MoneyTrackerTheme(palette = AppPalette.ONYX, themePreference = ThemePreference.LIGHT) {
+        MoneyTrackerScaffold(state = state, actions = MoneyActions())
+    }
+}
+
+@Preview(name = "Scaffold - Tablet Adaptive", showBackground = true, widthDp = 840, heightDp = 640)
+@Composable
+private fun MoneyTrackerTabletAdaptivePreview() {
+    val today = LocalDate.of(2026, 12, 1)
+    val cycle = MoneyCalculator.computeCyclePeriod(today, 1, 0)
+    val stats = MoneyCalculator.computeCycleStats(emptyList(), emptyList(), cycle, today)
+    val state = MoneyTrackerUiState(
+        isReady = true,
+        activeCycle = cycle,
+        currentCycleStats = stats,
+        viewedCycleStats = stats
+    )
+    MoneyTrackerTheme(palette = AppPalette.ZAMRUD, themePreference = ThemePreference.DARK) {
+        MoneyTrackerScaffold(state = state, actions = MoneyActions())
     }
 }
 

@@ -1,5 +1,6 @@
 package com.danzyyy.moneytracker.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,11 +47,10 @@ import com.danzyyy.moneytracker.domain.FacilityStatement
 import com.danzyyy.moneytracker.domain.MoneyCalculator
 import com.danzyyy.moneytracker.domain.QuickActionId
 import com.danzyyy.moneytracker.ui.MoneyTrackerUiState
+import com.danzyyy.moneytracker.ui.components.BankCardDeck
 import com.danzyyy.moneytracker.ui.components.ChevronVector
-import com.danzyyy.moneytracker.ui.components.CreditFacilityVector
 import com.danzyyy.moneytracker.ui.components.DropdownOption
 import com.danzyyy.moneytracker.ui.components.FilterDropdownButton
-import com.danzyyy.moneytracker.ui.components.FlatProgressTrack
 import com.danzyyy.moneytracker.ui.components.GuidedEmptyState
 import com.danzyyy.moneytracker.ui.components.HeaderPeriodDropdownPill
 import com.danzyyy.moneytracker.ui.components.HeaderWatermark
@@ -63,9 +63,11 @@ import com.danzyyy.moneytracker.ui.components.SectionHeader
 import com.danzyyy.moneytracker.ui.components.StatusPill
 import com.danzyyy.moneytracker.ui.components.YearMonthDayPickerDialog
 import com.danzyyy.moneytracker.ui.theme.AnimatedCurrencyText
+import com.danzyyy.moneytracker.ui.theme.MoneyRadius
+import com.danzyyy.moneytracker.ui.theme.MoneySpacing
 import com.danzyyy.moneytracker.ui.theme.MoneyTheme
+import com.danzyyy.moneytracker.ui.theme.tabular
 import com.danzyyy.moneytracker.ui.theme.tactileClickable
-import java.time.LocalDate
 
 @Composable
 fun CicilanScreen(
@@ -87,11 +89,14 @@ fun CicilanScreen(
     val sym = state.currencySymbol
     val viewedMonthLabel = CreditCalculator.formatYearMonthLabel(state.viewedCreditYearMonth)
     var showMonthPicker by remember { mutableStateOf(false) }
+    // Masukan user: tampilkan kartunya dulu; cicilan baru muncul saat salah satu kartu diklik.
+    var expandedFacilityId by remember { mutableStateOf<String?>(null) }
+    var activeDeckFacilityId by remember { mutableStateOf<String?>(null) }
 
     if (showMonthPicker) {
         val currentYm = CreditCalculator.parseYearMonth(state.viewedCreditYearMonth)
         YearMonthDayPickerDialog(
-            title = "Pilih Tahun & Bulan Tagihan",
+            title = "Pilih Siklus Tagihan Kartu",
             initialYear = currentYm.year,
             initialMonth = currentYm.monthValue,
             includeDayPicker = false,
@@ -103,12 +108,36 @@ fun CicilanScreen(
         )
     }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(c.surfaceLowest),
-        contentPadding = PaddingValues(bottom = 24.dp)
-    ) {
+    val displayedStatements = remember(state.viewedFacilityStatements, state.creditPersonFilter) {
+        if (state.creditPersonFilter == "semua") {
+            state.viewedFacilityStatements
+        } else {
+            state.viewedFacilityStatements.filter { stmt ->
+                stmt.allFacilityPlans.any { it.ownerDisplayLabel == state.creditPersonFilter }
+            }
+        }
+    }
+
+    val expandedStatement = remember(displayedStatements, expandedFacilityId) {
+        displayedStatements.firstOrNull { it.facility.id == expandedFacilityId }
+    }
+    val stickyTargetStatement = remember(displayedStatements, expandedFacilityId, activeDeckFacilityId) {
+        displayedStatements.firstOrNull { it.facility.id == expandedFacilityId && it.remainingToPay > 0L }
+            ?: displayedStatements.firstOrNull { it.facility.id == activeDeckFacilityId && it.remainingToPay > 0L }
+            ?: displayedStatements.firstOrNull { it.remainingToPay > 0L }
+            ?: displayedStatements.firstOrNull { it.facility.id == expandedFacilityId }
+            ?: displayedStatements.firstOrNull()
+    }
+    val showStickyBar = state.viewedFacilityStatements.isNotEmpty() &&
+        (state.totalViewedCreditRemaining > 0L || state.totalViewedOverpaymentCredit > 0L)
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(c.surfaceLowest),
+            contentPadding = PaddingValues(bottom = if (showStickyBar) 104.dp else 28.dp)
+        ) {
         // 1. Header & Consolidated Monthly Credit Summary
         item(key = "cicilan_header") {
             Box(
@@ -138,7 +167,7 @@ fun CicilanScreen(
                                 color = c.headerFg
                             )
                             Text(
-                                text = "Kartu Kredit, PayLater & Pinjaman",
+                                text = "Siklus Tagihan Kartu · $viewedMonthLabel",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = c.headerMuted,
                                 maxLines = 1,
@@ -188,12 +217,12 @@ fun CicilanScreen(
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 Text(
-                                    text = "Sudah dibayar bulan ini",
+                                    text = "Sudah dibayar ($viewedMonthLabel)",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = c.headerMuted
                                 )
                                 AnimatedCurrencyText(
-                                    text = MoneyCalculator.formatMoney(state.viewedCycleStats.installmentExpense, sym, masked = state.hideAmounts),
+                                    text = MoneyCalculator.formatMoney(state.totalViewedCreditPaid, sym, masked = state.hideAmounts),
                                     style = MaterialTheme.typography.titleLarge,
                                     color = c.headerArc
                                 )
@@ -238,13 +267,13 @@ fun CicilanScreen(
             }
         }
 
-        // 2. Statements per Credit Card / PayLater
+        // 2. Kartu Kredit / PayLater (Tampil Kartu Dulu, Klik Kartu Baru Muncul Cicilan — Fase 3.2 & 3.3)
         if (state.viewedFacilityStatements.isEmpty()) {
             item(key = "empty_facilities") {
-                Box(modifier = Modifier.padding(16.dp)) {
+                Box(modifier = Modifier.padding(MoneySpacing.screenHorizontal)) {
                     GuidedEmptyState(
                         title = "Belum ada Kartu Kredit atau PayLater",
-                        subtitle = "Tambahkan kartu kredit atau akun PayLater untuk menggabungkan cicilan barang dan pinjaman ke satu tagihan bulanan",
+                        subtitle = "Tambahkan kartu kredit atau akun PayLater untuk menggabungkan cicilan ke satu tagihan bulanan",
                         actionLabel = "Tambah Kartu / PayLater",
                         onAction = { onAddFacility(CreditFacilityKind.CREDIT_CARD) }
                     )
@@ -252,27 +281,72 @@ fun CicilanScreen(
                 SectionBand()
             }
         } else {
-            val displayedStatements = if (state.creditPersonFilter == "semua") {
-                state.viewedFacilityStatements
-            } else {
-                state.viewedFacilityStatements.filter { stmt ->
-                    stmt.allFacilityPlans.any { it.ownerDisplayLabel == state.creditPersonFilter }
-                }
-            }
-            displayedStatements.forEach { stmt ->
-                item(key = "stmt_${stmt.facility.id}") {
-                    FacilityStatementBlock(
-                        stmt = stmt,
-                        personFilter = state.creditPersonFilter,
-                        currencySymbol = sym,
-                        masked = state.hideAmounts,
-                        onOpenDetail = { onOpenFacilityDetail(stmt.facility.id) },
-                        onAddPlan = { onAddPlan(stmt.facility.id, CreditPlanKind.CICILAN_BARANG) },
-                        onEditPlan = onEditPlan,
-                        onPayBill = { onPayStatement(stmt) }
+            item(key = "cards_deck_section") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(c.surfaceLowest)
+                        .padding(vertical = MoneySpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(MoneySpacing.sm)
+                ) {
+                    SectionHeader(
+                        title = "Kartu & PayLater",
+                        actionLabel = if (expandedStatement != null) "Tutup Cicilan" else null,
+                        onAction = if (expandedStatement != null) { { expandedFacilityId = null } } else null,
+                        modifier = Modifier.padding(horizontal = MoneySpacing.screenHorizontal)
                     )
-                    SectionBand()
+
+                    if (displayedStatements.isEmpty()) {
+                        Text(
+                            text = "Tidak ada kartu dengan cicilan atas nama ${state.creditPersonFilter}.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = MoneySpacing.screenHorizontal)
+                        )
+                    } else {
+                        BankCardDeck(
+                            statements = displayedStatements,
+                            currencySymbol = sym,
+                            masked = state.hideAmounts,
+                            selectedFacilityId = expandedFacilityId,
+                            onCardClick = { tapped ->
+                                expandedFacilityId = if (expandedFacilityId == tapped.facility.id) {
+                                    null
+                                } else {
+                                    tapped.facility.id
+                                }
+                            },
+                            onActivePageChanged = { activeStmt ->
+                                activeDeckFacilityId = activeStmt.facility.id
+                            }
+                        )
+
+                        if (expandedStatement == null) {
+                            Text(
+                                text = "Ketuk kartu untuk melihat daftar cicilan",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = MoneySpacing.screenHorizontal)
+                            )
+                        }
+
+                        AnimatedVisibility(visible = expandedStatement != null) {
+                            expandedStatement?.let { stmt ->
+                                RevealedCardInstallmentsSection(
+                                    stmt = stmt,
+                                    personFilter = state.creditPersonFilter,
+                                    currencySymbol = sym,
+                                    masked = state.hideAmounts,
+                                    onOpenDetail = { onOpenFacilityDetail(stmt.facility.id) },
+                                    onAddPlan = { onAddPlan(stmt.facility.id, CreditPlanKind.CICILAN_BARANG) },
+                                    onEditPlan = onEditPlan,
+                                    onPayBill = { onPayStatement(stmt) }
+                                )
+                            }
+                        }
+                    }
                 }
+                SectionBand()
             }
         }
 
@@ -395,6 +469,80 @@ fun CicilanScreen(
             }
         }
     }
+
+        // Ringkasan Bayar & Saldo Lebih Bayar Sticky di Bawah (Fase 3.3)
+        if (showStickyBar) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(c.surfaceLowest)
+            ) {
+                HorizontalDivider(color = c.outlineVariant, thickness = MoneySpacing.borderWidth)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = MoneySpacing.screenHorizontal, vertical = MoneySpacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = MoneySpacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        if (state.totalViewedCreditRemaining > 0L) {
+                            Text(
+                                text = "Belum dibayar",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = c.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = MoneyCalculator.formatMoney(state.totalViewedCreditRemaining, sym, masked = state.hideAmounts),
+                                style = MaterialTheme.typography.titleMedium.tabular(),
+                                fontWeight = FontWeight.Bold,
+                                color = c.onSurface,
+                                maxLines = 1
+                            )
+                        } else {
+                            Text(
+                                text = "Saldo lebih bayar",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = c.positive,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = MoneyCalculator.formatMoney(state.totalViewedOverpaymentCredit, sym, masked = state.hideAmounts),
+                                style = MaterialTheme.typography.titleMedium.tabular(),
+                                fontWeight = FontWeight.Bold,
+                                color = c.positive,
+                                maxLines = 1
+                            )
+                        }
+                        if (state.totalViewedCreditRemaining > 0L && state.totalViewedOverpaymentCredit > 0L) {
+                            Text(
+                                text = "Lebih bayar ${MoneyCalculator.formatMoney(state.totalViewedOverpaymentCredit, sym, masked = state.hideAmounts)}",
+                                style = MaterialTheme.typography.labelSmall.tabular(),
+                                color = c.positive,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    stickyTargetStatement?.let { target ->
+                        PrimaryActionButton(
+                            text = if (state.totalViewedCreditRemaining > 0L) "Bayar" else "Detail",
+                            onClick = {
+                                if (state.totalViewedCreditRemaining > 0L) onPayStatement(target)
+                                else onOpenFacilityDetail(target.facility.id)
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -407,19 +555,19 @@ private fun HeaderActionChip(
     val c = MoneyTheme.colors
     Box(
         modifier = modifier
-            .heightIn(min = 44.dp)
+            .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(if (accent) c.headerArc else c.headerBg)
-            .border(1.dp, if (accent) c.headerArc else c.headerBorder, RoundedCornerShape(12.dp))
+            .background(if (accent) c.accent else c.headerSecondaryBg)
+            .border(1.dp, if (accent) c.accent else c.headerSecondaryBorder, RoundedCornerShape(12.dp))
             .tactileClickable(haptic = true, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
-            color = if (accent) Color(0xFF171307) else c.headerFg,
+            color = if (accent) c.onAccent else c.headerSecondaryFg,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -438,8 +586,9 @@ private fun PersonResponsibilitySection(
     val c = MoneyTheme.colors
     val sym = state.currencySymbol
     val masked = state.hideAmounts
-    val targetYm = CreditCalculator.parseYearMonth(state.viewedCreditYearMonth)
-    val stmtByFacility = state.viewedFacilityStatements.associateBy { it.facility.id }
+    val plansById = remember(state.creditPlans) {
+        state.creditPlans.associateBy { it.id }
+    }
     val contactsByName = remember(state.billingContacts) {
         state.billingContacts.associateBy { it.name.trim().lowercase() }
     }
@@ -572,10 +721,9 @@ private fun PersonResponsibilitySection(
                 }
             }
         } else {
-            val selectedSummary = state.creditPersonSummaries.firstOrNull { it.personName == state.creditPersonFilter }
-            val ownerPlans = state.creditPlans.filter { it.ownerDisplayLabel == state.creditPersonFilter }
+            val personStmt = state.personBillingStatementsByKey[state.creditPersonFilter]
             val contact = contactsByName[state.creditPersonFilter.trim().lowercase()]
-            if (selectedSummary != null) {
+            if (personStmt != null) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -606,12 +754,12 @@ private fun PersonResponsibilitySection(
                     ) {
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = "Tagihan $viewedMonthLabel (${selectedSummary.personName})",
+                                text = "Tagihan $viewedMonthLabel (${personStmt.personName})",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = c.onSurfaceVariant
                             )
                             Text(
-                                text = MoneyCalculator.formatMoney(selectedSummary.currentMonthDue, sym, masked = masked),
+                                text = MoneyCalculator.formatMoney(personStmt.totalDueThisMonth, sym, masked = masked),
                                 style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                                 color = c.onSurface
                             )
@@ -629,7 +777,7 @@ private fun PersonResponsibilitySection(
                                 color = c.onSurfaceVariant
                             )
                             Text(
-                                text = MoneyCalculator.formatMoney(selectedSummary.totalRemainingObligation, sym, masked = masked),
+                                text = MoneyCalculator.formatMoney(personStmt.totalRemainingObligation, sym, masked = masked),
                                 style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                                 color = c.primary
                             )
@@ -638,20 +786,13 @@ private fun PersonResponsibilitySection(
 
                     HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
 
-                    ownerPlans.forEach { plan ->
-                        val facName = state.facilitiesById[plan.facilityId]?.name ?: "Kartu"
-                        val dueThisMonth = CreditCalculator.computeInstallmentForMonth(plan, targetYm)
-                        val settledThisMonth = (stmtByFacility[plan.facilityId]?.remainingToPay ?: 1L) <= 0L
-                        val itemRem = CreditCalculator.computePlanRemainingObligation(
-                            plan = plan,
-                            fromYm = targetYm,
-                            includeFromMonth = !settledThisMonth
-                        )
+                    personStmt.items.forEach { item ->
+                        val plan = plansById[item.planId]
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(8.dp))
-                                .clickable { onEditPlan(plan) }
+                                .clickable(enabled = plan != null) { plan?.let(onEditPlan) }
                                 .padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -661,9 +802,9 @@ private fun PersonResponsibilitySection(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    PlanKindBadge(kind = plan.kind)
+                                    PlanKindBadge(kind = item.kind)
                                     Text(
-                                        text = plan.title,
+                                        text = item.title,
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         color = c.onSurface,
@@ -672,18 +813,30 @@ private fun PersonResponsibilitySection(
                                         modifier = Modifier.weight(1f, fill = false)
                                     )
                                 }
+                                val metaText = buildString {
+                                    append(item.facilityName)
+                                    append(" · ")
+                                    if (item.isUpcoming) {
+                                        append("Belum mulai")
+                                    } else {
+                                        append("Ke-${item.installmentNumber}/${item.tenorMonths}")
+                                        if (item.currentMonthAmount > 0L) {
+                                            append(" (${MoneyCalculator.formatMoney(item.currentMonthAmount, sym, masked = masked)})")
+                                        }
+                                    }
+                                    if (item.isSettledThisMonth) append(" · Lunas")
+                                }
                                 Text(
-                                    text = dueThisMonth?.let { "$facName · Ke-${it.installmentNumber}/${it.tenorMonths} (${MoneyCalculator.formatMoney(it.totalDue, sym, masked = masked)})" }
-                                        ?: "$facName · ${plan.tenorMonths} bln · Mulai ${CreditCalculator.formatYearMonthLabel(plan.startYearMonth)}",
+                                    text = metaText,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = c.onSurfaceVariant,
+                                    color = if (item.isSettledThisMonth) c.income else c.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                text = "Sisa ${MoneyCalculator.formatMoney(itemRem, sym, masked = masked)}",
+                                text = "Sisa ${MoneyCalculator.formatMoney(item.remainingTotalAmount, sym, masked = masked)}",
                                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.Bold,
                                 color = c.onSurface
@@ -693,8 +846,8 @@ private fun PersonResponsibilitySection(
 
                     Spacer(Modifier.height(2.dp))
                     PrimaryActionButton(
-                        text = "Bagikan / Unduh Tagihan ${selectedSummary.personName}",
-                        onClick = { onExportStatement(selectedSummary.personName) },
+                        text = "Bagikan / Unduh Tagihan ${personStmt.personName}",
+                        onClick = { onExportStatement(personStmt.personName) },
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -703,8 +856,12 @@ private fun PersonResponsibilitySection(
     }
 }
 
+/**
+ * Daftar cicilan yang baru muncul saat pengguna mengetuk salah satu kartu di [BankCardDeck].
+ * Desain lega (Fase 3.3 + Aturan 6): maks 1 baris judul + 1 baris tenor (9/12) + nominal rata kanan tabular.
+ */
 @Composable
-private fun FacilityStatementBlock(
+private fun RevealedCardInstallmentsSection(
     stmt: FacilityStatement,
     personFilter: String,
     currencySymbol: String,
@@ -716,345 +873,184 @@ private fun FacilityStatementBlock(
 ) {
     val c = MoneyTheme.colors
     val fac = stmt.facility
-    val dueBadge = CreditCalculator.formatDueUrgencyBadge(
-        dueDate = stmt.dueDate,
-        today = LocalDate.now(),
-        isSettled = stmt.isSettledThisCycle
-    )
-    val dueBadgeUrgent = !stmt.isSettledThisCycle && (
-        dueBadge.startsWith("Lewat") || dueBadge == "Tempo hari ini" || dueBadge == "H-1" || dueBadge == "H-2" || dueBadge == "H-3"
-        )
-    val dueBadgeBg = when {
-        stmt.isSettledThisCycle -> c.incomeContainer
-        dueBadgeUrgent -> c.errorContainer
-        else -> c.surfaceLow
-    }
-    val dueBadgeFg = when {
-        stmt.isSettledThisCycle -> c.onIncomeContainer
-        dueBadgeUrgent -> c.onErrorContainer
-        else -> c.primary
+    val visibleDues = remember(stmt.activeDues, personFilter) {
+        if (personFilter == "semua") {
+            stmt.activeDues
+        } else {
+            stmt.activeDues.filter { it.plan.ownerDisplayLabel == personFilter }
+        }
     }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(c.surfaceLowest)
-            .clickable(onClick = onOpenDetail)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(horizontal = MoneySpacing.screenHorizontal)
+            .padding(top = MoneySpacing.xs)
+            .clip(MoneyRadius.lgShape)
+            .background(c.surfaceLow)
+            .border(MoneySpacing.borderWidth, c.outlineVariant, MoneyRadius.lgShape)
+            .padding(MoneySpacing.cardPadding),
+        verticalArrangement = Arrangement.spacedBy(MoneySpacing.rowGap)
     ) {
-        // Card Title, Urgency & Detail CTA
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(c.icoBg),
-                contentAlignment = Alignment.Center
-            ) {
-                CreditFacilityVector(kind = fac.kind, modifier = Modifier.size(22.dp))
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = fac.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = c.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    StatusPill(
-                        text = fac.kind.label,
-                        containerColor = c.surfaceContainer,
-                        contentColor = c.onSurfaceVariant
-                    )
-                    StatusPill(
-                        text = dueBadge,
-                        containerColor = dueBadgeBg,
-                        contentColor = dueBadgeFg
-                    )
-                }
-            }
-            Row(
-                modifier = Modifier
-                    .heightIn(min = 38.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(c.surfaceLow)
-                    .border(1.dp, c.outlineVariant, RoundedCornerShape(10.dp))
-                    .tactileClickable(onClick = onOpenDetail)
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = "Detail",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = c.primary
-                )
-                ChevronVector(color = c.primary, sizeDp = 12.dp)
-            }
-        }
-
-        // Limit bar with exact usage percentage & statement date
-        if (fac.creditLimit > 0L) {
-            val pctUsed = (stmt.limitUsageRatio * 100f).toInt().coerceIn(0, 100)
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Sisa limit ${MoneyCalculator.formatMoney(stmt.availableLimit, currencySymbol, masked = masked)}",
-                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                        color = c.onSurfaceVariant
-                    )
-                    Text(
-                        text = "Cetak ${CreditCalculator.formatShortDate(stmt.statementDate)} · $pctUsed%",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                        color = if (stmt.limitUsageRatio >= 0.85f) c.error else c.onSurfaceVariant
-                    )
-                }
-                FlatProgressTrack(
-                    progress = stmt.limitUsageRatio,
-                    fillColor = when {
-                        stmt.limitUsageRatio >= 0.85f -> c.error
-                        stmt.limitUsageRatio >= 0.65f -> c.warning
-                        else -> c.primary
-                    }
-                )
-            }
-        }
-
-        // Consolidated Items Box (Clean nested radius 12dp, zero raw [Barang]/[Loan] prefixes)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(c.surfaceLow)
-                .border(1.dp, c.outlineVariant, RoundedCornerShape(12.dp))
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            if (stmt.previousCarry != 0L) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (stmt.previousCarry > 0L) "Kurang bayar bulan lalu" else "Potongan lebih bayar bulan lalu",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (stmt.previousCarry > 0L) c.error else c.income
-                    )
-                    Text(
-                        text = MoneyCalculator.formatMoney(stmt.previousCarry, currencySymbol, signed = true, masked = masked),
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontFeatureSettings = "tnum",
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = if (stmt.previousCarry > 0L) c.error else c.income
-                    )
-                }
-                HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
-            }
-
-            val visibleDues = if (personFilter == "semua") {
-                stmt.activeDues
-            } else {
-                stmt.activeDues.filter { it.plan.ownerDisplayLabel == personFilter }
-            }
-
-            if (visibleDues.isEmpty()) {
-                Text(
-                    text = if (personFilter == "semua") {
-                        "Belum ada cicilan berjalan pada periode ini"
-                    } else {
-                        "Tidak ada cicilan atas nama $personFilter di kartu ini"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = c.onSurfaceVariant
-                )
-            } else {
-                visibleDues.take(6).forEachIndexed { idx, due ->
-                    if (idx > 0) HorizontalDivider(color = c.outlineVariant.copy(alpha = 0.7f), thickness = 1.dp)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { onEditPlan(due.plan) }
-                            .padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = due.plan.title,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = c.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                PlanKindBadge(kind = due.plan.kind)
-                                val extra = buildString {
-                                    append("Bln ${due.installmentNumber}/${due.tenorMonths}")
-                                    if (due.plan.responsiblePerson.isNotBlank()) {
-                                        append(" · ${due.plan.responsiblePerson}")
-                                    }
-                                    if (due.interestPart > 0L) append(" · bunga")
-                                    if (due.adminPart > 0L) append(" · admin")
-                                }
-                                Text(
-                                    text = extra,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = c.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = MoneyCalculator.formatMoney(due.totalDue, currencySymbol, masked = masked),
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontFeatureSettings = "tnum",
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = c.onSurface
-                        )
-                    }
-                }
-                if (visibleDues.size > 6) {
-                    Text(
-                        text = "+${visibleDues.size - 6} cicilan lainnya · lihat Detail",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = c.primary,
-                        modifier = Modifier.clickable(onClick = onOpenDetail)
-                    )
-                }
-                if (personFilter != "semua") {
-                    val personCardSubtotal = visibleDues.sumOf { it.totalDue }
-                    HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "Bagian $personFilter di kartu ini",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = c.primary
-                        )
-                        Text(
-                            text = MoneyCalculator.formatMoney(personCardSubtotal, currencySymbol, masked = masked),
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontFeatureSettings = "tnum",
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = c.primary
-                        )
-                    }
-                }
-            }
-
-            if (stmt.statementFee > 0L) {
-                HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = fac.feeLabel,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = c.onSurfaceVariant
-                    )
-                    Text(
-                        text = MoneyCalculator.formatMoney(stmt.statementFee, currencySymbol, masked = masked),
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontFeatureSettings = "tnum",
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        color = c.onSurface
-                    )
-                }
-            }
-
-            if (stmt.paidThisCycle > 0L) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "Sudah dibayar periode ini",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = c.income
-                    )
-                    Text(
-                        text = "-${MoneyCalculator.formatMoney(stmt.paidThisCycle, currencySymbol, masked = masked)}",
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontFeatureSettings = "tnum",
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        color = c.income
-                    )
-                }
-            }
-        }
-
-        // Total & Actions Footer
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                if (stmt.overpaymentCredit > 0L) {
-                    Text("Saldo lebih bayar (lanjut bln depan)", style = MaterialTheme.typography.labelSmall, color = c.income)
-                    Text(
-                        text = MoneyCalculator.formatMoney(stmt.overpaymentCredit, currencySymbol, masked = masked),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = c.income
-                    )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = MoneySpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = "Cicilan ${fac.name}",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = c.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${visibleDues.size} cicilan aktif · Tempo ${CreditCalculator.formatShortDate(stmt.dueDate)}",
+                    style = MaterialTheme.typography.bodySmall.tabular(),
+                    color = c.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            SecondaryActionButton(
+                text = "Detail",
+                onClick = onOpenDetail,
+                showTrailingChevron = true
+            )
+        }
+
+        HorizontalDivider(color = c.outlineVariant, thickness = MoneySpacing.borderWidth)
+
+        if (stmt.previousCarry != 0L) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (stmt.previousCarry > 0L) "Kurang bayar lalu" else "Lebih bayar lalu",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (stmt.previousCarry > 0L) c.negative else c.positive,
+                    maxLines = 1
+                )
+                Text(
+                    text = MoneyCalculator.formatMoney(stmt.previousCarry, currencySymbol, signed = true, masked = masked),
+                    style = MaterialTheme.typography.bodyMedium.tabular(),
+                    fontWeight = FontWeight.Bold,
+                    color = if (stmt.previousCarry > 0L) c.negative else c.positive,
+                    maxLines = 1
+                )
+            }
+            HorizontalDivider(color = c.outlineVariant, thickness = MoneySpacing.borderWidth)
+        }
+
+        if (visibleDues.isEmpty()) {
+            Text(
+                text = if (personFilter == "semua") {
+                    "Belum ada cicilan berjalan pada siklus ini."
                 } else {
+                    "Tidak ada cicilan atas nama $personFilter di kartu ini."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = c.onSurfaceVariant
+            )
+        } else {
+            visibleDues.forEachIndexed { idx, due ->
+                if (idx > 0) {
+                    HorizontalDivider(color = c.outlineVariant.copy(alpha = 0.7f), thickness = MoneySpacing.borderWidth)
+                }
+                val subtitle = buildString {
+                    append("${due.installmentNumber}/${due.tenorMonths}")
+                    if (!due.plan.ownerDisplayLabel.equals("Saya", ignoreCase = true)) {
+                        append(" · ${due.plan.ownerDisplayLabel}")
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = MoneySpacing.touchTarget)
+                        .clip(MoneyRadius.smShape)
+                        .clickable { onEditPlan(due.plan) }
+                        .padding(vertical = MoneySpacing.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = MoneySpacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = due.plan.title,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = c.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.labelSmall.tabular(),
+                            color = c.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     Text(
-                        text = if (stmt.remainingToPay > 0L) "Tagihan harus dibayar" else "Status tagihan",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = c.onSurfaceVariant
-                    )
-                    Text(
-                        text = if (stmt.remainingToPay > 0L) {
-                            MoneyCalculator.formatMoney(stmt.remainingToPay, currencySymbol, masked = masked)
-                        } else {
-                            "Lunas · $currencySymbol 0"
-                        },
-                        style = MaterialTheme.typography.titleLarge,
-                        color = if (stmt.remainingToPay > 0L) c.onSurface else c.income
+                        text = MoneyCalculator.formatMoney(due.totalDue, currencySymbol, masked = masked),
+                        style = MaterialTheme.typography.titleSmall.tabular(),
+                        fontWeight = FontWeight.Bold,
+                        color = c.onSurface,
+                        maxLines = 1
                     )
                 }
             }
+        }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SecondaryActionButton(text = "+ Cicilan", onClick = onAddPlan)
-                if (stmt.remainingToPay > 0L || stmt.activeDues.isNotEmpty()) {
-                    PrimaryActionButton(
-                        text = "Bayar",
-                        onClick = onPayBill
-                    )
-                }
+        if (stmt.statementFee > 0L) {
+            HorizontalDivider(color = c.outlineVariant, thickness = MoneySpacing.borderWidth)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = fac.feeLabel.ifBlank { "Biaya bulanan" },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.onSurfaceVariant
+                )
+                Text(
+                    text = MoneyCalculator.formatMoney(stmt.statementFee, currencySymbol, masked = masked),
+                    style = MaterialTheme.typography.bodySmall.tabular(),
+                    fontWeight = FontWeight.SemiBold,
+                    color = c.onSurface
+                )
+            }
+        }
+
+        HorizontalDivider(color = c.outlineVariant, thickness = MoneySpacing.borderWidth)
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(MoneySpacing.xs)
+        ) {
+            SecondaryActionButton(
+                text = "+ Cicilan",
+                onClick = onAddPlan,
+                modifier = Modifier.weight(1f)
+            )
+            if (stmt.remainingToPay > 0L || stmt.activeDues.isNotEmpty()) {
+                PrimaryActionButton(
+                    text = if (stmt.remainingToPay > 0L) "Bayar" else "Catat Bayar",
+                    onClick = onPayBill,
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
     }

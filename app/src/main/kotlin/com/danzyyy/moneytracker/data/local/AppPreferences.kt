@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.danzyyy.moneytracker.domain.AppPalette
+import com.danzyyy.moneytracker.domain.QuickActionId
 import com.danzyyy.moneytracker.domain.ThemePreference
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -27,8 +28,11 @@ data class UserPrefs(
     val cycleStartDay: Int = 1,
     val hideAmounts: Boolean = false,
     val biometricLockEnabled: Boolean = false,
+    val biometricPromptShown: Boolean = false,
     val showQuickActionsOnHome: Boolean = true,
     val showBudgetOnHome: Boolean = true,
+    val homeQuickActions: List<QuickActionId> = QuickActionId.DEFAULT_HOME,
+    val weeklyAutoBackupEnabled: Boolean = false,
     val autoCheckUpdates: Boolean = true,
     val autoDownloadUpdates: Boolean = false,
     val billRemindersEnabled: Boolean = true
@@ -45,14 +49,25 @@ class AppPreferences(private val context: Context) {
         val CYCLE_START_DAY = intPreferencesKey("cycle_start_day")
         val HIDE_AMOUNTS = booleanPreferencesKey("hide_amounts")
         val BIOMETRIC_LOCK = booleanPreferencesKey("biometric_lock")
+        val BIOMETRIC_PROMPT_SHOWN = booleanPreferencesKey("biometric_prompt_shown")
         val SHOW_QUICK_HOME = booleanPreferencesKey("show_quick_home")
         val SHOW_BUDGET_HOME = booleanPreferencesKey("show_budget_home")
+        val HOME_QUICK_ACTIONS = stringPreferencesKey("home_quick_actions")
+        val WEEKLY_AUTO_BACKUP = booleanPreferencesKey("weekly_auto_backup")
         val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
         val AUTO_DOWNLOAD_UPDATES = booleanPreferencesKey("auto_download_updates")
         val BILL_REMINDERS_ENABLED = booleanPreferencesKey("bill_reminders_enabled")
     }
 
     val prefsFlow: Flow<UserPrefs> = context.dataStore.data.map { prefs ->
+        val parsedActions = prefs[Keys.HOME_QUICK_ACTIONS]
+            ?.split(",")
+            ?.mapNotNull { name -> runCatching { QuickActionId.valueOf(name.trim()) }.getOrNull() }
+            ?.filter { it != QuickActionId.BACKUP }
+            ?.distinct()
+            ?.takeIf { it.isNotEmpty() }
+            ?: QuickActionId.DEFAULT_HOME
+
         UserPrefs(
             displayName = prefs[Keys.DISPLAY_NAME]?.takeIf { it.isNotBlank() } ?: "Pengguna",
             ledgerSubtitle = prefs[Keys.LEDGER_SUBTITLE]?.takeIf { it.isNotBlank() } ?: "Kas Pribadi",
@@ -62,8 +77,11 @@ class AppPreferences(private val context: Context) {
             cycleStartDay = (prefs[Keys.CYCLE_START_DAY] ?: 1).coerceIn(1, 28),
             hideAmounts = prefs[Keys.HIDE_AMOUNTS] ?: false,
             biometricLockEnabled = prefs[Keys.BIOMETRIC_LOCK] ?: false,
+            biometricPromptShown = prefs[Keys.BIOMETRIC_PROMPT_SHOWN] ?: false,
             showQuickActionsOnHome = prefs[Keys.SHOW_QUICK_HOME] ?: true,
             showBudgetOnHome = prefs[Keys.SHOW_BUDGET_HOME] ?: true,
+            homeQuickActions = parsedActions,
+            weeklyAutoBackupEnabled = prefs[Keys.WEEKLY_AUTO_BACKUP] ?: false,
             autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
             autoDownloadUpdates = prefs[Keys.AUTO_DOWNLOAD_UPDATES] ?: false,
             billRemindersEnabled = prefs[Keys.BILL_REMINDERS_ENABLED] ?: true
@@ -100,7 +118,23 @@ class AppPreferences(private val context: Context) {
     }
 
     suspend fun setBiometricLock(enabled: Boolean) {
-        context.dataStore.edit { it[Keys.BIOMETRIC_LOCK] = enabled }
+        context.dataStore.edit {
+            it[Keys.BIOMETRIC_LOCK] = enabled
+            it[Keys.BIOMETRIC_PROMPT_SHOWN] = true
+        }
+    }
+
+    suspend fun setBiometricPromptShown() {
+        context.dataStore.edit { it[Keys.BIOMETRIC_PROMPT_SHOWN] = true }
+    }
+
+    suspend fun setHomeQuickActions(actions: List<QuickActionId>) {
+        val clean = actions.filter { it != QuickActionId.BACKUP }.distinct().ifEmpty { QuickActionId.DEFAULT_HOME }
+        context.dataStore.edit { it[Keys.HOME_QUICK_ACTIONS] = clean.joinToString(",") { a -> a.name } }
+    }
+
+    suspend fun setWeeklyAutoBackupEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.WEEKLY_AUTO_BACKUP] = enabled }
     }
 
     suspend fun setShowQuickActionsOnHome(show: Boolean) {

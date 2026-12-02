@@ -44,6 +44,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import com.danzyyy.moneytracker.domain.BudgetEnvelope
 import com.danzyyy.moneytracker.domain.ChartPoint
 import com.danzyyy.moneytracker.domain.MoneyCalculator
+import com.danzyyy.moneytracker.domain.PeriodResolver
 import com.danzyyy.moneytracker.ui.ChartPeriodMode
 import com.danzyyy.moneytracker.ui.MoneyTrackerUiState
 import com.danzyyy.moneytracker.ui.components.CategoryVector
@@ -81,22 +84,24 @@ fun CatatanScreen(
     val c = MoneyTheme.colors
     val sym = state.currencySymbol
     val stats = state.viewedCycleStats
-    val dailyExpenseOnly = (stats.totalExpense - stats.installmentExpense).coerceAtLeast(0L)
+    val dailyExpenseOnly = stats.dailyExpense
     val today = remember { LocalDate.now() }
     val savingsRatePct = remember(stats.totalIncome, stats.totalExpense) {
         MoneyCalculator.computeSavingsRatePercent(stats.totalIncome, stats.totalExpense)
     }
-    val dailyAverageExpense = remember(stats.totalExpense, state.activeCycle, today) {
-        MoneyCalculator.computeDailyAverageExpense(stats.totalExpense, state.activeCycle, today)
+    val dailyAverageExpense = remember(dailyExpenseOnly, state.activeCycle, today) {
+        MoneyCalculator.computeDailyAverageExpense(dailyExpenseOnly, state.activeCycle, today)
     }
     var showPeriodPicker by remember { mutableStateOf(false) }
 
     if (showPeriodPicker) {
-        val anchorDate = state.riwayatSelectedDate ?: state.activeCycle.startDate
+        val repYm = PeriodResolver.representativeMonth(state.activeCycle)
+        val initialYr = state.riwayatSelectedDate?.year ?: repYm.year
+        val initialMo = state.riwayatSelectedDate?.monthValue ?: repYm.monthValue
         YearMonthDayPickerDialog(
-            title = "Pilih Periode Analisis",
-            initialYear = anchorDate.year,
-            initialMonth = anchorDate.monthValue,
+            title = "Pilih Periode Anggaran",
+            initialYear = initialYr,
+            initialMonth = initialMo,
             initialDay = state.riwayatSelectedDate?.dayOfMonth,
             includeDayPicker = true,
             allowAllDaysOption = true,
@@ -143,7 +148,7 @@ fun CatatanScreen(
                                 color = c.headerFg
                             )
                             Text(
-                                text = state.activeCycle.rangeLabel,
+                                text = "Periode Anggaran · ${state.activeCycle.rangeLabel}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = c.headerMuted,
                                 maxLines = 1,
@@ -249,20 +254,37 @@ fun CatatanScreen(
                                 color = c.headerMuted,
                                 maxLines = 1
                             )
-                            Text(
-                                text = if (stats.totalBudgetCap > 0L) {
-                                    MoneyCalculator.formatMoney(stats.remainingBudget, sym, masked = state.hideAmounts)
-                                } else {
-                                    "Belum diatur"
-                                },
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontFeatureSettings = "tnum",
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                color = c.headerArc,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            if (stats.totalBudgetCap > 0L) {
+                                Text(
+                                    text = MoneyCalculator.formatMoney(stats.remainingBudget, sym, masked = state.hideAmounts),
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontFeatureSettings = "tnum",
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = c.headerArc,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            } else {
+                                // Fase 3.5: "Belum diatur" jadi tombol CTA langsung
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(c.headerSecondaryBg)
+                                        .border(1.dp, c.headerSecondaryBorder, RoundedCornerShape(8.dp))
+                                        .clickable(onClick = onManageCategories)
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "Atur anggaran",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = c.headerArc,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -319,15 +341,14 @@ fun CatatanScreen(
                 }
 
                 if (selectedPoint != null) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
                             .background(c.surfaceLow)
                             .border(1.dp, c.outlineVariant, RoundedCornerShape(12.dp))
                             .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
                             text = selectedPoint.fullLabel,
@@ -335,18 +356,30 @@ fun CatatanScreen(
                             color = c.onSurface
                         )
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             LegendMetric(
                                 dotColor = c.income,
+                                labelText = "Masuk",
                                 valueText = MoneyCalculator.formatMoney(selectedPoint.income, sym, masked = state.hideAmounts),
-                                textColor = c.income
+                                textColor = c.income,
+                                modifier = Modifier.weight(1f)
+                            )
+                            LegendMetric(
+                                dotColor = c.primary,
+                                labelText = "Harian",
+                                valueText = MoneyCalculator.formatMoney(selectedPoint.dailyExpense, sym, masked = state.hideAmounts),
+                                textColor = c.onSurface,
+                                modifier = Modifier.weight(1f)
                             )
                             LegendMetric(
                                 dotColor = c.gold,
-                                valueText = MoneyCalculator.formatMoney(selectedPoint.expense, sym, masked = state.hideAmounts),
-                                textColor = c.onSurface
+                                labelText = "Cicilan",
+                                valueText = MoneyCalculator.formatMoney(selectedPoint.creditExpense, sym, masked = state.hideAmounts),
+                                textColor = c.onSurface,
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
@@ -359,6 +392,17 @@ fun CatatanScreen(
                     masked = state.hideAmounts,
                     onSelectBar = onSelectBar
                 )
+
+                // Legend (Masuk vs Pengeluaran harian vs Cicilan & kartu)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    ChartLegendDot(color = c.income, label = "Pemasukan")
+                    ChartLegendDot(color = c.primary, label = "Harian")
+                    ChartLegendDot(color = c.gold, label = "Cicilan & kartu")
+                }
 
                 // Key Derived Insights Strip (Real data, zero decorative filler)
                 Row(
@@ -493,19 +537,34 @@ fun CatatanScreen(
 @Composable
 private fun LegendMetric(
     dotColor: Color,
+    labelText: String,
     valueText: String,
-    textColor: Color
+    textColor: Color,
+    modifier: Modifier = Modifier
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    val c = MoneyTheme.colors
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(8.dp)
-                .clip(CircleShape)
-                .background(dotColor)
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(dotColor)
+            )
+            Text(
+                text = labelText,
+                style = MaterialTheme.typography.labelSmall,
+                color = c.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
         Text(
             text = valueText,
             style = MaterialTheme.typography.bodySmall.copy(
@@ -513,6 +572,32 @@ private fun LegendMetric(
                 fontWeight = FontWeight.SemiBold
             ),
             color = textColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun ChartLegendDot(
+    color: Color,
+    label: String
+) {
+    val c = MoneyTheme.colors
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(color)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = c.onSurfaceVariant,
             maxLines = 1
         )
     }
@@ -563,7 +648,7 @@ private fun InsightStatCard(
 }
 
 @Composable
-private fun InteractiveCashflowChart(
+internal fun InteractiveCashflowChart(
     series: List<ChartPoint>,
     selectedIndex: Int,
     useProportionalScale: Boolean,
@@ -603,6 +688,15 @@ private fun InteractiveCashflowChart(
         !hasAnyValue -> ""
         useProportionalScale -> MoneyCalculator.formatCompact(maxValue / 4L)
         else -> MoneyCalculator.formatCompact(maxValue / 2L)
+    }
+
+    val selectedPt = series.getOrNull(selectedIndex)
+    val chartDescription = if (selectedPt != null && !masked) {
+        "Grafik masuk dan keluar. Terpilih ${selectedPt.fullLabel}: pemasukan ${MoneyCalculator.formatMoney(selectedPt.income)}, " +
+            "pengeluaran harian ${MoneyCalculator.formatMoney(selectedPt.dailyExpense)}, " +
+            "cicilan dan kartu ${MoneyCalculator.formatMoney(selectedPt.creditExpense)}."
+    } else {
+        "Grafik perbandingan pemasukan, pengeluaran harian, dan cicilan kartu."
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -645,6 +739,7 @@ private fun InteractiveCashflowChart(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
+                    .semantics { contentDescription = chartDescription }
                     .pointerInput(series.size) {
                         detectTapGestures { offset ->
                             val slotWidth = size.width / series.size.toFloat()
@@ -694,16 +789,13 @@ private fun InteractiveCashflowChart(
                     val centerX = slotStart + slotW / 2f
                     val maxBarH = bottomY - 10.dp.toPx()
                     val (incRatio, expRatio) = animatedRatios[idx]
+                    val minBarPx = 6.dp.toPx()
+                    val zeroBarPx = 2.dp.toPx()
 
                     val incH = if (pt.income > 0L) {
-                        (incRatio * maxBarH).coerceAtLeast(6.dp.toPx())
+                        (incRatio * maxBarH).coerceAtLeast(minBarPx)
                     } else {
-                        2.dp.toPx()
-                    }
-                    val expH = if (pt.expense > 0L) {
-                        (expRatio * maxBarH).coerceAtLeast(6.dp.toPx())
-                    } else {
-                        2.dp.toPx()
+                        zeroBarPx
                     }
 
                     drawRoundRect(
@@ -712,12 +804,56 @@ private fun InteractiveCashflowChart(
                         size = Size(barW, incH),
                         cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
                     )
-                    drawRoundRect(
-                        color = if (isSelected) c.gold else c.gold.copy(alpha = 0.68f),
-                        topLeft = Offset(centerX + gap / 2f, bottomY - expH),
-                        size = Size(barW, expH),
-                        cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
-                    )
+
+                    // Stacked Expense bar: bottom = Pengeluaran harian (primary), top = Cicilan & kartu (gold)
+                    val expBarX = centerX + gap / 2f
+                    val dailyColor = if (isSelected) c.primary else c.primary.copy(alpha = 0.68f)
+                    val creditColor = if (isSelected) c.gold else c.gold.copy(alpha = 0.72f)
+                    val totalExp = pt.dailyExpense + pt.creditExpense
+                    if (totalExp <= 0L) {
+                        drawRoundRect(
+                            color = c.outlineVariant,
+                            topLeft = Offset(expBarX, bottomY - zeroBarPx),
+                            size = Size(barW, zeroBarPx),
+                            cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+                        )
+                    } else {
+                        val totalExpH = (expRatio * maxBarH).coerceAtLeast(minBarPx)
+                        val dailyShare = pt.dailyExpense.toFloat() / totalExp.toFloat()
+                        val creditShare = pt.creditExpense.toFloat() / totalExp.toFloat()
+                        val stackGap = if (pt.dailyExpense > 0L && pt.creditExpense > 0L) 1.5.dp.toPx() else 0f
+                        val usableH = (totalExpH - stackGap).coerceAtLeast(minBarPx)
+
+                        var dailyH = if (pt.dailyExpense > 0L) (usableH * dailyShare).coerceAtLeast(3.dp.toPx()) else 0f
+                        var creditH = if (pt.creditExpense > 0L) (usableH * creditShare).coerceAtLeast(3.dp.toPx()) else 0f
+                        val sumH = dailyH + creditH
+                        if (sumH > usableH && sumH > 0f) {
+                            val scale = usableH / sumH
+                            dailyH *= scale
+                            creditH *= scale
+                        }
+
+                        var cursorY = bottomY
+                        if (dailyH > 0f) {
+                            cursorY -= dailyH
+                            drawRoundRect(
+                                color = dailyColor,
+                                topLeft = Offset(expBarX, cursorY),
+                                size = Size(barW, dailyH),
+                                cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+                            )
+                            if (creditH > 0f) cursorY -= stackGap
+                        }
+                        if (creditH > 0f) {
+                            cursorY -= creditH
+                            drawRoundRect(
+                                color = creditColor,
+                                topLeft = Offset(expBarX, cursorY),
+                                size = Size(barW, creditH),
+                                cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -761,7 +897,12 @@ private fun CompositionRow(
     fillColor: Color
 ) {
     val c = MoneyTheme.colors
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(
+        modifier = Modifier.semantics(mergeDescendants = true) {
+            contentDescription = "Grafik proporsi $label sebesar $amountText atau $percentInt persen"
+        },
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -813,8 +954,15 @@ private fun EnvelopeFullRow(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 68.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = if (envelope.capAmount > 0L) {
+                    "Grafik anggaran ${envelope.category.name}: terpakai ${envelope.percentInt} persen, $statusText"
+                } else {
+                    "Anggaran ${envelope.category.name} belum diatur. Ketuk untuk mengatur pagu."
+                }
+            }
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(

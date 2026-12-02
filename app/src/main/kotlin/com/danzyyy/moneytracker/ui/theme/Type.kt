@@ -15,6 +15,11 @@ val PlusJakartaSans = FontFamily(
     Font(R.font.plus_jakarta_sans_bold, FontWeight.Bold)
 )
 
+/**
+ * Mengaktifkan angka tabular (tnum) agar kolom nominal rupiah sejajar presisi.
+ */
+fun TextStyle.tabular(): TextStyle = copy(fontFeatureSettings = "tnum")
+
 val MoneyTypography = Typography(
     displaySmall = TextStyle(
         fontFamily = PlusJakartaSans,
@@ -60,7 +65,8 @@ val MoneyTypography = Typography(
         fontWeight = FontWeight.SemiBold,
         fontSize = 14.sp,
         lineHeight = 20.sp,
-        letterSpacing = 0.sp
+        letterSpacing = 0.sp,
+        fontFeatureSettings = "tnum"
     ),
     bodyLarge = TextStyle(
         fontFamily = PlusJakartaSans,
@@ -86,7 +92,7 @@ val MoneyTypography = Typography(
     labelLarge = TextStyle(
         fontFamily = PlusJakartaSans,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 13.5.sp,
+        fontSize = 14.sp,
         lineHeight = 18.sp,
         letterSpacing = 0.sp,
         fontFeatureSettings = "tnum"
@@ -96,13 +102,16 @@ val MoneyTypography = Typography(
         fontWeight = FontWeight.SemiBold,
         fontSize = 12.sp,
         lineHeight = 16.sp,
-        letterSpacing = 0.1.sp
+        letterSpacing = 0.1.sp,
+        fontFeatureSettings = "tnum"
     ),
+    /** Minimum 12sp untuk seluruh teks sekunder agar tetap nyaman dibaca (Fase 2.2). */
     labelSmall = TextStyle(
         fontFamily = PlusJakartaSans,
         fontWeight = FontWeight.Medium,
-        fontSize = 11.5.sp,
-        lineHeight = 15.sp,
-        letterSpacing = 0.15.sp
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        letterSpacing = 0.1.sp,
+        fontFeatureSettings = "tnum"
     )
 )

@@ -78,15 +78,43 @@ enum class CategoryIconKey(val label: String) {
 }
 
 enum class QuickActionId(val label: String) {
-    KELUAR("Keluar"),
+    KELUAR("Catat"),
     MASUK("Masuk"),
     TRANSFER("Transfer"),
     CICILAN("Cicilan"),
-    TAGIHAN("Tagihan"),
+    TAGIHAN("Bayar Tagihan"),
+    ANGGARAN("Anggaran"),
     TARGET("Target"),
     HUTANG("Hutang"),
-    BACKUP("Backup")
+    BACKUP("Backup");
+
+    companion object {
+        /** Default 4 menu cepat di Beranda (Fase 3.1): Backup dipindah ke Akun. */
+        val DEFAULT_HOME: List<QuickActionId> = listOf(KELUAR, TRANSFER, TAGIHAN, ANGGARAN)
+
+        /** Pilihan aksi yang dapat dikustomisasi pengguna di Beranda. */
+        val CUSTOMIZABLE_HOME: List<QuickActionId> = listOf(
+            KELUAR, TRANSFER, TAGIHAN, ANGGARAN, MASUK, CICILAN, TARGET, HUTANG
+        )
+    }
 }
+
+enum class DueUrgency {
+    NORMAL,
+    WARNING,
+    CRITICAL
+}
+
+data class UpcomingBillSummary(
+    val facilityId: String,
+    val facilityName: String,
+    val kind: CreditFacilityKind,
+    val dueDate: LocalDate,
+    val amountDue: Long,
+    val daysRemaining: Long,
+    val countdownLabel: String,
+    val urgency: DueUrgency
+)
 
 data class Account(
     val id: String,
@@ -96,7 +124,16 @@ data class Account(
     val kind: AccountKind,
     val balance: Long,
     val sortOrder: Int
-)
+) {
+    /**
+     * Keterangan rekening yang hanya ditampilkan jika berbeda dari label jenis rekening
+     * (mencegah label ganda seperti "Bank Bank", "Tunai Tunai", "E-Wallet E-Wallet").
+     */
+    val distinctHint: String?
+        get() = hint.trim().takeIf {
+            it.isNotEmpty() && !it.equals(kind.label, ignoreCase = true)
+        }
+}
 
 data class CategoryItem(
     val id: String,
@@ -204,8 +241,19 @@ data class CreditPlan(
     val adminFeeMode: AdminFeeMode,
     val startYearMonth: String,
     val createdAtMillis: Long,
-    val responsiblePerson: String = ""
+    val responsiblePerson: String = "",
+    /** True jika cicilan sudah berjalan sebelum pakai aplikasi (Fase 4). */
+    val isPreExisting: Boolean = false,
+    /** Nomor cicilan pertama yang mulai ditagihkan di aplikasi (1..tenorMonths). */
+    val startingInstallmentNumber: Int = 1
 ) {
+    val safeStartInstallment: Int
+        get() = startingInstallmentNumber.coerceIn(1, tenorMonths.coerceAtLeast(1))
+
+    /** Jumlah cicilan yang masuk jadwal tagihan di aplikasi (dari ke-N sampai tenor). */
+    val scheduledInstallmentCount: Int
+        get() = (tenorMonths.coerceAtLeast(1) - safeStartInstallment + 1).coerceAtLeast(1)
+
     val ownerDisplayLabel: String
         get() = responsiblePerson.trim().let { raw ->
             if (raw.isEmpty() || raw.equals("Saya", ignoreCase = true) || raw.equals("Pribadi", ignoreCase = true)) {
@@ -262,7 +310,9 @@ data class PersonBillingStatement(
     val totalDueThisMonth: Long,
     val totalPaidThisMonth: Long,
     val totalUnpaidThisMonth: Long,
-    val totalRemainingObligation: Long
+    val totalRemainingObligation: Long,
+    val dueDateSummaryLine: String? = null,
+    val paymentInstructions: List<String> = emptyList()
 ) {
     val activeCount: Int get() = items.size
     val isFullySettledThisMonth: Boolean get() = totalDueThisMonth > 0L && totalUnpaidThisMonth <= 0L
@@ -339,7 +389,9 @@ data class ChartPoint(
     val shortLabel: String,
     val fullLabel: String,
     val income: Long,
-    val expense: Long
+    val expense: Long,
+    val dailyExpense: Long = expense,
+    val creditExpense: Long = 0L
 )
 
 data class CyclePeriod(
@@ -364,5 +416,6 @@ data class CycleStats(
     val dailySafeAllowance: Long,
     val envelopes: List<BudgetEnvelope>
 ) {
+    val dailyExpense: Long get() = (totalExpense - installmentExpense).coerceAtLeast(0L)
     val netCashflow: Long get() = totalIncome - totalExpense
 }

@@ -3,7 +3,6 @@ package com.danzyyy.moneytracker.domain
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
-import kotlin.math.min
 import kotlin.math.roundToLong
 
 object CreditCalculator {
@@ -46,37 +45,66 @@ object CreditCalculator {
     ): PlanInstallmentDue? {
         val startYm = parseYearMonth(plan.startYearMonth)
         val safeTenor = plan.tenorMonths.coerceIn(1, 120)
+        val startInstallment = plan.startingInstallmentNumber.coerceIn(1, safeTenor)
+        val scheduledCount = (safeTenor - startInstallment + 1).coerceAtLeast(1)
         val monthIdx = ChronoUnit.MONTHS.between(startYm, targetYm).toInt()
-        if (monthIdx < 0 || monthIdx >= safeTenor) return null
+        if (monthIdx < 0 || monthIdx >= scheduledCount) return null
 
-        val basePrincipal = plan.principalAmount / safeTenor
-        val principalRemainder = plan.principalAmount % safeTenor
+        val basePrincipal = plan.principalAmount / scheduledCount
+        val principalRemainder = plan.principalAmount % scheduledCount
         val principalPart = if (monthIdx == 0) basePrincipal + principalRemainder else basePrincipal
 
-        val interestPart = if (plan.interestRateMonthlyPct <= 0.0) {
+        val interestPart = if (plan.isPreExisting || plan.interestRateMonthlyPct <= 0.0) {
             0L
         } else {
             (plan.principalAmount.toDouble() * (plan.interestRateMonthlyPct / 100.0)).roundToLong()
         }
 
-        val adminPart = when (plan.adminFeeMode) {
-            AdminFeeMode.FIRST_BILL -> if (monthIdx == 0) plan.adminFee.coerceAtLeast(0L) else 0L
-            AdminFeeMode.SPLIT_MONTHLY -> {
-                val baseAdmin = plan.adminFee.coerceAtLeast(0L) / safeTenor
-                val remAdmin = plan.adminFee.coerceAtLeast(0L) % safeTenor
-                if (monthIdx == 0) baseAdmin + remAdmin else baseAdmin
+        val adminPart = if (plan.isPreExisting) {
+            0L
+        } else {
+            when (plan.adminFeeMode) {
+                AdminFeeMode.FIRST_BILL -> if (monthIdx == 0) plan.adminFee.coerceAtLeast(0L) else 0L
+                AdminFeeMode.SPLIT_MONTHLY -> {
+                    val baseAdmin = plan.adminFee.coerceAtLeast(0L) / scheduledCount
+                    val remAdmin = plan.adminFee.coerceAtLeast(0L) % scheduledCount
+                    if (monthIdx == 0) baseAdmin + remAdmin else baseAdmin
+                }
+                AdminFeeMode.DEDUCT_DISBURSEMENT -> 0L
             }
-            AdminFeeMode.DEDUCT_DISBURSEMENT -> 0L
         }
 
         return PlanInstallmentDue(
             plan = plan,
-            installmentNumber = monthIdx + 1,
+            installmentNumber = startInstallment + monthIdx,
             tenorMonths = safeTenor,
             principalPart = principalPart,
             interestPart = interestPart,
             adminPart = adminPart
         )
+    }
+
+    /**
+     * Ringkasan pratinjau 2 baris untuk mode cicilan "Sudah berjalan" (Fase 4).
+     */
+    fun buildPreExistingPreviewLines(
+        monthlyInstallment: Long,
+        tenorMonths: Int,
+        startingInstallmentNumber: Int,
+        currencySymbol: String = "Rp"
+    ): Pair<String, String>? {
+        if (monthlyInstallment <= 0L || tenorMonths !in 1..120 || startingInstallmentNumber !in 1..tenorMonths) {
+            return null
+        }
+        val remainingCount = tenorMonths - startingInstallmentNumber + 1
+        val remainingTotal = monthlyInstallment * remainingCount
+        val line1 = if (startingInstallmentNumber == tenorMonths) {
+            "Cicilan ke-$tenorMonths (terakhir) · 1x lagi"
+        } else {
+            "Cicilan ke-$startingInstallmentNumber sampai ke-$tenorMonths · ${remainingCount}x lagi"
+        }
+        val line2 = "Sisa total ${MoneyCalculator.formatMoney(remainingTotal, currencySymbol)}"
+        return line1 to line2
     }
 
     fun previewMonthlyInstallment(
@@ -167,9 +195,9 @@ object CreditCalculator {
         // Remaining unbilled future principal + unpaid current balance for credit limit usage
         val futurePrincipal = cardPlans.sumOf { plan ->
             val startYm = parseYearMonth(plan.startYearMonth)
-            val safeTenor = plan.tenorMonths.coerceIn(1, 120)
+            val scheduledCount = plan.scheduledInstallmentCount
             var rem = 0L
-            for (i in 0 until safeTenor) {
+            for (i in 0 until scheduledCount) {
                 val m = startYm.plusMonths(i.toLong())
                 if (m.isAfter(targetYm)) {
                     rem += computeInstallmentForMonth(plan, m)?.principalPart ?: 0L
@@ -179,15 +207,13 @@ object CreditCalculator {
         }
         val usedLimit = (futurePrincipal + finalClosing).coerceAtLeast(0L)
 
-        val safeStmtDay = min(facility.statementDay.coerceIn(1, 28), targetYm.lengthOfMonth())
-        val statementDate = targetYm.atDay(safeStmtDay)
-        val dueDate = statementDate.plusDays(facility.dueDaysAfterStatement.coerceIn(1, 60).toLong())
+        val billingCycle = PeriodResolver.resolveCardBillingCycle(facility, targetYm)
 
         return FacilityStatement(
             facility = facility,
-            cycleYearMonth = targetYm.toString(),
-            statementDate = statementDate,
-            dueDate = dueDate,
+            cycleYearMonth = billingCycle.cycleYearMonthKey,
+            statementDate = billingCycle.statementDate,
+            dueDate = billingCycle.dueDate,
             activeDues = finalDues,
             allFacilityPlans = cardPlans,
             previousCarry = finalPrevCarry,
@@ -206,9 +232,9 @@ object CreditCalculator {
         includeFromMonth: Boolean
     ): Long {
         val startYm = parseYearMonth(plan.startYearMonth)
-        val safeTenor = plan.tenorMonths.coerceIn(1, 120)
+        val scheduledCount = plan.scheduledInstallmentCount
         var total = 0L
-        for (i in 0 until safeTenor) {
+        for (i in 0 until scheduledCount) {
             val m = startYm.plusMonths(i.toLong())
             val include = if (includeFromMonth) !m.isBefore(fromYm) else m.isAfter(fromYm)
             if (include) {
@@ -225,16 +251,18 @@ object CreditCalculator {
     ): PlanProgressInfo {
         val startYm = parseYearMonth(plan.startYearMonth)
         val safeTenor = plan.tenorMonths.coerceIn(1, 120)
-        val endYm = startYm.plusMonths((safeTenor - 1).toLong())
+        val startInstallment = plan.startingInstallmentNumber.coerceIn(1, safeTenor)
+        val scheduledCount = (safeTenor - startInstallment + 1).coerceAtLeast(1)
+        val endYm = startYm.plusMonths((scheduledCount - 1).toLong())
         val monthIdx = ChronoUnit.MONTHS.between(startYm, viewedYm).toInt()
         val isCompleted = viewedYm.isAfter(endYm) || (viewedYm == endYm && facilitySettledForViewedMonth)
         val isUpcoming = viewedYm.isBefore(startYm)
 
         val remainingCount = when {
             isCompleted -> 0
-            isUpcoming -> safeTenor
-            facilitySettledForViewedMonth -> (safeTenor - monthIdx - 1).coerceAtLeast(0)
-            else -> (safeTenor - monthIdx).coerceAtLeast(0)
+            isUpcoming -> scheduledCount
+            facilitySettledForViewedMonth -> (scheduledCount - monthIdx - 1).coerceAtLeast(0)
+            else -> (scheduledCount - monthIdx).coerceAtLeast(0)
         }
         val remainingAmount = if (isCompleted) {
             0L
@@ -245,21 +273,20 @@ object CreditCalculator {
                 includeFromMonth = !facilitySettledForViewedMonth
             )
         }
-        val (firstBill, nextBill) = previewMonthlyInstallment(
-            principalAmount = plan.principalAmount,
-            tenorMonths = safeTenor,
-            interestRateMonthlyPct = plan.interestRateMonthlyPct,
-            adminFee = plan.adminFee,
-            adminFeeMode = plan.adminFeeMode
-        )
+        val firstScheduledDue = computeInstallmentForMonth(plan, startYm)?.totalDue ?: 0L
         val currentBill = computeInstallmentForMonth(plan, viewedYm)?.totalDue
-            ?: if (isUpcoming) firstBill else nextBill
+            ?: if (isUpcoming) firstScheduledDue else (computeInstallmentForMonth(plan, endYm)?.totalDue ?: firstScheduledDue)
+        val currentInstallmentIdx = when {
+            isUpcoming -> (startInstallment - 1).coerceAtLeast(0)
+            isCompleted -> safeTenor
+            else -> (startInstallment + monthIdx).coerceIn(1, safeTenor)
+        }
 
         return PlanProgressInfo(
             plan = plan,
             startYearMonth = startYm,
             endYearMonth = endYm,
-            currentInstallmentIndex = (monthIdx + 1).coerceIn(0, safeTenor),
+            currentInstallmentIndex = currentInstallmentIdx,
             totalTenorMonths = safeTenor,
             isCompleted = isCompleted,
             isUpcoming = isUpcoming,
@@ -283,43 +310,50 @@ object CreditCalculator {
     fun computePersonCreditSummaries(
         plans: List<CreditPlan>,
         statements: List<FacilityStatement>,
-        targetYearMonth: String
+        targetYearMonth: String,
+        facilitiesById: Map<String, CreditFacility> = statements.associate { it.facility.id to it.facility },
+        contacts: List<BillingContact> = emptyList(),
+        paymentAccounts: List<Account> = emptyList(),
+        issuerName: String = "MoneyTracker",
+        today: LocalDate = LocalDate.now()
     ): List<PersonCreditSummary> {
         if (plans.isEmpty()) return emptyList()
-        val targetYm = parseYearMonth(targetYearMonth)
-        val stmtByFacility = statements.associateBy { it.facility.id }
 
-        val grouped = LinkedHashMap<String, MutableList<CreditPlan>>()
+        val ownerKeys = LinkedHashSet<String>()
         for (plan in plans) {
-            val key = plan.ownerDisplayLabel
-            grouped.getOrPut(key) { mutableListOf() }.add(plan)
+            ownerKeys.add(plan.ownerDisplayLabel)
         }
 
-        return grouped.entries.map { (owner, ownerPlans) ->
-            var currentDue = 0L
-            var totalRemaining = 0L
-            var activeCount = 0
-            for (plan in ownerPlans) {
-                val monthDue = computeInstallmentForMonth(plan, targetYm)?.totalDue ?: 0L
-                val facilitySettledForTargetMonth = (stmtByFacility[plan.facilityId]?.remainingToPay ?: 1L) <= 0L
-                val planRem = computePlanRemainingObligation(
-                    plan = plan,
-                    fromYm = targetYm,
-                    includeFromMonth = !facilitySettledForTargetMonth
-                )
-                currentDue += monthDue
-                totalRemaining += planRem
-                if (monthDue > 0L || planRem > 0L) activeCount++
-            }
-            val isPersonal = ownerPlans.all { it.ownerDisplayLabel == "Saya" }
+        return ownerKeys.map { owner ->
+            val stmt = buildPersonBillingStatement(
+                personFilter = owner,
+                plans = plans,
+                facilitiesById = facilitiesById,
+                statements = statements,
+                contacts = contacts,
+                targetYearMonth = targetYearMonth,
+                issuerName = issuerName,
+                paymentAccounts = paymentAccounts,
+                today = today
+            )
             PersonCreditSummary(
                 personName = owner,
-                isPersonal = isPersonal,
-                activePlanCount = if (activeCount > 0) activeCount else ownerPlans.size,
-                currentMonthDue = currentDue,
-                totalRemainingObligation = totalRemaining
+                isPersonal = owner == "Saya",
+                activePlanCount = stmt.activeCount,
+                currentMonthDue = stmt.totalDueThisMonth,
+                totalRemainingObligation = stmt.totalRemainingObligation
             )
         }.sortedWith(compareBy<PersonCreditSummary> { !it.isPersonal }.thenBy { it.personName.lowercase() })
+    }
+
+    fun buildPaymentInstructions(accounts: List<Account>): List<String> {
+        return accounts
+            .filter { it.kind == AccountKind.BANK || it.kind == AccountKind.EWALLET }
+            .take(3)
+            .map { acc ->
+                val extra = acc.distinctHint
+                if (extra != null) "${acc.name} · $extra" else acc.name
+            }
     }
 
     fun buildPersonBillingStatement(
@@ -330,6 +364,7 @@ object CreditCalculator {
         contacts: List<BillingContact>,
         targetYearMonth: String,
         issuerName: String = "MoneyTracker",
+        paymentAccounts: List<Account> = emptyList(),
         today: LocalDate = LocalDate.now()
     ): PersonBillingStatement {
         val targetYm = parseYearMonth(targetYearMonth)
@@ -343,15 +378,21 @@ object CreditCalculator {
             plans.filter { it.ownerDisplayLabel.equals(displayPerson, ignoreCase = true) }
         }
 
+        val relevantDueDates = mutableListOf<LocalDate>()
+
         val items = filteredPlans.mapNotNull { plan ->
             val stmt = stmtByFacility[plan.facilityId]
-            val settledThisMonth = (stmt?.remainingToPay ?: 1L) <= 0L
+            val settledThisMonth = stmt?.isSettledThisCycle ?: false
             val dueThisMonth = computeInstallmentForMonth(plan, targetYm)
             val progress = computePlanProgress(plan, targetYm, facilitySettledForViewedMonth = settledThisMonth)
 
             // Include plans that are due this month OR still have remaining obligation (or upcoming)
             if (dueThisMonth == null && progress.isCompleted) {
                 return@mapNotNull null
+            }
+
+            if (dueThisMonth != null && stmt != null) {
+                relevantDueDates.add(stmt.dueDate)
             }
 
             val facName = facilitiesById[plan.facilityId]?.name ?: "Kartu / PayLater"
@@ -384,6 +425,13 @@ object CreditCalculator {
         val totalUnpaid = (totalDue - totalPaid).coerceAtLeast(0L)
         val totalRem = items.sumOf { it.remainingTotalAmount }
 
+        val uniqueDueDates = relevantDueDates.distinct().sorted()
+        val dueSummaryLine = when {
+            uniqueDueDates.isEmpty() -> null
+            uniqueDueDates.size == 1 -> "Jatuh tempo ${formatLongDate(uniqueDueDates.first())}"
+            else -> "Jatuh tempo ${formatShortDate(uniqueDueDates.first())} – ${formatLongDate(uniqueDueDates.last())}"
+        }
+
         val matchedContact = if (isAll) {
             null
         } else {
@@ -412,7 +460,9 @@ object CreditCalculator {
             totalDueThisMonth = totalDue,
             totalPaidThisMonth = totalPaid,
             totalUnpaidThisMonth = totalUnpaid,
-            totalRemainingObligation = totalRem
+            totalRemainingObligation = totalRem,
+            dueDateSummaryLine = dueSummaryLine,
+            paymentInstructions = buildPaymentInstructions(paymentAccounts)
         )
     }
 
@@ -425,6 +475,8 @@ object CreditCalculator {
         sb.append("MoneyTracker • Ref: ${statement.statementRefNo}\n")
         sb.append("Atas Nama: *${statement.personName}*\n")
         statement.contact?.phone?.takeIf { it.isNotBlank() }?.let { sb.append("No. HP: $it\n") }
+        statement.contact?.email?.takeIf { it.isNotBlank() }?.let { sb.append("Email: $it\n") }
+        statement.dueDateSummaryLine?.let { sb.append("$it\n") }
         sb.append("--------------------------------\n")
         if (statement.items.isEmpty()) {
             sb.append("Tidak ada cicilan aktif pada bulan ini.\n")
@@ -442,7 +494,58 @@ object CreditCalculator {
         sb.append("--------------------------------\n")
         sb.append("Total Tagihan ${statement.periodLabel}: *${MoneyCalculator.formatMoney(statement.totalDueThisMonth, currencySymbol)}*\n")
         sb.append("Total Sisa s/d Lunas: *${MoneyCalculator.formatMoney(statement.totalRemainingObligation, currencySymbol)}*\n")
+        if (statement.paymentInstructions.isNotEmpty()) {
+            sb.append("\nCara bayar (transfer ke):\n")
+            statement.paymentInstructions.forEach { line ->
+                sb.append("• $line\n")
+            }
+        }
         sb.append("_Dibuat dengan MoneyTracker (${statement.generatedDateLabel})_")
         return sb.toString()
+    }
+
+    /**
+     * Menemukan satu tagihan kartu kredit / PayLater terdekat yang masih memiliki sisa tagihan,
+     * lengkap dengan hitung mundur dan tingkat urgensi bertahap (normal, <= 7 hari, <= 2 hari/terlambat).
+     */
+    fun findNearestUpcomingBill(
+        statements: List<FacilityStatement>,
+        today: LocalDate
+    ): UpcomingBillSummary? {
+        val unpaid = statements.filter { it.remainingToPay > 0L && !it.isSettledThisCycle }
+        if (unpaid.isEmpty()) return null
+        val nearest = unpaid.minBy { it.dueDate }
+        val days = ChronoUnit.DAYS.between(today, nearest.dueDate)
+        val dateText = formatShortDate(nearest.dueDate)
+        val label = when {
+            days < 0L -> "Jatuh tempo $dateText · Terlambat ${-days} hari"
+            days == 0L -> "Jatuh tempo $dateText · Hari ini"
+            else -> "Jatuh tempo $dateText · $days hari lagi"
+        }
+        val urgency = when {
+            days <= 2L -> DueUrgency.CRITICAL
+            days <= 7L -> DueUrgency.WARNING
+            else -> DueUrgency.NORMAL
+        }
+        return UpcomingBillSummary(
+            facilityId = nearest.facility.id,
+            facilityName = nearest.facility.name,
+            kind = nearest.facility.kind,
+            dueDate = nearest.dueDate,
+            amountDue = nearest.remainingToPay,
+            daysRemaining = days,
+            countdownLabel = label,
+            urgency = urgency
+        )
+    }
+
+    /**
+     * 4 digit terakhir deterministik untuk tampilan kartu visual (bukan nomor asli / tanpa logo bank).
+     */
+    fun cardLastFourDigits(facility: CreditFacility): String {
+        val explicitDigits = Regex("\\d{4}").find(facility.name)?.value
+        if (explicitDigits != null) return explicitDigits
+        val hash = kotlin.math.abs((facility.id + facility.name).hashCode())
+        return (1000 + (hash % 9000)).toString()
     }
 }

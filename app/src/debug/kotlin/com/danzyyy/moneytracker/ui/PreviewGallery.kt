@@ -134,7 +134,7 @@ private fun sampleGalleryState(
             adminFeeMode = AdminFeeMode.FIRST_BILL,
             startYearMonth = "2026-11",
             createdAtMillis = 4L,
-            responsiblePerson = "Suhendrik"
+            responsiblePerson = "Anggota A"
         ),
         CreditPlan(
             id = "plan_5",
@@ -187,7 +187,7 @@ private fun sampleGalleryState(
         RecurringBill("bill_2", "Internet Fiber Rumah", "Tgl 15", 420_000L, "acc_1", true)
     )
     val debts = listOf(
-        DebtRecord("debt_1", "Budi Santoso", "Pinjaman talangan", true, 600_000L, paidAmount = 250_000L, dueDateLabel = "25 Des", settled = false)
+        DebtRecord("debt_1", "Kontak A", "Pinjaman talangan", true, 600_000L, paidAmount = 250_000L, dueDateLabel = "25 Des", settled = false)
     )
 
     return MoneyTrackerUiState(
@@ -219,14 +219,14 @@ private fun sampleGalleryState(
         viewedFacilityStatements = statements,
         creditPersonSummaries = personSummaries,
         billingContacts = listOf(
-            BillingContact("bc_1", "Suhendrik", "0812-8899-1122", "suhendrik@email.com", "Rekan kantor"),
-            BillingContact("bc_2", "Eneng", "0857-4411-2233", "eneng@email.com", "Keluarga")
+            BillingContact("bc_1", "Anggota A", "0800-0000-0001", "anggota.a@example.com", "Rekan kantor"),
+            BillingContact("bc_2", "Anggota B", "0800-0000-0002", "anggota.b@example.com", "Keluarga")
         ),
         overlayNotification = overlay,
         updateState = UpdateUiState(
-            currentVersionName = "2.5.0",
-            statusText = "Aplikasi sudah versi terbaru v2.5.0",
-            availableRelease = AppReleaseInfo("v2.5.0", "MoneyTracker v2.5.0", "Filter dropdown, daftar kontak tagihan, ekspor tagihan bulanan PDF & Foto ala bank, ikon baru", "", "https://example.com/app.apk", "MoneyTracker.apk", 2_400_000L)
+            currentVersionName = "3.0.0",
+            statusText = "Aplikasi sudah versi terbaru v3.0.0",
+            availableRelease = AppReleaseInfo("v3.0.0", "MoneyTracker v3.0.0", "Pembaruan menyeluruh Fase 1-5", "", "https://example.com/app.apk", "MoneyTracker.apk", 2_400_000L)
         )
     )
 }

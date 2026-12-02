@@ -1,3 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">MoneyTracker</string>
+    <string name="widget_nearest_bill_desc">Menampilkan tagihan kartu kredit atau PayLater terdekat beserta hitung mundur jatuh tempo</string>
+    <string name="shortcut_expense_short">Catat Keluar</string>
+    <string name="shortcut_expense_long">Catat Pengeluaran Baru</string>
+    <string name="shortcut_income_short">Catat Masuk</string>
+    <string name="shortcut_income_long">Catat Pemasukan Baru</string>
+    <string name="shortcut_pay_bill_short">Bayar Tagihan</string>
+    <string name="shortcut_pay_bill_long">Bayar Tagihan Kartu &amp; Cicilan</string>
 </resources>

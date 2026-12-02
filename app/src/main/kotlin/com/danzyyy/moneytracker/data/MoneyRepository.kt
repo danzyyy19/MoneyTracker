@@ -30,6 +30,7 @@ import com.danzyyy.moneytracker.domain.CreditPaymentRecord
 import com.danzyyy.moneytracker.domain.CreditPlan
 import com.danzyyy.moneytracker.domain.CreditPlanKind
 import com.danzyyy.moneytracker.domain.DebtRecord
+import com.danzyyy.moneytracker.domain.QuickActionId
 import com.danzyyy.moneytracker.domain.RecurringBill
 import com.danzyyy.moneytracker.domain.SavingsGoal
 import com.danzyyy.moneytracker.domain.ThemePreference
@@ -103,7 +104,9 @@ class MoneyRepository(
         val cleanName = name.trim()
         if (cleanName.isEmpty()) return ActionResult.Failure("Nama rekening tidak boleh kosong.")
         val cleanShort = shortName.trim().ifEmpty { cleanName.take(8) }
-        val cleanHint = hint.trim().ifEmpty { kind.label }
+        val cleanHint = hint.trim().let { raw ->
+            if (raw.equals(kind.label, ignoreCase = true)) "" else raw
+        }
 
         db.withTransaction {
             val id = existingId ?: "acc_${UUID.randomUUID().toString().take(8)}"
@@ -599,12 +602,17 @@ class MoneyRepository(
         adminFeeMode: AdminFeeMode,
         startYearMonth: String,
         responsiblePerson: String = "",
-        disburseToAccountId: String? = null
+        disburseToAccountId: String? = null,
+        isPreExisting: Boolean = false,
+        startingInstallmentNumber: Int = 1
     ): ActionResult {
         val cleanTitle = title.trim()
         if (cleanTitle.isEmpty()) return ActionResult.Failure("Nama barang atau pinjaman wajib diisi.")
-        if (principalAmount <= 0L) return ActionResult.Failure("Nominal pokok harus lebih dari 0.")
+        if (principalAmount <= 0L) return ActionResult.Failure("Nominal harus lebih dari 0.")
         if (tenorMonths !in 1..120) return ActionResult.Failure("Tenor harus antara 1 sampai 120 bulan.")
+        if (startingInstallmentNumber !in 1..tenorMonths) {
+            return ActionResult.Failure("Cicilan ke- harus antara 1 sampai $tenorMonths.")
+        }
         val facility = db.creditFacilityDao().getById(facilityId)
             ?: return ActionResult.Failure("Pilih kartu kredit atau PayLater terlebih dahulu.")
 
@@ -612,6 +620,7 @@ class MoneyRepository(
             val existing = existingId?.let { db.creditPlanDao().getById(it) }
             val id = existingId ?: "plan_${UUID.randomUUID().toString().take(8)}"
             val now = System.currentTimeMillis()
+            val safeStartNum = if (isPreExisting) startingInstallmentNumber.coerceIn(1, tenorMonths) else 1
 
             db.creditPlanDao().upsert(
                 CreditPlanEntity(
@@ -621,17 +630,19 @@ class MoneyRepository(
                     title = cleanTitle,
                     principalAmount = principalAmount,
                     tenorMonths = tenorMonths,
-                    interestRateMonthlyPct = interestRateMonthlyPct.coerceAtLeast(0.0),
-                    adminFee = adminFee.coerceAtLeast(0L),
+                    interestRateMonthlyPct = if (isPreExisting) 0.0 else interestRateMonthlyPct.coerceAtLeast(0.0),
+                    adminFee = if (isPreExisting) 0L else adminFee.coerceAtLeast(0L),
                     adminFeeMode = adminFeeMode.name,
                     startYearMonth = startYearMonth.trim(),
                     createdAtMillis = existing?.createdAtMillis ?: now,
-                    responsiblePerson = responsiblePerson.trim()
+                    responsiblePerson = responsiblePerson.trim(),
+                    isPreExisting = isPreExisting,
+                    startingInstallmentNumber = safeStartNum
                 )
             )
 
-            // When creating a new Loan on App and a target bank account is selected, disburse cash immediately
-            if (existing == null && kind == CreditPlanKind.LOAN_ON_APP && !disburseToAccountId.isNullOrBlank()) {
+            // Cicilan yang sudah berjalan sebelum pakai aplikasi TIDAK membuat transaksi dan tidak mengubah saldo.
+            if (!isPreExisting && existing == null && kind == CreditPlanKind.LOAN_ON_APP && !disburseToAccountId.isNullOrBlank()) {
                 val targetAcc = db.accountDao().getById(disburseToAccountId)
                 if (targetAcc != null) {
                     val netCash = if (adminFeeMode == AdminFeeMode.DEDUCT_DISBURSEMENT) {
@@ -682,7 +693,9 @@ class MoneyRepository(
                 adminFeeMode = plan.adminFeeMode.name,
                 startYearMonth = plan.startYearMonth,
                 createdAtMillis = plan.createdAtMillis,
-                responsiblePerson = plan.responsiblePerson
+                responsiblePerson = plan.responsiblePerson,
+                isPreExisting = plan.isPreExisting,
+                startingInstallmentNumber = plan.safeStartInstallment
             )
         )
     }
@@ -868,7 +881,7 @@ class MoneyRepository(
                         it.id, it.facilityId, it.kind.name, it.title,
                         it.principalAmount, it.tenorMonths, it.interestRateMonthlyPct,
                         it.adminFee, it.adminFeeMode.name, it.startYearMonth, it.createdAtMillis,
-                        it.responsiblePerson
+                        it.responsiblePerson, it.isPreExisting, it.safeStartInstallment
                     )
                 }
             )
@@ -910,6 +923,9 @@ class MoneyRepository(
     suspend fun setCycleStartDay(day: Int) = preferences.setCycleStartDay(day)
     suspend fun setHideAmounts(hidden: Boolean) = preferences.setHideAmounts(hidden)
     suspend fun setBiometricLock(enabled: Boolean) = preferences.setBiometricLock(enabled)
+    suspend fun setBiometricPromptShown() = preferences.setBiometricPromptShown()
+    suspend fun setHomeQuickActions(actions: List<QuickActionId>) = preferences.setHomeQuickActions(actions)
+    suspend fun setWeeklyAutoBackupEnabled(enabled: Boolean) = preferences.setWeeklyAutoBackupEnabled(enabled)
     suspend fun setShowQuickActionsOnHome(show: Boolean) = preferences.setShowQuickActionsOnHome(show)
     suspend fun setShowBudgetOnHome(show: Boolean) = preferences.setShowBudgetOnHome(show)
     suspend fun setAutoCheckUpdates(enabled: Boolean) = preferences.setAutoCheckUpdates(enabled)

@@ -195,21 +195,21 @@ internal fun FacilityDetailSheet(
                 ) {
                     Box(
                         modifier = Modifier
-                            .heightIn(min = 34.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(c.headerChip)
-                            .border(1.dp, c.headerBorder, RoundedCornerShape(8.dp))
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(c.headerSecondaryBg)
+                            .border(1.dp, c.headerSecondaryBorder, RoundedCornerShape(12.dp))
                             .tactileClickable(onClick = {
                                 onOpenSheet(ActiveSheet.AddOrEditFacility(editing = facility, defaultKind = facility.kind))
                             })
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = "Ubah",
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
-                            color = c.headerFg
+                            color = c.headerSecondaryFg
                         )
                     }
                     Text(
@@ -251,7 +251,7 @@ internal fun FacilityDetailSheet(
                         Column(horizontalAlignment = Alignment.End) {
                             Text("Total limit", style = MaterialTheme.typography.labelSmall, color = c.headerMuted)
                             Text(
-                                text = MoneyCalculator.formatCompact(facility.creditLimit),
+                                text = MoneyCalculator.formatMoney(facility.creditLimit, sym, masked = masked),
                                 style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.SemiBold),
                                 color = c.headerFg
                             )
@@ -270,7 +270,7 @@ internal fun FacilityDetailSheet(
                 DetailHeroPill("Tempo ${CreditCalculator.formatShortDate(statement.dueDate)}")
                 DetailHeroPill(
                     if (facility.monthlyFee > 0L) {
-                        "${facility.feeLabel} ${MoneyCalculator.formatCompact(facility.monthlyFee)}"
+                        "${facility.feeLabel} ${MoneyCalculator.formatMoney(facility.monthlyFee, sym, masked = masked)}"
                     } else {
                         "Tanpa biaya bulanan"
                     }

@@ -155,7 +155,9 @@ object BackupSerializer {
                 .append("\"adminFeeMode\":").append(quote(p.adminFeeMode.name)).append(",")
                 .append("\"startYearMonth\":").append(quote(p.startYearMonth)).append(",")
                 .append("\"createdAtMillis\":").append(p.createdAtMillis).append(",")
-                .append("\"responsiblePerson\":").append(quote(p.responsiblePerson))
+                .append("\"responsiblePerson\":").append(quote(p.responsiblePerson)).append(",")
+                .append("\"isPreExisting\":").append(p.isPreExisting).append(",")
+                .append("\"startingInstallmentNumber\":").append(p.safeStartInstallment)
                 .append("}")
         }
         sb.append(if (payload.creditPlans.isEmpty()) "],\n" else "\n  ],\n")
@@ -313,7 +315,10 @@ object BackupSerializer {
                     adminFeeMode = runCatching { AdminFeeMode.valueOf(m.str("adminFeeMode")) }.getOrDefault(AdminFeeMode.FIRST_BILL),
                     startYearMonth = m.str("startYearMonth"),
                     createdAtMillis = m.lng("createdAtMillis"),
-                    responsiblePerson = m.str("responsiblePerson")
+                    responsiblePerson = m.str("responsiblePerson"),
+                    isPreExisting = m.bool("isPreExisting", false),
+                    startingInstallmentNumber = m.int("startingInstallmentNumber", 1)
+                        .coerceIn(1, m.int("tenorMonths", 1).coerceIn(1, 120))
                 )
             }.filter { it.id.isNotEmpty() },
             creditPayments = root.objList("creditPayments").map { m ->

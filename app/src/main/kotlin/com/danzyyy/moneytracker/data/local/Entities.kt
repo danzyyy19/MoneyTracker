@@ -187,7 +187,9 @@ data class CreditPlanEntity(
     val adminFeeMode: String,
     val startYearMonth: String,
     val createdAtMillis: Long,
-    val responsiblePerson: String = ""
+    val responsiblePerson: String = "",
+    val isPreExisting: Boolean = false,
+    val startingInstallmentNumber: Int = 1
 ) {
     fun toDomain() = CreditPlan(
         id = id,
@@ -201,7 +203,9 @@ data class CreditPlanEntity(
         adminFeeMode = runCatching { AdminFeeMode.valueOf(adminFeeMode) }.getOrDefault(AdminFeeMode.FIRST_BILL),
         startYearMonth = startYearMonth,
         createdAtMillis = createdAtMillis,
-        responsiblePerson = responsiblePerson
+        responsiblePerson = responsiblePerson,
+        isPreExisting = isPreExisting,
+        startingInstallmentNumber = startingInstallmentNumber.coerceIn(1, tenorMonths.coerceAtLeast(1))
     )
 }
 

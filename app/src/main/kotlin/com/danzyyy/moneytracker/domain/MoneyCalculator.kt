@@ -94,74 +94,38 @@ object MoneyCalculator {
         referenceDate: LocalDate,
         cycleStartDay: Int,
         monthOffset: Int
-    ): CyclePeriod {
-        val safeStart = cycleStartDay.coerceIn(1, 28)
-        if (safeStart == 1) {
-            val targetMonth = YearMonth.from(referenceDate).plusMonths(monthOffset.toLong())
-            val start = targetMonth.atDay(1)
-            val end = targetMonth.atEndOfMonth()
-            val mName = shortMonths[targetMonth.monthValue - 1]
-            return CyclePeriod(
-                monthOffset = monthOffset,
-                titleLabel = "$mName ${targetMonth.year}",
-                rangeLabel = "1–${end.dayOfMonth} $mName",
-                startDate = start,
-                endDate = end
-            )
-        }
-
-        val currentCycleAnchor = if (referenceDate.dayOfMonth >= safeStart) {
-            YearMonth.from(referenceDate)
-        } else {
-            YearMonth.from(referenceDate).minusMonths(1)
-        }
-        val targetStartMonth = currentCycleAnchor.plusMonths(monthOffset.toLong())
-        val start = targetStartMonth.atDay(minOf(safeStart, targetStartMonth.lengthOfMonth()))
-        val nextMonth = targetStartMonth.plusMonths(1)
-        val end = nextMonth.atDay(minOf(safeStart, nextMonth.lengthOfMonth())).minusDays(1)
-
-        val startM = shortMonths[start.monthValue - 1]
-        val endM = shortMonths[end.monthValue - 1]
-        return CyclePeriod(
-            monthOffset = monthOffset,
-            titleLabel = "$startM ${start.year}",
-            rangeLabel = "${start.dayOfMonth} $startM–${end.dayOfMonth} $endM",
-            startDate = start,
-            endDate = end
-        )
-    }
+    ): CyclePeriod = PeriodResolver.resolveBudgetPeriod(
+        today = referenceDate,
+        cycleStartDay = cycleStartDay,
+        monthOffset = monthOffset
+    )
 
     fun computeOffsetForYearMonth(
         referenceDate: LocalDate,
         cycleStartDay: Int,
         targetMonth: YearMonth
-    ): Int {
-        val safeStart = cycleStartDay.coerceIn(1, 28)
-        val anchor = if (safeStart == 1 || referenceDate.dayOfMonth >= safeStart) {
-            YearMonth.from(referenceDate)
-        } else {
-            YearMonth.from(referenceDate).minusMonths(1)
-        }
-        return ChronoUnit.MONTHS.between(anchor, targetMonth).toInt()
-    }
+    ): Int = PeriodResolver.budgetOffsetForMonthSelection(
+        today = referenceDate,
+        cycleStartDay = cycleStartDay,
+        selectedMonth = targetMonth
+    )
 
     fun computeOffsetForDate(
         referenceDate: LocalDate,
         cycleStartDay: Int,
         targetDate: LocalDate
-    ): Int {
-        val safeStart = cycleStartDay.coerceIn(1, 28)
-        val anchor = if (safeStart == 1 || referenceDate.dayOfMonth >= safeStart) {
-            YearMonth.from(referenceDate)
-        } else {
-            YearMonth.from(referenceDate).minusMonths(1)
-        }
-        val targetAnchor = if (safeStart == 1 || targetDate.dayOfMonth >= safeStart) {
-            YearMonth.from(targetDate)
-        } else {
-            YearMonth.from(targetDate).minusMonths(1)
-        }
-        return ChronoUnit.MONTHS.between(anchor, targetAnchor).toInt()
+    ): Int = PeriodResolver.budgetOffsetForDate(
+        today = referenceDate,
+        cycleStartDay = cycleStartDay,
+        targetDate = targetDate
+    )
+
+    fun isCreditOrInstallmentExpense(tx: TransactionRecord): Boolean {
+        return tx.type == TxType.EXPENSE && (
+            tx.isCreditPayment ||
+                tx.iconKey == CategoryIconKey.CICILAN ||
+                tx.iconKey == CategoryIconKey.PINJAMAN
+            )
     }
 
     fun computeCycleStats(
@@ -186,7 +150,7 @@ object MoneyCalculator {
                 TxType.INCOME -> income += tx.amount
                 TxType.EXPENSE -> {
                     expense += tx.amount
-                    if (tx.isCreditPayment || tx.iconKey == CategoryIconKey.CICILAN || tx.iconKey == CategoryIconKey.PINJAMAN) {
+                    if (isCreditOrInstallmentExpense(tx)) {
                         installmentExpense += tx.amount
                     }
                     byCategory[tx.categoryId] = (byCategory[tx.categoryId] ?: 0L) + tx.amount
@@ -236,11 +200,16 @@ object MoneyCalculator {
         return (0 until days).map { offset ->
             val d = start.plusDays(offset.toLong())
             var inc = 0L
-            var exp = 0L
+            var dailyExp = 0L
+            var creditExp = 0L
             for (tx in allTransactions) {
                 if (toLocalDate(tx.occurredAtMillis, zoneId) == d) {
-                    if (tx.type == TxType.INCOME) inc += tx.amount
-                    else if (tx.type == TxType.EXPENSE) exp += tx.amount
+                    if (tx.type == TxType.INCOME) {
+                        inc += tx.amount
+                    } else if (tx.type == TxType.EXPENSE) {
+                        if (isCreditOrInstallmentExpense(tx)) creditExp += tx.amount
+                        else dailyExp += tx.amount
+                    }
                 }
             }
             val m = shortMonths[d.monthValue - 1]
@@ -248,7 +217,9 @@ object MoneyCalculator {
                 shortLabel = d.dayOfMonth.toString(),
                 fullLabel = "${d.dayOfMonth} $m ${d.year}",
                 income = inc,
-                expense = exp
+                expense = dailyExp + creditExp,
+                dailyExpense = dailyExp,
+                creditExpense = creditExp
             )
         }
     }
@@ -263,20 +234,28 @@ object MoneyCalculator {
         return (-(count - 1)..0).map { offset ->
             val cycle = computeCyclePeriod(referenceDate, cycleStartDay, offset)
             var inc = 0L
-            var exp = 0L
+            var dailyExp = 0L
+            var creditExp = 0L
             for (tx in allTransactions) {
                 val d = toLocalDate(tx.occurredAtMillis, zoneId)
                 if (!d.isBefore(cycle.startDate) && !d.isAfter(cycle.endDate)) {
-                    if (tx.type == TxType.INCOME) inc += tx.amount
-                    else if (tx.type == TxType.EXPENSE) exp += tx.amount
+                    if (tx.type == TxType.INCOME) {
+                        inc += tx.amount
+                    } else if (tx.type == TxType.EXPENSE) {
+                        if (isCreditOrInstallmentExpense(tx)) creditExp += tx.amount
+                        else dailyExp += tx.amount
+                    }
                 }
             }
-            val shortM = shortMonths[cycle.startDate.monthValue - 1]
+            val repYm = PeriodResolver.representativeMonth(cycle)
+            val shortM = shortMonths[repYm.monthValue - 1]
             ChartPoint(
                 shortLabel = shortM,
                 fullLabel = cycle.rangeLabel,
                 income = inc,
-                expense = exp
+                expense = dailyExp + creditExp,
+                dailyExpense = dailyExp,
+                creditExpense = creditExp
             )
         }
     }

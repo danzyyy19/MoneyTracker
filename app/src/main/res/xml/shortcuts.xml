@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="shortcut_expense"
+        android:enabled="true"
+        android:icon="@drawable/ic_ph_arrow_up_right"
+        android:shortcutShortLabel="@string/shortcut_expense_short"
+        android:shortcutLongLabel="@string/shortcut_expense_long">
+        <intent
+            android:action="com.danzyyy.moneytracker.SHORTCUT_EXPENSE"
+            android:targetPackage="com.danzyyy.moneytracker"
+            android:targetClass="com.danzyyy.moneytracker.MainActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="shortcut_income"
+        android:enabled="true"
+        android:icon="@drawable/ic_ph_arrow_down_left"
+        android:shortcutShortLabel="@string/shortcut_income_short"
+        android:shortcutLongLabel="@string/shortcut_income_long">
+        <intent
+            android:action="com.danzyyy.moneytracker.SHORTCUT_INCOME"
+            android:targetPackage="com.danzyyy.moneytracker"
+            android:targetClass="com.danzyyy.moneytracker.MainActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="shortcut_pay_bill"
+        android:enabled="true"
+        android:icon="@drawable/ic_ph_credit_card"
+        android:shortcutShortLabel="@string/shortcut_pay_bill_short"
+        android:shortcutLongLabel="@string/shortcut_pay_bill_long">
+        <intent
+            android:action="com.danzyyy.moneytracker.SHORTCUT_PAY_BILL"
+            android:targetPackage="com.danzyyy.moneytracker"
+            android:targetClass="com.danzyyy.moneytracker.MainActivity" />
+    </shortcut>
+</shortcuts>

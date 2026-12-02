@@ -7,7 +7,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -64,11 +63,13 @@ import com.danzyyy.moneytracker.domain.CreditPlanKind
 import com.danzyyy.moneytracker.domain.DebtRecord
 import com.danzyyy.moneytracker.domain.FacilityStatement
 import com.danzyyy.moneytracker.domain.MoneyCalculator
+import com.danzyyy.moneytracker.domain.QuickActionId
 import com.danzyyy.moneytracker.domain.RecurringBill
 import com.danzyyy.moneytracker.domain.SavingsGoal
 import com.danzyyy.moneytracker.domain.TransactionRecord
 import com.danzyyy.moneytracker.domain.TxType
 import com.danzyyy.moneytracker.ui.ActiveSheet
+import com.danzyyy.moneytracker.ui.CreditPlanSaveRequest
 import com.danzyyy.moneytracker.ui.MoneyTrackerUiState
 import com.danzyyy.moneytracker.ui.OverlayNotification
 import com.danzyyy.moneytracker.ui.theme.MoneyTheme
@@ -105,7 +106,7 @@ fun MoneyBottomSheets(
     onDeleteDebt: (DebtRecord) -> Unit,
     onSaveFacility: (String?, String, CreditFacilityKind, Long, Int, Int, Long, String, Long) -> Unit,
     onDeleteFacility: (CreditFacility) -> Unit,
-    onSaveCreditPlan: (String?, String, CreditPlanKind, String, Long, Int, Double, Long, AdminFeeMode, String, String, String?) -> Unit,
+    onSaveCreditPlan: (CreditPlanSaveRequest) -> Unit,
     onDeleteCreditPlan: (CreditPlan) -> Unit,
     onPayFacilityStatement: (FacilityStatement, Long, String) -> Unit,
     onSaveBillingContact: (String?, String, String, String, String) -> Unit,
@@ -127,6 +128,7 @@ fun MoneyBottomSheets(
     onInstallUpdate: () -> Unit,
     onToggleAutoCheckUpdates: (Boolean) -> Unit,
     onToggleAutoDownloadUpdates: (Boolean) -> Unit,
+    onSaveHomeQuickActions: (List<QuickActionId>) -> Unit = {},
     onRequestNotificationPermission: () -> Unit = {}
 ) {
     val active = state.activeSheet ?: return
@@ -141,16 +143,37 @@ fun MoneyBottomSheets(
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
+            if (active is ActiveSheet.AddOrEditCreditPlan) {
+                AddOrEditCreditPlanSheet(
+                    sheet = active,
+                    state = state,
+                    onSave = onSaveCreditPlan,
+                    onDelete = {
+                        active.editing?.let {
+                            onDeleteCreditPlan(it)
+                            onDismiss()
+                        }
+                    },
+                    onAddFacility = {
+                        onOpenSheet(ActiveSheet.AddOrEditFacility(null, CreditFacilityKind.CREDIT_CARD))
+                    },
+                    onEditFacilityInitialBalance = { fac ->
+                        onOpenSheet(ActiveSheet.AddOrEditFacility(editing = fac, defaultKind = fac.kind))
+                    },
+                    onClose = onDismiss
+                )
+            } else {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .imePadding()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp)
+                    .padding(horizontal = 20.dp)
                     .padding(bottom = 22.dp)
             ) {
                 when (active) {
+                    is ActiveSheet.AddOrEditCreditPlan -> Unit
                     is ActiveSheet.AddOrEditTransaction -> AddOrEditTransactionSheet(
                         sheet = active,
                         state = state,
@@ -312,26 +335,6 @@ fun MoneyBottomSheets(
                         onDeleteCreditPlan = onDeleteCreditPlan,
                         onClose = onDismiss
                     )
-                    is ActiveSheet.AddOrEditCreditPlan -> AddOrEditCreditPlanSheet(
-                        sheet = active,
-                        state = state,
-                        onSave = { facId, kind, title, principal, tenor, rate, admin, mode, startYm, person, disburseAcc ->
-                            onSaveCreditPlan(
-                                active.editing?.id, facId, kind, title, principal,
-                                tenor, rate, admin, mode, startYm, person, disburseAcc
-                            )
-                        },
-                        onDelete = {
-                            active.editing?.let {
-                                onDeleteCreditPlan(it)
-                                onDismiss()
-                            }
-                        },
-                        onAddFacility = {
-                            onOpenSheet(ActiveSheet.AddOrEditFacility(null, CreditFacilityKind.CREDIT_CARD))
-                        },
-                        onClose = onDismiss
-                    )
                     is ActiveSheet.PayFacilityBill -> PayFacilityBillSheet(
                         statement = active.statement,
                         state = state,
@@ -378,6 +381,11 @@ fun MoneyBottomSheets(
                         onSave = onSaveProfile,
                         onClose = onDismiss
                     )
+                    ActiveSheet.CustomizeQuickActions -> CustomizeQuickActionsSheet(
+                        currentActions = state.homeQuickActions,
+                        onSave = onSaveHomeQuickActions,
+                        onClose = onDismiss
+                    )
                     ActiveSheet.PickCycleDay -> PickCycleDaySheet(
                         currentDay = state.cycleStartDay,
                         onSelect = onSetCycleDay,
@@ -395,6 +403,10 @@ fun MoneyBottomSheets(
                         onClose = onDismiss
                     )
                     ActiveSheet.ConfirmResetData -> ConfirmResetDataSheet(
+                        onBackupFirst = {
+                            onDismiss()
+                            onExportBackup()
+                        },
                         onConfirm = onResetAllData,
                         onClose = onDismiss
                     )
@@ -420,6 +432,7 @@ fun MoneyBottomSheets(
                         onClose = onDismiss
                     )
                 }
+            }
             }
         }
     }
@@ -452,7 +465,6 @@ fun MoneyBottomSheets(
 // TRANSACTIONS & TRANSFER SHEETS
 // ============================================================================
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun AddOrEditTransactionSheet(
     sheet: ActiveSheet.AddOrEditTransaction,
@@ -965,7 +977,6 @@ private fun ManageCategoriesSheet(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AddOrEditCategorySheet(
     sheet: ActiveSheet.AddOrEditCategory,
@@ -1623,7 +1634,6 @@ private fun EditProfileSheet(
     PrimaryActionButton(text = "Simpan Profil", onClick = { onSave(name, subtitle) }, modifier = Modifier.fillMaxWidth())
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PickCycleDaySheet(
     currentDay: Int,
@@ -1737,34 +1747,160 @@ private fun CsvExportSheet(
 }
 
 @Composable
+private fun CustomizeQuickActionsSheet(
+    currentActions: List<QuickActionId>,
+    onSave: (List<QuickActionId>) -> Unit,
+    onClose: () -> Unit
+) {
+    val c = MoneyTheme.colors
+    var selected by remember(currentActions) {
+        mutableStateOf(currentActions.ifEmpty { QuickActionId.DEFAULT_HOME })
+    }
+
+    SheetHeader(
+        title = "Atur Menu Cepat Beranda",
+        subtitle = "Pilih 2 hingga 6 pintasan utama di Beranda",
+        onClose = onClose
+    )
+
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        QuickActionId.CUSTOMIZABLE_HOME.forEach { action ->
+            val isChosen = action in selected
+            SelectableChip(
+                label = action.label,
+                selected = isChosen,
+                leadingIcon = { QuickActionVector(action = action, modifier = Modifier.size(16.dp)) },
+                onClick = {
+                    selected = if (isChosen) {
+                        if (selected.size > 2) selected - action else selected
+                    } else {
+                        if (selected.size < 6) selected + action else selected
+                    }
+                }
+            )
+        }
+    }
+
+    Spacer(Modifier.height(16.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        SecondaryActionButton(
+            text = "Reset Default",
+            onClick = { selected = QuickActionId.DEFAULT_HOME },
+            modifier = Modifier.weight(1f)
+        )
+        PrimaryActionButton(
+            text = "Simpan (${selected.size})",
+            onClick = { onSave(selected) },
+            enabled = selected.size in 2..6,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+/**
+ * Konfirmasi 2 langkah untuk "Kosongkan Seluruh Data" (Fase 3.6):
+ * Langkah 1: Tawaran Backup dulu; Langkah 2: Ketik "HAPUS" secara persis.
+ */
+@Composable
 private fun ConfirmResetDataSheet(
+    onBackupFirst: () -> Unit,
     onConfirm: () -> Unit,
     onClose: () -> Unit
 ) {
     val c = MoneyTheme.colors
-    SheetHeader(
-        title = "Kosongkan Seluruh Data?",
-        subtitle = "Semua rekening, mutasi, kartu kredit, cicilan, dan target akan dihapus permanen dari perangkat ini.",
-        onClose = onClose
-    )
+    var step by remember { mutableStateOf(1) }
+    var typedKeyword by remember { mutableStateOf("") }
+    val isKeywordValid = typedKeyword.trim() == "HAPUS"
 
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        SecondaryActionButton(text = "Batal", onClick = onClose, modifier = Modifier.weight(1f))
-        PrimaryActionButton(
-            text = "Ya, Kosongkan",
-            onClick = {
-                onConfirm()
-                onClose()
-            },
-            modifier = Modifier.weight(1f)
+    if (step == 1) {
+        SheetHeader(
+            title = "Kosongkan Seluruh Data?",
+            subtitle = "Langkah 1 dari 2 · Seluruh rekening, transaksi, kartu kredit, cicilan, dan target akan dihapus permanen.",
+            onClose = onClose
         )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(c.warningContainer)
+                .border(1.dp, c.warning.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = "Sebaiknya buat cadangan dulu",
+                style = MaterialTheme.typography.titleSmall,
+                color = c.onWarningContainer
+            )
+            Text(
+                text = "Data yang dihapus tidak bisa dikembalikan kecuali Anda menyimpan file backup (.json).",
+                style = MaterialTheme.typography.bodySmall,
+                color = c.onWarningContainer
+            )
+        }
+
+        Spacer(Modifier.height(16.dp))
+        PrimaryActionButton(
+            text = "Backup Dulu (.json)",
+            onClick = onBackupFirst,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            SecondaryActionButton(text = "Batal", onClick = onClose, modifier = Modifier.weight(1f))
+            SecondaryActionButton(
+                text = "Lanjut Hapus",
+                onClick = { step = 2 },
+                modifier = Modifier.weight(1f)
+            )
+        }
+    } else {
+        SheetHeader(
+            title = "Konfirmasi Penghapusan",
+            subtitle = "Langkah 2 dari 2 · Ketik HAPUS dengan huruf besar untuk melanjutkan.",
+            onClose = onClose
+        )
+
+        CleanTextField(
+            value = typedKeyword,
+            onValueChange = { typedKeyword = it },
+            label = "Ketik HAPUS"
+        )
+
+        Spacer(Modifier.height(16.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            SecondaryActionButton(
+                text = "Kembali",
+                onClick = {
+                    step = 1
+                    typedKeyword = ""
+                },
+                modifier = Modifier.weight(1f)
+            )
+            PrimaryActionButton(
+                text = "Hapus Permanen",
+                enabled = isKeywordValid,
+                onClick = {
+                    onConfirm()
+                    onClose()
+                },
+                modifier = Modifier.weight(1f)
+            )
+        }
     }
-    Spacer(Modifier.height(6.dp))
-    Text(
-        text = "Tips: Gunakan menu Backup (.json) terlebih dahulu bila ingin menyimpan salinan data.",
-        style = MaterialTheme.typography.bodySmall,
-        color = c.onSurfaceVariant
-    )
 }
 
 @Composable
@@ -1935,7 +2071,17 @@ private fun AboutAppSheet(
         )
         HorizontalDivider(color = c.outlineVariant)
         Text(
-            text = "Lisensi Sumber Terbuka: MIT License • Copyright (c) 2026 Danzyyy",
+            text = "Lisensi Aplikasi & Ikon",
+            style = MaterialTheme.typography.titleSmall,
+            color = c.onSurface
+        )
+        Text(
+            text = "MoneyTracker: MIT License • Copyright (c) 2026 Danzyyy",
+            style = MaterialTheme.typography.labelSmall,
+            color = c.onSurfaceVariant
+        )
+        Text(
+            text = "Ikon UI: ${AppIcons.LICENSE_NAME} (${AppIcons.LICENSE_TYPE}) • ${AppIcons.LICENSE_URL}",
             style = MaterialTheme.typography.labelSmall,
             color = c.onSurfaceVariant
         )

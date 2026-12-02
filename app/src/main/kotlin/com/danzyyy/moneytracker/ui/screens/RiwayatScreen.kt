@@ -1,8 +1,10 @@
 package com.danzyyy.moneytracker.ui.screens
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,32 +22,49 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.danzyyy.moneytracker.domain.MoneyCalculator
+import com.danzyyy.moneytracker.domain.PeriodResolver
 import com.danzyyy.moneytracker.domain.TransactionRecord
 import com.danzyyy.moneytracker.ui.MoneyTrackerUiState
 import com.danzyyy.moneytracker.ui.RiwayatTypeFilter
+import com.danzyyy.moneytracker.ui.components.AppIcon
+import com.danzyyy.moneytracker.ui.components.AppIcons
 import com.danzyyy.moneytracker.ui.components.CloseVector
-import com.danzyyy.moneytracker.ui.components.DropdownOption
-import com.danzyyy.moneytracker.ui.components.FilterDropdownButton
+import com.danzyyy.moneytracker.ui.components.FilterTagChip
 import com.danzyyy.moneytracker.ui.components.GuidedEmptyState
 import com.danzyyy.moneytracker.ui.components.HeaderPeriodDropdownPill
 import com.danzyyy.moneytracker.ui.components.HeaderWatermark
@@ -55,8 +74,14 @@ import com.danzyyy.moneytracker.ui.components.SectionBand
 import com.danzyyy.moneytracker.ui.components.StatusPill
 import com.danzyyy.moneytracker.ui.components.TransactionRow
 import com.danzyyy.moneytracker.ui.components.YearMonthDayPickerDialog
+import com.danzyyy.moneytracker.ui.theme.MoneyRadius
+import com.danzyyy.moneytracker.ui.theme.MoneySpacing
 import com.danzyyy.moneytracker.ui.theme.MoneyTheme
+import com.danzyyy.moneytracker.ui.theme.tabular
+import com.danzyyy.moneytracker.ui.theme.tactileClickable
+import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun RiwayatScreen(
     state: MoneyTrackerUiState,
@@ -67,12 +92,22 @@ fun RiwayatScreen(
     onSelectAccount: (String) -> Unit,
     onSelectCategory: (String) -> Unit,
     onOpenTransaction: (TransactionRecord) -> Unit,
+    onEditTransaction: (TransactionRecord) -> Unit = onOpenTransaction,
+    onDeleteTransaction: (TransactionRecord) -> Unit = {},
+    onRestoreTransaction: (TransactionRecord) -> Unit = {},
+    onDeleteTransactionsBulk: (List<TransactionRecord>) -> Unit = {},
     onAddTransaction: () -> Unit,
     onExportCsv: () -> Unit
 ) {
     val c = MoneyTheme.colors
     val sym = state.currencySymbol
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+
     var showPeriodPicker by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    val isSelectionMode = selectedIds.isNotEmpty()
 
     val activePeriodLabel = state.riwayatSelectedDate
         ?.let { MoneyCalculator.formatFullDate(it) }
@@ -84,12 +119,18 @@ fun RiwayatScreen(
         state.riwayatCategoryFilter != "semua" ||
         state.riwayatSelectedDate != null
 
+    val allVisibleTxs = remember(state.filteredRiwayatGroups) {
+        state.filteredRiwayatGroups.flatMap { it.second }
+    }
+
     if (showPeriodPicker) {
-        val anchorDate = state.riwayatSelectedDate ?: state.activeCycle.startDate
+        val repYm = PeriodResolver.representativeMonth(state.activeCycle)
+        val initialYr = state.riwayatSelectedDate?.year ?: repYm.year
+        val initialMo = state.riwayatSelectedDate?.monthValue ?: repYm.monthValue
         YearMonthDayPickerDialog(
-            title = "Pilih Tahun, Bulan & Hari",
-            initialYear = anchorDate.year,
-            initialMonth = anchorDate.monthValue,
+            title = "Pilih Periode Anggaran",
+            initialYear = initialYr,
+            initialMonth = initialMo,
             initialDay = state.riwayatSelectedDate?.dayOfMonth,
             includeDayPicker = true,
             allowAllDaysOption = true,
@@ -101,345 +142,570 @@ fun RiwayatScreen(
         )
     }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(c.surfaceLowest),
-        contentPadding = PaddingValues(bottom = 24.dp)
-    ) {
-        item(key = "riwayat_header") {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(c.headerBg)
-            ) {
-                HeaderWatermark(modifier = Modifier.matchParentSize())
-
-                Column(
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(c.surfaceLowest),
+            contentPadding = PaddingValues(bottom = 28.dp)
+        ) {
+            item(key = "riwayat_header") {
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = 16.dp)
-                        .padding(top = 12.dp, bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .background(c.headerBg)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Riwayat Transaksi",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = c.headerFg
-                            )
-                            Text(
-                                text = state.riwayatSelectedDate?.let { "Tanggal · ${MoneyCalculator.formatFullDate(it)}" }
-                                    ?: state.activeCycle.rangeLabel,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = c.headerMuted
-                            )
-                        }
+                    HeaderWatermark(modifier = Modifier.matchParentSize())
 
-                        HeaderPeriodDropdownPill(
-                            label = activePeriodLabel,
-                            onClick = { showPeriodPicker = true }
-                        )
-                    }
-
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(c.headerChip)
-                            .border(1.dp, c.headerBorder, RoundedCornerShape(14.dp))
-                            .height(IntrinsicSize.Min)
-                            .padding(vertical = 12.dp, horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .statusBarsPadding()
+                            .padding(horizontal = MoneySpacing.screenHorizontal)
+                            .padding(top = MoneySpacing.sm, bottom = MoneySpacing.md),
+                        verticalArrangement = Arrangement.spacedBy(MoneySpacing.sm)
                     ) {
-                        CycleKpiCol(
-                            label = "Pemasukan",
-                            value = MoneyCalculator.formatMoney(state.viewedCycleStats.totalIncome, sym, masked = state.hideAmounts),
-                            color = c.headerIncome,
-                            modifier = Modifier.weight(1f)
-                        )
-                        VerticalDivider(modifier = Modifier.fillMaxHeight(), color = c.headerBorder, thickness = 1.dp)
-                        CycleKpiCol(
-                            label = "Pengeluaran",
-                            value = MoneyCalculator.formatMoney(state.viewedCycleStats.totalExpense, sym, masked = state.hideAmounts),
-                            color = c.headerFg,
+                        if (isSelectionMode) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = MoneySpacing.touchTarget),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "${selectedIds.size} transaksi dipilih",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = c.headerFg
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(MoneySpacing.xs)) {
+                                    Box(
+                                        modifier = Modifier
+                                            .heightIn(min = MoneySpacing.touchTarget)
+                                            .clip(MoneyRadius.mdShape)
+                                            .background(c.headerSecondaryBg)
+                                            .border(MoneySpacing.borderWidth, c.headerSecondaryBorder, MoneyRadius.mdShape)
+                                            .tactileClickable(onClick = { selectedIds = emptySet() })
+                                            .padding(horizontal = MoneySpacing.sm),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "Batal",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = c.headerSecondaryFg
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .heightIn(min = MoneySpacing.touchTarget)
+                                            .clip(MoneyRadius.mdShape)
+                                            .background(c.negative)
+                                            .tactileClickable(haptic = true, onClick = {
+                                                val toDelete = allVisibleTxs.filter { it.id in selectedIds }
+                                                selectedIds = emptySet()
+                                                onDeleteTransactionsBulk(toDelete)
+                                            })
+                                            .padding(horizontal = MoneySpacing.sm),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(MoneySpacing.xxs)
+                                        ) {
+                                            AppIcon(resId = AppIcons.Trash, tint = c.onNegative, modifier = Modifier.size(16.dp))
+                                            Text(
+                                                text = "Hapus",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = c.onNegative
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Riwayat Transaksi",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = c.headerFg
+                                    )
+                                    Text(
+                                        text = state.riwayatSelectedDate?.let { "Tanggal · ${MoneyCalculator.formatFullDate(it)}" }
+                                            ?: "Periode Anggaran · ${state.activeCycle.rangeLabel}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = c.headerMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                HeaderPeriodDropdownPill(
+                                    label = activePeriodLabel,
+                                    onClick = { showPeriodPicker = true }
+                                )
+                            }
+                        }
+
+                        Row(
                             modifier = Modifier
-                                .weight(1f)
-                                .padding(horizontal = 8.dp)
-                        )
-                        VerticalDivider(modifier = Modifier.fillMaxHeight(), color = c.headerBorder, thickness = 1.dp)
-                        CycleKpiCol(
-                            label = "Selisih",
-                            value = MoneyCalculator.formatMoney(state.viewedCycleStats.netCashflow, sym, signed = true, masked = state.hideAmounts),
-                            color = c.headerArc,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(start = 8.dp)
-                        )
+                                .fillMaxWidth()
+                                .clip(MoneyRadius.lgShape)
+                                .background(c.headerChip)
+                                .border(MoneySpacing.borderWidth, c.headerBorder, MoneyRadius.lgShape)
+                                .height(IntrinsicSize.Min)
+                                .padding(vertical = MoneySpacing.sm, horizontal = MoneySpacing.sm),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CycleKpiCol(
+                                label = "Pemasukan",
+                                value = MoneyCalculator.formatMoney(state.viewedCycleStats.totalIncome, sym, masked = state.hideAmounts),
+                                color = c.headerIncome,
+                                modifier = Modifier.weight(1f)
+                            )
+                            VerticalDivider(modifier = Modifier.fillMaxHeight(), color = c.headerBorder, thickness = 1.dp)
+                            CycleKpiCol(
+                                label = "Pengeluaran",
+                                value = MoneyCalculator.formatMoney(state.viewedCycleStats.totalExpense, sym, masked = state.hideAmounts),
+                                color = c.headerFg,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(horizontal = MoneySpacing.xs)
+                            )
+                            VerticalDivider(modifier = Modifier.fillMaxHeight(), color = c.headerBorder, thickness = 1.dp)
+                            CycleKpiCol(
+                                label = "Selisih",
+                                value = MoneyCalculator.formatMoney(state.viewedCycleStats.netCashflow, sym, signed = true, masked = state.hideAmounts),
+                                color = c.headerArc,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(start = MoneySpacing.xs)
+                            )
+                        }
                     }
                 }
             }
-        }
 
-        // Filter Bar
-        item(key = "riwayat_filters") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(c.surfaceLowest)
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+            // Search + Ikon Download CSV + Horizontal Filter Chips (Fase 3.4)
+            item(key = "riwayat_filters") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(c.surfaceLowest)
+                        .padding(vertical = MoneySpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(MoneySpacing.rowGap)
                 ) {
                     Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(c.surfaceLow)
-                            .border(1.dp, c.outlineVariant, RoundedCornerShape(12.dp))
-                            .padding(horizontal = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            .fillMaxWidth()
+                            .padding(horizontal = MoneySpacing.screenHorizontal),
+                        horizontalArrangement = Arrangement.spacedBy(MoneySpacing.xs),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        SearchVector(color = c.onSurfaceVariant, modifier = Modifier.size(16.dp))
-                        Box(modifier = Modifier.weight(1f)) {
-                            if (state.riwayatQuery.isEmpty()) {
-                                Text(
-                                    text = "Cari transaksi atau kategori",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = c.onSurfaceVariant
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = MoneySpacing.touchTarget)
+                                .clip(MoneyRadius.mdShape)
+                                .background(c.surfaceLow)
+                                .border(MoneySpacing.borderWidth, c.outlineVariant, MoneyRadius.mdShape)
+                                .padding(horizontal = MoneySpacing.sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(MoneySpacing.xs)
+                        ) {
+                            SearchVector(color = c.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                            Box(modifier = Modifier.weight(1f)) {
+                                if (state.riwayatQuery.isEmpty()) {
+                                    Text(
+                                        text = "Cari transaksi atau kategori",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = c.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                BasicTextField(
+                                    value = state.riwayatQuery,
+                                    onValueChange = onUpdateQuery,
+                                    singleLine = true,
+                                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = c.onSurface),
+                                    cursorBrush = SolidColor(c.primary),
+                                    modifier = Modifier.fillMaxWidth()
                                 )
                             }
-                            BasicTextField(
-                                value = state.riwayatQuery,
-                                onValueChange = onUpdateQuery,
-                                singleLine = true,
-                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = c.onSurface),
-                                cursorBrush = SolidColor(c.primary),
-                                modifier = Modifier.fillMaxWidth()
+                            if (state.riwayatQuery.isNotEmpty()) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(MoneySpacing.touchTarget)
+                                        .clip(MoneyRadius.smShape)
+                                        .semantics { contentDescription = "Hapus pencarian" }
+                                        .clickable(role = Role.Button) { onUpdateQuery("") },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    CloseVector(color = c.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+
+                        // "CSV" jadi ikon download 48dp (Fase 3.4)
+                        Box(
+                            modifier = Modifier
+                                .size(MoneySpacing.touchTarget)
+                                .clip(MoneyRadius.mdShape)
+                                .background(c.surfaceContainer)
+                                .border(MoneySpacing.borderWidth, c.outlineVariant, MoneyRadius.mdShape)
+                                .semantics { contentDescription = "Ekspor CSV" }
+                                .tactileClickable(haptic = true, onClick = onExportCsv),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            AppIcon(
+                                resId = AppIcons.Download,
+                                tint = c.onSurface,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
-                        if (state.riwayatQuery.isNotEmpty()) {
-                            Box(
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { onUpdateQuery("") },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                CloseVector(color = c.onSurfaceVariant, modifier = Modifier.size(14.dp))
+                    }
+
+                    // Chips Horizontal Jenis Transaksi (Fase 3.4)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = MoneySpacing.screenHorizontal),
+                        horizontalArrangement = Arrangement.spacedBy(MoneySpacing.xs)
+                    ) {
+                        RiwayatTypeFilter.entries.forEach { filter ->
+                            FilterTagChip(
+                                label = filter.label,
+                                selected = state.riwayatTypeFilter == filter,
+                                onClick = { onSelectType(filter) }
+                            )
+                        }
+                    }
+
+                    // Chips Horizontal Rekening (jika ada lebih dari 1 rekening)
+                    if (state.accounts.size > 1) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = MoneySpacing.screenHorizontal),
+                            horizontalArrangement = Arrangement.spacedBy(MoneySpacing.xs)
+                        ) {
+                            FilterTagChip(
+                                label = "Semua Rekening",
+                                selected = state.riwayatAccountFilter == "semua",
+                                onClick = { onSelectAccount("semua") }
+                            )
+                            state.accounts.forEach { acc ->
+                                FilterTagChip(
+                                    label = acc.shortName,
+                                    selected = state.riwayatAccountFilter == acc.id,
+                                    onClick = { onSelectAccount(acc.id) }
+                                )
                             }
                         }
                     }
 
-                    SecondaryActionButton(
-                        text = "CSV",
-                        onClick = onExportCsv,
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    )
-                }
+                    if (state.riwayatSelectedDate != null || hasActiveFilters) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = MoneySpacing.screenHorizontal),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            state.riwayatSelectedDate?.let { d ->
+                                StatusPill(
+                                    text = "Tanggal: ${MoneyCalculator.formatFullDate(d)} ×",
+                                    containerColor = c.primaryContainer,
+                                    contentColor = c.onPrimaryContainer,
+                                    modifier = Modifier.clickable(onClick = onClearSelectedDate)
+                                )
+                            } ?: Spacer(Modifier.width(1.dp))
 
-                // Compact 3-Column Dropdown Filter Row (Zero horizontal scrolling)
-                val typeOptions = remember {
-                    RiwayatTypeFilter.entries.map { DropdownOption(it, it.label) }
-                }
-                val accountOptions = remember(state.accounts) {
-                    buildList {
-                        add(DropdownOption("semua", "Semua Rekening"))
-                        state.accounts.forEach { acc ->
-                            add(DropdownOption(acc.id, acc.shortName, acc.name.takeIf { it != acc.shortName }))
-                        }
-                    }
-                }
-                val categoryOptions = remember(state.categories) {
-                    buildList {
-                        add(DropdownOption("semua", "Semua Kategori"))
-                        state.categories.forEach { cat ->
-                            add(DropdownOption(cat.id, cat.name))
-                        }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilterDropdownButton(
-                        selectedValue = state.riwayatTypeFilter,
-                        options = typeOptions,
-                        onSelect = onSelectType,
-                        isFiltered = state.riwayatTypeFilter != RiwayatTypeFilter.SEMUA,
-                        placeholder = "Jenis",
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (state.accounts.isNotEmpty()) {
-                        FilterDropdownButton(
-                            selectedValue = state.riwayatAccountFilter,
-                            options = accountOptions,
-                            onSelect = onSelectAccount,
-                            isFiltered = state.riwayatAccountFilter != "semua",
-                            placeholder = "Rekening",
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    if (state.categories.isNotEmpty()) {
-                        FilterDropdownButton(
-                            selectedValue = state.riwayatCategoryFilter,
-                            options = categoryOptions,
-                            onSelect = onSelectCategory,
-                            isFiltered = state.riwayatCategoryFilter != "semua",
-                            placeholder = "Kategori",
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-
-                if (state.riwayatSelectedDate != null || hasActiveFilters) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        state.riwayatSelectedDate?.let { d ->
-                            StatusPill(
-                                text = "Tanggal: ${MoneyCalculator.formatFullDate(d)} ×",
-                                containerColor = c.primaryContainer,
-                                contentColor = c.onPrimaryContainer,
-                                modifier = Modifier.clickable(onClick = onClearSelectedDate)
-                            )
-                        } ?: Spacer(Modifier.width(1.dp))
-
-                        if (hasActiveFilters) {
-                            Text(
-                                text = "Reset Filter",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = c.primary,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable {
+                            if (hasActiveFilters) {
+                                SecondaryActionButton(
+                                    text = "Reset Filter",
+                                    onClick = {
                                         onUpdateQuery("")
                                         onSelectType(RiwayatTypeFilter.SEMUA)
                                         onSelectAccount("semua")
                                         onSelectCategory("semua")
                                         onClearSelectedDate()
                                     }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+                SectionBand()
+            }
+
+            // Skeleton saat memuat awal, Empty state saat kosong, Sticky Date Headers + Swipe Edit/Hapus saat berisi
+            if (!state.isReady) {
+                item(key = "riwayat_skeleton") {
+                    RiwayatSkeletonList()
+                }
+            } else if (state.filteredRiwayatGroups.isEmpty()) {
+                item(key = "riwayat_empty") {
+                    Box(modifier = Modifier.padding(MoneySpacing.screenHorizontal)) {
+                        if (hasActiveFilters) {
+                            GuidedEmptyState(
+                                title = "Tidak ada transaksi yang cocok",
+                                subtitle = "Ubah kata kunci atau bersihkan filter untuk melihat seluruh transaksi",
+                                actionLabel = "Reset Filter",
+                                onAction = {
+                                    onUpdateQuery("")
+                                    onSelectType(RiwayatTypeFilter.SEMUA)
+                                    onSelectAccount("semua")
+                                    onSelectCategory("semua")
+                                    onClearSelectedDate()
+                                }
+                            )
+                        } else {
+                            GuidedEmptyState(
+                                title = "Belum ada transaksi di periode ini",
+                                subtitle = "Catat pemasukan, pengeluaran, atau transfer untuk mulai melihat riwayat",
+                                actionLabel = "Catat Transaksi",
+                                onAction = onAddTransaction
                             )
                         }
                     }
                 }
-            }
-            SectionBand()
-        }
-
-        // Grouped Ledger List with Daily Net Totals
-        if (state.filteredRiwayatGroups.isEmpty()) {
-            item(key = "riwayat_empty") {
-                Box(modifier = Modifier.padding(16.dp)) {
-                    if (hasActiveFilters) {
-                        GuidedEmptyState(
-                            title = "Tidak ada transaksi yang cocok",
-                            subtitle = "Coba ubah kata kunci atau bersihkan filter untuk melihat semua transaksi",
-                            actionLabel = "Reset Filter",
-                            onAction = {
-                                onUpdateQuery("")
-                                onSelectType(RiwayatTypeFilter.SEMUA)
-                                onSelectAccount("semua")
-                                onSelectCategory("semua")
-                                onClearSelectedDate()
-                            }
-                        )
-                    } else {
-                        GuidedEmptyState(
-                            title = "Belum ada transaksi bulan ini",
-                            subtitle = "Catat pemasukan, pengeluaran, atau transfer untuk mulai mencatat uang Anda",
-                            actionLabel = "Catat Transaksi",
-                            onAction = onAddTransaction
-                        )
-                    }
-                }
-            }
-        } else {
-            state.filteredRiwayatGroups.forEach { (dateLabel, items) ->
-                item(key = "grp_$dateLabel") {
-                    val dayNet = remember(items) { MoneyCalculator.computeDayNetTotal(items) }
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(c.surfaceLowest)
-                    ) {
+            } else {
+                state.filteredRiwayatGroups.forEach { (dateLabel, items) ->
+                    stickyHeader(key = "hdr_$dateLabel") {
+                        val dayNet = remember(items) { MoneyCalculator.computeDayNetTotal(items) }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .background(c.surfaceLow)
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                                .padding(horizontal = MoneySpacing.screenHorizontal, vertical = MoneySpacing.sm),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = dateLabel,
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = c.onSurface
                             )
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(MoneySpacing.xs)
                             ) {
                                 Text(
-                                    text = "${items.size} transaksi",
+                                    text = "${items.size} item",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = c.onSurfaceVariant
                                 )
                                 if (dayNet != 0L) {
                                     Text(
                                         text = MoneyCalculator.formatMoney(dayNet, sym, signed = true, masked = state.hideAmounts),
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontFeatureSettings = "tnum",
-                                            fontWeight = FontWeight.Bold
-                                        ),
-                                        color = if (dayNet > 0L) c.income else c.onSurface
+                                        style = MaterialTheme.typography.labelMedium.tabular(),
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (dayNet > 0L) c.positive else c.onSurface
                                     )
                                 }
                             }
                         }
-                        items.forEachIndexed { idx, tx ->
-                            if (idx > 0) {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(horizontal = 16.dp),
-                                    color = c.outlineVariant,
-                                    thickness = 1.dp
-                                )
+                    }
+
+                    itemsIndexed(
+                        items = items,
+                        key = { _, tx -> "tx_${tx.id}" }
+                    ) { idx, tx ->
+                        if (idx > 0) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = MoneySpacing.screenHorizontal),
+                                color = c.outlineVariant,
+                                thickness = MoneySpacing.borderWidth
+                            )
+                        }
+                        val accLabel = if (tx.toAccountId != null) {
+                            val from = state.accountsById[tx.accountId]?.shortName ?: "?"
+                            val to = state.accountsById[tx.toAccountId]?.shortName ?: "?"
+                            "$from → $to"
+                        } else {
+                            state.accountsById[tx.accountId]?.shortName ?: "Rekening"
+                        }
+                        val isTxSelected = tx.id in selectedIds
+
+                        val dismissState = rememberSwipeToDismissBoxState(
+                            confirmValueChange = { target ->
+                                when (target) {
+                                    SwipeToDismissBoxValue.StartToEnd -> {
+                                        onEditTransaction(tx)
+                                        false
+                                    }
+                                    SwipeToDismissBoxValue.EndToStart -> {
+                                        if (isSelectionMode) {
+                                            false
+                                        } else {
+                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            onDeleteTransaction(tx)
+                                            if (!tx.isCreditPayment) {
+                                                scope.launch {
+                                                    snackbarHostState.currentSnackbarData?.dismiss()
+                                                    val res = snackbarHostState.showSnackbar(
+                                                        message = "\"${tx.title}\" dihapus",
+                                                        actionLabel = "Urungkan",
+                                                        duration = SnackbarDuration.Short
+                                                    )
+                                                    if (res == SnackbarResult.ActionPerformed) {
+                                                        onRestoreTransaction(tx)
+                                                    }
+                                                }
+                                            }
+                                            true
+                                        }
+                                    }
+                                    SwipeToDismissBoxValue.Settled -> true
+                                }
                             }
-                            val accLabel = if (tx.toAccountId != null) {
-                                val from = state.accountsById[tx.accountId]?.shortName ?: "?"
-                                val to = state.accountsById[tx.toAccountId]?.shortName ?: "?"
-                                "$from → $to"
-                            } else {
-                                state.accountsById[tx.accountId]?.shortName ?: "Rekening"
+                        )
+
+                        SwipeToDismissBox(
+                            state = dismissState,
+                            enableDismissFromStartToEnd = !isSelectionMode,
+                            enableDismissFromEndToStart = !isSelectionMode,
+                            backgroundContent = {
+                                val direction = dismissState.dismissDirection
+                                val bg = when (direction) {
+                                    SwipeToDismissBoxValue.StartToEnd -> c.primaryContainer
+                                    SwipeToDismissBoxValue.EndToStart -> c.errorContainer
+                                    SwipeToDismissBoxValue.Settled -> c.surfaceLow
+                                }
+                                val align = if (direction == SwipeToDismissBoxValue.StartToEnd) {
+                                    Alignment.CenterStart
+                                } else {
+                                    Alignment.CenterEnd
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(bg)
+                                        .padding(horizontal = MoneySpacing.screenHorizontal),
+                                    contentAlignment = align
+                                ) {
+                                    if (direction == SwipeToDismissBoxValue.StartToEnd) {
+                                        Text(
+                                            text = "Ubah",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = c.onPrimaryContainer
+                                        )
+                                    } else if (direction == SwipeToDismissBoxValue.EndToStart) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(MoneySpacing.xs)
+                                        ) {
+                                            AppIcon(resId = AppIcons.Trash, tint = c.onErrorContainer, modifier = Modifier.size(18.dp))
+                                            Text(
+                                                text = "Hapus",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = c.onErrorContainer
+                                            )
+                                        }
+                                    }
+                                }
                             }
+                        ) {
                             TransactionRow(
                                 tx = tx,
                                 accountLabel = accLabel,
                                 currencySymbol = sym,
                                 masked = state.hideAmounts,
-                                onClick = { onOpenTransaction(tx) }
+                                isSelected = isTxSelected,
+                                onClick = {
+                                    if (isSelectionMode) {
+                                        selectedIds = if (isTxSelected) selectedIds - tx.id else selectedIds + tx.id
+                                    } else {
+                                        onOpenTransaction(tx)
+                                    }
+                                },
+                                onLongClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    selectedIds = if (isTxSelected) selectedIds - tx.id else selectedIds + tx.id
+                                }
                             )
                         }
                     }
                 }
+            }
+        }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(MoneySpacing.md)
+        ) { data ->
+            Snackbar(
+                snackbarData = data,
+                containerColor = c.headerBg,
+                contentColor = c.headerFg,
+                actionColor = c.accent
+            )
+        }
+    }
+}
+
+@Composable
+private fun RiwayatSkeletonList() {
+    val c = MoneyTheme.colors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(c.surfaceLowest)
+            .padding(horizontal = MoneySpacing.screenHorizontal, vertical = MoneySpacing.md),
+        verticalArrangement = Arrangement.spacedBy(MoneySpacing.itemGap)
+    ) {
+        repeat(5) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MoneySpacing.sm)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(MoneyRadius.mdShape)
+                        .background(c.surfaceContainer)
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(MoneySpacing.xs)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.55f)
+                            .height(14.dp)
+                            .clip(MoneyRadius.smShape)
+                            .background(c.surfaceContainer)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.35f)
+                            .height(12.dp)
+                            .clip(MoneyRadius.smShape)
+                            .background(c.surfaceLow)
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .width(76.dp)
+                        .height(14.dp)
+                        .clip(MoneyRadius.smShape)
+                        .background(c.surfaceContainer)
+                )
             }
         }
     }
@@ -465,10 +731,8 @@ private fun CycleKpiCol(
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontFeatureSettings = "tnum",
-                fontWeight = FontWeight.Bold
-            ),
+            style = MaterialTheme.typography.labelMedium.tabular(),
+            fontWeight = FontWeight.Bold,
             color = color,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis

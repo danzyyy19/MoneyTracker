@@ -40,12 +40,28 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:theme="@style/Theme.MoneyTracker.Starting"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
+
+        <!-- Widget Jetpack Glance "Tagihan terdekat" (Fase 5) -->
+        <receiver
+            android:name=".widget.NearestBillWidgetReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/nearest_bill_widget_info" />
+        </receiver>
 
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -76,6 +92,8 @@
             android:exported="false">
             <intent-filter>
                 <action android:name="com.danzyyy.moneytracker.ACTION_BILL_REMINDER" />
+                <action android:name="com.danzyyy.moneytracker.ACTION_MARK_BILL_PAID" />
+                <action android:name="com.danzyyy.moneytracker.ACTION_SNOOZE_BILL" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.TIME_SET" />
