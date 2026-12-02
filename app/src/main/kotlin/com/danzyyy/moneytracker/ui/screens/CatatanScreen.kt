@@ -117,7 +117,7 @@ fun CatatanScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(c.surfaceLowest),
-        contentPadding = PaddingValues(bottom = 24.dp)
+        contentPadding = PaddingValues(bottom = 104.dp)
     ) {
         // 1. Integrated Dark Analytics Header
         item(key = "analisis_header") {

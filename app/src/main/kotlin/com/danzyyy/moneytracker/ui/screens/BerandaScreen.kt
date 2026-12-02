@@ -98,7 +98,8 @@ fun BerandaScreen(
     onPayFacility: (FacilityStatement) -> Unit,
     onOpenFacilityDetail: (String) -> Unit = {},
     onAddFacility: () -> Unit,
-    onCustomizeQuickActions: () -> Unit = {}
+    onCustomizeQuickActions: () -> Unit = {},
+    onCustomizeHomeCards: () -> Unit = {}
 ) {
     val c = MoneyTheme.colors
     val sym = state.currencySymbol
@@ -178,7 +179,7 @@ fun BerandaScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(c.surfaceLowest),
-        contentPadding = PaddingValues(bottom = 24.dp)
+        contentPadding = PaddingValues(bottom = 104.dp)
     ) {
         // 1. Authoritative Private-Banking Command Header
         item(key = "command_header") {
@@ -342,7 +343,7 @@ fun BerandaScreen(
                             )
                         }
 
-                        // Primary Tactile Action Pair
+                        // Primary Tactile Action Pair (compact)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -350,22 +351,22 @@ fun BerandaScreen(
                             Row(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .heightIn(min = 42.dp)
+                                    .clip(RoundedCornerShape(10.dp))
                                     .background(c.headerArc)
                                     .tactileClickable(
                                         haptic = true,
                                         onClick = if (state.accounts.isEmpty()) onAddAccount else onAddExpense
                                     )
-                                    .padding(horizontal = 12.dp),
+                                    .padding(horizontal = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.Center
                             ) {
-                                PlusVector(color = c.onAccent, modifier = Modifier.size(16.dp))
+                                PlusVector(color = c.onAccent, modifier = Modifier.size(15.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(
                                     text = if (state.accounts.isEmpty()) "Rekening Baru" else "Catat Keluar",
-                                    style = MaterialTheme.typography.titleSmall,
+                                    style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
                                     color = c.onAccent,
                                     maxLines = 1,
@@ -375,23 +376,23 @@ fun BerandaScreen(
                             Row(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .heightIn(min = 42.dp)
+                                    .clip(RoundedCornerShape(10.dp))
                                     .background(c.headerSecondaryBg)
-                                    .border(1.dp, c.headerSecondaryBorder, RoundedCornerShape(12.dp))
+                                    .border(1.dp, c.headerSecondaryBorder, RoundedCornerShape(10.dp))
                                     .tactileClickable(
                                         haptic = true,
                                         onClick = if (state.accounts.isEmpty()) onAddAccount else onAddIncome
                                     )
-                                    .padding(horizontal = 12.dp),
+                                    .padding(horizontal = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.Center
                             ) {
-                                PlusVector(color = c.headerSecondaryFg, modifier = Modifier.size(16.dp))
+                                PlusVector(color = c.headerSecondaryFg, modifier = Modifier.size(15.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(
                                     text = "Catat Masuk",
-                                    style = MaterialTheme.typography.titleSmall,
+                                    style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold,
                                     color = c.headerSecondaryFg,
                                     maxLines = 1,
@@ -542,27 +543,59 @@ fun BerandaScreen(
             }
         }
 
-        // 3. Kartu Kredit & PayLater — Tumpukan Kartu Visual Swipeable (Fase 3.2 + Klik untuk Lihat Cicilan)
+        // 3. Kartu Kredit & PayLater — Maksimal 2 Kartu Pilihan Compact di Beranda (Bisa Dikustom)
         item(key = "credit_band") {
+            val homeCards = remember(state.currentFacilityStatements, state.homePinnedFacilityIds) {
+                val all = state.currentFacilityStatements
+                if (all.isEmpty()) emptyList()
+                else {
+                    val pinned = state.homePinnedFacilityIds.mapNotNull { id ->
+                        all.firstOrNull { it.facility.id == id }
+                    }
+                    pinned.ifEmpty { all.take(2) }.take(2)
+                }
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(c.surfaceLowest)
-                    .padding(bottom = MoneySpacing.lg)
+                    .padding(bottom = MoneySpacing.md)
             ) {
-                SectionHeader(
-                    title = "Kartu Kredit & PayLater",
-                    actionLabel = if (state.facilities.isEmpty()) "+ Kartu" else "Kelola",
-                    onAction = {
-                        if (state.facilities.isEmpty()) onAddFacility() else onNavigateTab(MainTab.CICILAN)
-                    },
-                    modifier = Modifier.padding(
-                        horizontal = MoneySpacing.screenHorizontal,
-                        vertical = MoneySpacing.md
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = MoneySpacing.screenHorizontal,
+                            vertical = MoneySpacing.sm
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Kartu & PayLater",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = c.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
-                )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (state.facilities.size > 1) {
+                            SecondaryActionButton(
+                                text = "Atur Kartu",
+                                onClick = onCustomizeHomeCards
+                            )
+                        }
+                        SecondaryActionButton(
+                            text = if (state.facilities.isEmpty()) "+ Kartu" else "Semua",
+                            onClick = {
+                                if (state.facilities.isEmpty()) onAddFacility() else onNavigateTab(MainTab.CICILAN)
+                            }
+                        )
+                    }
+                }
 
-                if (state.currentFacilityStatements.isEmpty()) {
+                if (homeCards.isEmpty()) {
                     Box(modifier = Modifier.padding(horizontal = MoneySpacing.screenHorizontal)) {
                         GuidedEmptyState(
                             title = "Belum ada Kartu Kredit atau PayLater",
@@ -573,10 +606,11 @@ fun BerandaScreen(
                     }
                 } else {
                     BankCardDeck(
-                        statements = state.currentFacilityStatements,
+                        statements = homeCards,
                         currencySymbol = sym,
                         masked = state.hideAmounts,
                         selectedFacilityId = expandedHomeFacilityId,
+                        compact = true,
                         onCardClick = { tapped ->
                             expandedHomeFacilityId = if (expandedHomeFacilityId == tapped.facility.id) {
                                 null
@@ -586,7 +620,7 @@ fun BerandaScreen(
                         }
                     )
 
-                    val expandedStmt = state.currentFacilityStatements.firstOrNull { it.facility.id == expandedHomeFacilityId }
+                    val expandedStmt = homeCards.firstOrNull { it.facility.id == expandedHomeFacilityId }
                     AnimatedVisibility(visible = expandedStmt != null) {
                         expandedStmt?.let { stmt ->
                             Column(

@@ -24,16 +24,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -82,12 +86,12 @@ fun PrimaryActionButton(
             disabledContainerColor = c.surfaceContainer,
             disabledContentColor = c.onSurfaceVariant
         ),
-        contentPadding = PaddingValues(horizontal = MoneySpacing.lg, vertical = MoneySpacing.sm),
-        modifier = modifier.heightIn(min = MoneySpacing.touchTarget)
+        contentPadding = PaddingValues(horizontal = MoneySpacing.md, vertical = 6.dp),
+        modifier = modifier.heightIn(min = 42.dp)
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -110,19 +114,19 @@ fun SecondaryActionButton(
             containerColor = c.surfaceContainer,
             contentColor = c.onSurface
         ),
-        contentPadding = PaddingValues(horizontal = MoneySpacing.md, vertical = MoneySpacing.sm),
-        modifier = modifier.heightIn(min = MoneySpacing.touchTarget)
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        modifier = modifier.heightIn(min = 38.dp)
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
         if (showTrailingChevron) {
             Spacer(Modifier.width(MoneySpacing.xxs))
-            ChevronVector(color = c.onSurfaceVariant, pointingLeft = false, sizeDp = 14.dp)
+            ChevronVector(color = c.onSurfaceVariant, pointingLeft = false, sizeDp = 13.dp)
         }
     }
 }
@@ -140,12 +144,12 @@ fun HeroSecondaryButton(
     val c = MoneyTheme.colors
     Row(
         modifier = modifier
-            .heightIn(min = MoneySpacing.touchTarget)
+            .heightIn(min = 42.dp)
             .clip(MoneyRadius.mdShape)
             .background(c.headerSecondaryBg)
             .border(MoneySpacing.borderWidth, c.headerSecondaryBorder, MoneyRadius.mdShape)
             .tactileClickable(haptic = true, onClick = onClick)
-            .padding(horizontal = MoneySpacing.sm, vertical = MoneySpacing.xs),
+            .padding(horizontal = MoneySpacing.sm, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
@@ -155,7 +159,7 @@ fun HeroSecondaryButton(
         }
         Text(
             text = text,
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
             color = c.headerSecondaryFg,
             maxLines = 1,
@@ -628,7 +632,7 @@ data class DropdownOption<out T>(
 )
 
 /**
- * Compact, banking-grade filter dropdown pill (replaces cluttered horizontal chip strips).
+ * Dropdown filter modern bergaya perbankan dengan modal picker rapi, ikon centang, dan animasi caret.
  */
 @Composable
 fun <T> FilterDropdownButton(
@@ -637,7 +641,8 @@ fun <T> FilterDropdownButton(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
     isFiltered: Boolean = false,
-    placeholder: String = "Pilih"
+    placeholder: String = "Pilih",
+    sheetTitle: String = placeholder
 ) {
     val c = MoneyTheme.colors
     var expanded by remember { mutableStateOf(false) }
@@ -648,7 +653,7 @@ fun <T> FilterDropdownButton(
         label = "ddBg"
     )
     val border by animateColorAsState(
-        targetValue = if (isFiltered) c.primary.copy(alpha = 0.55f) else c.outlineVariant,
+        targetValue = if (isFiltered) c.primary.copy(alpha = 0.65f) else c.outlineVariant,
         animationSpec = MoneyMotion.fastTween(),
         label = "ddBorder"
     )
@@ -657,98 +662,70 @@ fun <T> FilterDropdownButton(
         animationSpec = MoneyMotion.fastTween(),
         label = "ddFg"
     )
+    val caretRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = MoneyMotion.fastTween(),
+        label = "ddCaret"
+    )
 
     Box(modifier = modifier) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = MoneySpacing.touchTarget)
+                .heightIn(min = 42.dp)
                 .clip(MoneyRadius.mdShape)
                 .background(bg)
                 .border(MoneySpacing.borderWidth, border, MoneyRadius.mdShape)
-                .tactileClickable(onClick = { expanded = true })
-                .padding(horizontal = MoneySpacing.sm, vertical = MoneySpacing.xs),
+                .tactileClickable(haptic = true, onClick = { expanded = true })
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
-                text = selectedOption?.label ?: placeholder,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (isFiltered) FontWeight.Bold else FontWeight.SemiBold,
-                color = fg,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.weight(1f)
-            )
-            Spacer(Modifier.width(6.dp))
-            ChevronDownVector(color = if (isFiltered) fg else c.onSurfaceVariant, sizeDp = 13.dp)
-        }
-
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            containerColor = c.surfaceLowest
-        ) {
-            options.forEachIndexed { idx, opt ->
-                val isSelected = opt.value == selectedValue && !opt.isAccentAction
-                if (opt.isAccentAction && idx > 0) {
-                    HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
+            ) {
+                if (isFiltered) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(c.primary)
+                    )
                 }
-                DropdownMenuItem(
-                    text = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Column(modifier = Modifier.weight(1f, fill = false)) {
-                                Text(
-                                    text = opt.label,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = when {
-                                        opt.isAccentAction -> FontWeight.Bold
-                                        isSelected -> FontWeight.Bold
-                                        else -> FontWeight.Medium
-                                    },
-                                    color = when {
-                                        opt.isAccentAction -> c.primary
-                                        isSelected -> c.primary
-                                        else -> c.onSurface
-                                    },
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                if (!opt.subtitle.isNullOrBlank()) {
-                                    Text(
-                                        text = opt.subtitle,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                        color = c.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                            if (isSelected) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(c.primary)
-                                )
-                            }
-                        }
-                    },
-                    onClick = {
-                        expanded = false
-                        onSelect(opt.value)
-                    }
+                Text(
+                    text = selectedOption?.label ?: placeholder,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (isFiltered) FontWeight.Bold else FontWeight.SemiBold,
+                    color = fg,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
+            Spacer(Modifier.width(6.dp))
+            Box(modifier = Modifier.rotate(caretRotation)) {
+                ChevronDownVector(color = if (isFiltered) fg else c.onSurfaceVariant, sizeDp = 13.dp)
+            }
+        }
+
+        if (expanded) {
+            SelectorPickerDialog(
+                title = sheetTitle,
+                selectedValue = selectedValue,
+                options = options,
+                onSelect = {
+                    expanded = false
+                    onSelect(it)
+                },
+                onDismiss = { expanded = false }
+            )
         }
     }
 }
 
 /**
- * Dark-header dropdown selector (e.g., Account/Wallet switcher inside the Beranda header).
+ * Dropdown gelap untuk header Beranda (pemilih rekening/dompet) dengan modal picker modern.
  */
 @Composable
 fun <T> DarkHeaderDropdownPill(
@@ -756,21 +733,27 @@ fun <T> DarkHeaderDropdownPill(
     options: List<DropdownOption<T>>,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
-    fallbackLabel: String = "Semua"
+    fallbackLabel: String = "Semua",
+    sheetTitle: String = "Pilih Rekening"
 ) {
     val c = MoneyTheme.colors
     var expanded by remember { mutableStateOf(false) }
     val selectedOption = options.firstOrNull { it.value == selectedValue }
+    val caretRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = MoneyMotion.fastTween(),
+        label = "darkDdCaret"
+    )
 
     Box(modifier = modifier) {
         Row(
             modifier = Modifier
-                .heightIn(min = MoneySpacing.touchTarget)
+                .heightIn(min = 38.dp)
                 .clip(MoneyRadius.mdShape)
                 .background(c.headerSecondaryBg)
                 .border(MoneySpacing.borderWidth, c.headerSecondaryBorder, MoneyRadius.mdShape)
-                .tactileClickable(onClick = { expanded = true })
-                .padding(horizontal = MoneySpacing.sm, vertical = MoneySpacing.xs),
+                .tactileClickable(haptic = true, onClick = { expanded = true })
+                .padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MoneySpacing.xs)
         ) {
@@ -782,65 +765,28 @@ fun <T> DarkHeaderDropdownPill(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            ChevronDownVector(color = c.headerArc, sizeDp = 14.dp)
+            Box(modifier = Modifier.rotate(caretRotation)) {
+                ChevronDownVector(color = c.headerArc, sizeDp = 13.dp)
+            }
         }
 
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            containerColor = c.surfaceLowest
-        ) {
-            options.forEachIndexed { idx, opt ->
-                val isSelected = opt.value == selectedValue && !opt.isAccentAction
-                if (opt.isAccentAction && idx > 0) {
-                    HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
-                }
-                DropdownMenuItem(
-                    text = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Column(modifier = Modifier.weight(1f, fill = false)) {
-                                Text(
-                                    text = opt.label,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = if (isSelected || opt.isAccentAction) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSelected || opt.isAccentAction) c.primary else c.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                if (!opt.subtitle.isNullOrBlank()) {
-                                    Text(
-                                        text = opt.subtitle,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                        color = c.onSurfaceVariant,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                            if (isSelected) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(c.primary)
-                                )
-                            }
-                        }
-                    },
-                    onClick = {
-                        expanded = false
-                        onSelect(opt.value)
-                    }
-                )
-            }
+        if (expanded) {
+            SelectorPickerDialog(
+                title = sheetTitle,
+                selectedValue = selectedValue,
+                options = options,
+                onSelect = {
+                    expanded = false
+                    onSelect(it)
+                },
+                onDismiss = { expanded = false }
+            )
         }
     }
 }
 
 /**
- * Full-width dropdown field for bottom-sheet forms (replaces horizontal chip rows in sheets).
+ * Dropdown lebar penuh untuk formulir bottom sheet dengan modal picker rapi & anti-terpotong.
  */
 @Composable
 fun <T> FormDropdownField(
@@ -848,22 +794,28 @@ fun <T> FormDropdownField(
     options: List<DropdownOption<T>>,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
-    placeholder: String = "Pilih"
+    placeholder: String = "Pilih",
+    sheetTitle: String = placeholder
 ) {
     val c = MoneyTheme.colors
     var expanded by remember { mutableStateOf(false) }
     val selectedOption = options.firstOrNull { it.value == selectedValue }
+    val caretRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = MoneyMotion.fastTween(),
+        label = "formDdCaret"
+    )
 
     Box(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = MoneySpacing.touchTarget)
+                .heightIn(min = 46.dp)
                 .clip(MoneyRadius.mdShape)
                 .background(c.surfaceLow)
                 .border(MoneySpacing.borderWidth, c.outlineVariant, MoneyRadius.mdShape)
-                .tactileClickable(onClick = { expanded = true })
-                .padding(horizontal = MoneySpacing.md, vertical = MoneySpacing.sm),
+                .tactileClickable(haptic = true, onClick = { expanded = true })
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -887,42 +839,206 @@ fun <T> FormDropdownField(
                 }
             }
             Spacer(Modifier.width(8.dp))
-            ChevronDownVector(color = c.onSurfaceVariant, sizeDp = 14.dp)
+            Box(modifier = Modifier.rotate(caretRotation)) {
+                ChevronDownVector(color = c.onSurfaceVariant, sizeDp = 14.dp)
+            }
         }
 
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            containerColor = c.surfaceLowest
+        if (expanded) {
+            SelectorPickerDialog(
+                title = sheetTitle,
+                selectedValue = selectedValue,
+                options = options,
+                onSelect = {
+                    expanded = false
+                    onSelect(it)
+                },
+                onDismiss = { expanded = false }
+            )
+        }
+    }
+}
+
+/**
+ * Dialog picker pilihan yang lega, elegan, dengan pencarian otomatis bila opsi banyak.
+ */
+@Composable
+private fun <T> SelectorPickerDialog(
+    title: String,
+    selectedValue: T,
+    options: List<DropdownOption<T>>,
+    onSelect: (T) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val c = MoneyTheme.colors
+    var searchQuery by remember { mutableStateOf("") }
+    val showSearch = options.size > 6
+    val filteredOptions = remember(options, searchQuery) {
+        if (searchQuery.isBlank()) options
+        else options.filter {
+            it.isAccentAction ||
+                it.label.contains(searchQuery.trim(), ignoreCase = true) ||
+                (it.subtitle?.contains(searchQuery.trim(), ignoreCase = true) == true)
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .clip(MoneyRadius.lgShape)
+                .background(c.surfaceLowest)
+                .border(MoneySpacing.borderWidth, c.outlineVariant, MoneyRadius.lgShape)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            options.forEachIndexed { idx, opt ->
-                val isSelected = opt.value == selectedValue && !opt.isAccentAction
-                if (opt.isAccentAction && idx > 0) {
-                    HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = c.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(MoneyRadius.smShape)
+                        .background(c.surfaceLow)
+                        .tactileClickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CloseVector(color = c.onSurfaceVariant, modifier = Modifier.size(16.dp))
                 }
-                DropdownMenuItem(
-                    text = {
-                        Column {
+            }
+
+            if (showSearch) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 40.dp)
+                        .clip(MoneyRadius.mdShape)
+                        .background(c.surfaceLow)
+                        .border(MoneySpacing.borderWidth, c.outlineVariant, MoneyRadius.mdShape)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SearchVector(color = c.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (searchQuery.isEmpty()) {
+                            Text(
+                                text = "Cari pilihan...",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.onSurfaceVariant
+                            )
+                        }
+                        BasicTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodySmall.copy(color = c.onSurface),
+                            cursorBrush = SolidColor(c.primary),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 340.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                filteredOptions.forEachIndexed { idx, opt ->
+                    val isSelected = opt.value == selectedValue && !opt.isAccentAction
+                    if (opt.isAccentAction && idx > 0) {
+                        HorizontalDivider(
+                            color = c.outlineVariant,
+                            thickness = 1.dp,
+                            modifier = Modifier.padding(vertical = 4.dp)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MoneyRadius.mdShape)
+                            .background(
+                                when {
+                                    isSelected -> c.primaryContainer
+                                    opt.isAccentAction -> c.surfaceLow
+                                    else -> Color.Transparent
+                                }
+                            )
+                            .border(
+                                width = if (isSelected) 1.dp else 0.dp,
+                                color = if (isSelected) c.primary.copy(alpha = 0.45f) else Color.Transparent,
+                                shape = MoneyRadius.mdShape
+                            )
+                            .tactileClickable(haptic = true, onClick = { onSelect(opt.value) })
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
                             Text(
                                 text = opt.label,
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = if (isSelected || opt.isAccentAction) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected || opt.isAccentAction) c.primary else c.onSurface
+                                color = when {
+                                    opt.isAccentAction -> c.primary
+                                    isSelected -> c.onPrimaryContainer
+                                    else -> c.onSurface
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             if (!opt.subtitle.isNullOrBlank()) {
                                 Text(
                                     text = opt.subtitle,
                                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                    color = c.onSurfaceVariant
+                                    color = if (isSelected) c.onPrimaryContainer.copy(alpha = 0.8f) else c.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
-                    },
-                    onClick = {
-                        expanded = false
-                        onSelect(opt.value)
+                        if (isSelected) {
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .background(c.primary),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                AppIcon(
+                                    resId = AppIcons.Check,
+                                    tint = c.onPrimary,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            }
+                        }
                     }
-                )
+                }
             }
         }
     }

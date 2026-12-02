@@ -90,6 +90,7 @@ fun BankCardDeck(
     currencySymbol: String,
     masked: Boolean,
     selectedFacilityId: String? = null,
+    compact: Boolean = false,
     onCardClick: (FacilityStatement) -> Unit,
     onActivePageChanged: ((FacilityStatement) -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -145,6 +146,7 @@ fun BankCardDeck(
                 currencySymbol = currencySymbol,
                 masked = masked,
                 isSelected = isExpanded,
+                compact = compact,
                 onClick = {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onCardClick(stmt)
@@ -202,6 +204,7 @@ fun BankVisualCard(
     currencySymbol: String,
     masked: Boolean,
     isSelected: Boolean = false,
+    compact: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -226,7 +229,7 @@ fun BankVisualCard(
 
     Box(
         modifier = modifier
-            .height(184.dp)
+            .height(if (compact) 134.dp else 184.dp)
             .clip(MoneyRadius.lgShape)
             .background(cardPalette.base)
             .border(borderWidth, borderColor, MoneyRadius.lgShape)
@@ -235,7 +238,7 @@ fun BankVisualCard(
             }
             .clickable(role = Role.Button, onClick = onClick)
     ) {
-        // Pola geometri sederhana (tanpa gradien ungu-biru, tanpa logo bank asli)
+        // Pola geometri sederhana + arsiran halus (tanpa gradien ungu-biru, tanpa logo bank asli)
         BankCardGeometricPattern(
             palette = cardPalette,
             patternVariant = templateIndex % 3,
@@ -245,7 +248,7 @@ fun BankVisualCard(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(MoneySpacing.lg),
+                .padding(if (compact) 14.dp else MoneySpacing.lg),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             // Baris atas: Nama kartu + Status (Lunas / Lebih bayar / Kurang bayar)
@@ -262,17 +265,18 @@ fun BankVisualCard(
                 ) {
                     Text(
                         text = stmt.facility.name,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = cardPalette.fg,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = stmt.facility.kind.label,
-                        style = MaterialTheme.typography.labelSmall,
+                        text = if (compact) "${stmt.facility.kind.label} · •••• $last4" else stmt.facility.kind.label,
+                        style = MaterialTheme.typography.labelSmall.tabular(),
                         color = cardPalette.muted,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 StatusPill(
@@ -282,19 +286,21 @@ fun BankVisualCard(
                 )
             }
 
-            // Tengah: Chip EMV minimalis + 4 digit terakhir
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                EmvChipMark(palette = cardPalette)
-                Text(
-                    text = "•••• $last4",
-                    style = MaterialTheme.typography.labelLarge.tabular(),
-                    color = cardPalette.muted,
-                    maxLines = 1
-                )
+            if (!compact) {
+                // Tengah: Chip EMV minimalis + 4 digit terakhir (hanya di ukuran penuh)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    EmvChipMark(palette = cardPalette)
+                    Text(
+                        text = "•••• $last4",
+                        style = MaterialTheme.typography.labelLarge.tabular(),
+                        color = cardPalette.muted,
+                        maxLines = 1
+                    )
+                }
             }
 
             // Bawah: Sisa limit & Jatuh tempo
@@ -315,7 +321,7 @@ fun BankVisualCard(
                     )
                     Text(
                         text = limitText,
-                        style = MaterialTheme.typography.titleLarge.tabular(),
+                        style = (if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge).tabular(),
                         fontWeight = FontWeight.Bold,
                         color = cardPalette.fg,
                         maxLines = 1,

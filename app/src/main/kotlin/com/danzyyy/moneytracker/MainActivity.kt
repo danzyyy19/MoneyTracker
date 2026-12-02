@@ -115,6 +115,7 @@ import com.danzyyy.moneytracker.domain.SavingsGoal
 import com.danzyyy.moneytracker.domain.ThemePreference
 import com.danzyyy.moneytracker.domain.TransactionRecord
 import com.danzyyy.moneytracker.domain.TxType
+import com.danzyyy.moneytracker.domain.WhatsAppShareHelper
 import com.danzyyy.moneytracker.ui.ActiveSheet
 import com.danzyyy.moneytracker.ui.ChartPeriodMode
 import com.danzyyy.moneytracker.ui.CreditPlanSaveRequest
@@ -202,6 +203,7 @@ data class MoneyActions(
     val onSaveStatementImage: (String) -> Unit = {},
     val onShareStatementImage: (String) -> Unit = {},
     val onShareStatementText: (String) -> Unit = {},
+    val onShareStatementWhatsApp: (String, Boolean) -> Unit = { _, _ -> },
     val onSaveProfile: (String, String) -> Unit = { _, _ -> },
     val onSaveCurrency: (String) -> Unit = {},
     val onSelectPalette: (AppPalette) -> Unit = {},
@@ -211,6 +213,7 @@ data class MoneyActions(
     val onToggleQuickActionsHome: (Boolean) -> Unit = {},
     val onToggleBudgetHome: (Boolean) -> Unit = {},
     val onSaveHomeQuickActions: (List<QuickActionId>) -> Unit = {},
+    val onSaveHomePinnedFacilities: (List<String>) -> Unit = {},
     val onToggleWeeklyAutoBackup: (Boolean) -> Unit = {},
     val onToggleAutoCheckUpdates: (Boolean) -> Unit = {},
     val onToggleAutoDownloadUpdates: (Boolean) -> Unit = {},
@@ -768,6 +771,34 @@ class MainActivity : FragmentActivity() {
                                 recipientEmail = event.email
                             )
                         }
+                        is UiEvent.ShareStatementWhatsApp -> {
+                            uiScope.launch {
+                                suppressRelock = true
+                                if (event.attachImage) {
+                                    when (val res = app.statementExporter.createShareableImage(event.statement, state.currencySymbol)) {
+                                        is StatementExportResult.SharedFile -> {
+                                            shareToWhatsAppDirect(
+                                                phone = event.phone,
+                                                text = event.text,
+                                                fileUri = res.uri,
+                                                mimeType = res.mimeType
+                                            )
+                                        }
+                                        is StatementExportResult.Failure -> {
+                                            vm.notifyError("Gagal Membuat Gambar", res.message)
+                                        }
+                                        is StatementExportResult.SavedToDevice -> Unit
+                                    }
+                                } else {
+                                    shareToWhatsAppDirect(
+                                        phone = event.phone,
+                                        text = event.text,
+                                        fileUri = null,
+                                        mimeType = "text/plain"
+                                    )
+                                }
+                            }
+                        }
                         UiEvent.RequestNotificationPermission -> {
                             requestOrOpenNotificationPermission()
                         }
@@ -870,6 +901,7 @@ class MainActivity : FragmentActivity() {
                     onSaveStatementImage = { person -> vm.exportStatementImage(person, share = false) },
                     onShareStatementImage = { person -> vm.exportStatementImage(person, share = true) },
                     onShareStatementText = vm::shareStatementText,
+                    onShareStatementWhatsApp = vm::shareStatementWhatsApp,
                     onSaveProfile = vm::saveProfile,
                     onSaveCurrency = vm::saveCurrency,
                     onSelectPalette = vm::setPalette,
@@ -879,6 +911,7 @@ class MainActivity : FragmentActivity() {
                     onToggleQuickActionsHome = vm::setShowQuickActionsOnHome,
                     onToggleBudgetHome = vm::setShowBudgetOnHome,
                     onSaveHomeQuickActions = vm::setHomeQuickActions,
+                    onSaveHomePinnedFacilities = vm::setHomePinnedFacilityIds,
                     onToggleWeeklyAutoBackup = vm::setWeeklyAutoBackup,
                     onToggleAutoCheckUpdates = vm::setAutoCheckUpdates,
                     onToggleAutoDownloadUpdates = vm::setAutoDownloadUpdates,
@@ -1024,6 +1057,69 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private fun resolveWhatsAppPackage(): String? {
+        val candidates = listOf("com.whatsapp", "com.whatsapp.w4b")
+        return candidates.firstOrNull { pkg ->
+            runCatching { packageManager.getPackageInfo(pkg, 0) }.isSuccess
+        }
+    }
+
+    private fun shareToWhatsAppDirect(
+        phone: String?,
+        text: String,
+        fileUri: android.net.Uri?,
+        mimeType: String
+    ) {
+        val waPkg = resolveWhatsAppPackage()
+        val jid = WhatsAppShareHelper.buildWhatsAppJid(phone)
+
+        if (fileUri != null) {
+            if (waPkg != null) {
+                val waIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = mimeType
+                    setPackage(waPkg)
+                    putExtra(Intent.EXTRA_STREAM, fileUri)
+                    putExtra(Intent.EXTRA_TEXT, text)
+                    if (jid != null) {
+                        putExtra("jid", jid)
+                    }
+                    clipData = android.content.ClipData.newRawUri("Tagihan MoneyTracker", fileUri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                if (runCatching { startActivity(waIntent) }.isSuccess) return
+            }
+            shareExportedFile(
+                uri = fileUri,
+                mimeType = mimeType,
+                subject = "Tagihan Cicilan MoneyTracker",
+                recipientEmail = null,
+                caption = text
+            )
+            return
+        }
+
+        // Teks langsung ke kontak WhatsApp via wa.me/<nomor>?text=...
+        val directUrl = WhatsAppShareHelper.buildWhatsAppDirectUrl(phone, text)
+        if (directUrl != null) {
+            val viewIntent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(directUrl)).apply {
+                if (waPkg != null) setPackage(waPkg)
+            }
+            if (runCatching { startActivity(viewIntent) }.isSuccess) return
+            // Fallback ke browser / handler default untuk wa.me
+            if (runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(directUrl))) }.isSuccess) return
+        }
+
+        if (waPkg != null) {
+            val waText = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                setPackage(waPkg)
+                putExtra(Intent.EXTRA_TEXT, text)
+            }
+            if (runCatching { startActivity(waText) }.isSuccess) return
+        }
+        shareStatementTextIntent(text = text, subject = "Tagihan Cicilan MoneyTracker", recipientEmail = null)
+    }
+
     private fun shareStatementTextIntent(
         text: String,
         subject: String,
@@ -1094,19 +1190,21 @@ fun MoneyTrackerScaffold(
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 actions.onOpenAddTransaction(TxType.EXPENSE)
             },
-            shape = MoneyRadius.lgShape,
+            shape = MoneyRadius.mdShape,
             containerColor = c.primary,
             contentColor = c.onPrimary,
             elevation = FloatingActionButtonDefaults.elevation(
                 defaultElevation = 2.dp,
                 pressedElevation = 4.dp
             ),
-            modifier = fabModifier.semantics { contentDescription = "Catat cepat" }
+            modifier = fabModifier
+                .size(48.dp)
+                .semantics { contentDescription = "Catat cepat" }
         ) {
             AppIcon(
                 resId = AppIcons.Plus,
                 tint = c.onPrimary,
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(20.dp)
             )
         }
     }
@@ -1140,7 +1238,8 @@ fun MoneyTrackerScaffold(
                         onPayFacility = { stmt -> actions.onOpenSheet(ActiveSheet.PayFacilityBill(stmt)) },
                         onOpenFacilityDetail = { facId -> actions.onOpenSheet(ActiveSheet.FacilityDetail(facId)) },
                         onAddFacility = { actions.onOpenSheet(ActiveSheet.AddOrEditFacility(null, CreditFacilityKind.CREDIT_CARD)) },
-                        onCustomizeQuickActions = { actions.onOpenSheet(ActiveSheet.CustomizeQuickActions) }
+                        onCustomizeQuickActions = { actions.onOpenSheet(ActiveSheet.CustomizeQuickActions) },
+                        onCustomizeHomeCards = { actions.onOpenSheet(ActiveSheet.CustomizeHomeCards) }
                     )
                     MainTab.RIWAYAT -> RiwayatScreen(
                         state = state,
@@ -1178,6 +1277,7 @@ fun MoneyTrackerScaffold(
                         onPayStatement = { stmt -> actions.onOpenSheet(ActiveSheet.PayFacilityBill(stmt)) },
                         onOpenBillingContacts = { actions.onOpenSheet(ActiveSheet.BillingContacts) },
                         onOpenExportStatement = { person -> actions.onOpenSheet(ActiveSheet.ExportBillingStatement(person)) },
+                        onShareWhatsApp = { person -> actions.onShareStatementWhatsApp(person, false) },
                         onOpenRecurringBills = { actions.onOpenSheet(ActiveSheet.RecurringBills) },
                         onOpenDebts = { actions.onOpenSheet(ActiveSheet.Debts) }
                     )
@@ -1337,6 +1437,7 @@ fun MoneyTrackerScaffold(
         onSaveStatementImage = actions.onSaveStatementImage,
         onShareStatementImage = actions.onShareStatementImage,
         onShareStatementText = actions.onShareStatementText,
+        onShareStatementWhatsApp = actions.onShareStatementWhatsApp,
         onSaveProfile = actions.onSaveProfile,
         onSaveCurrency = actions.onSaveCurrency,
         onSetCycleDay = actions.onSetCycleDay,
@@ -1350,6 +1451,7 @@ fun MoneyTrackerScaffold(
         onToggleAutoCheckUpdates = actions.onToggleAutoCheckUpdates,
         onToggleAutoDownloadUpdates = actions.onToggleAutoDownloadUpdates,
         onSaveHomeQuickActions = actions.onSaveHomeQuickActions,
+        onSaveHomePinnedFacilities = actions.onSaveHomePinnedFacilities,
         onRequestNotificationPermission = actions.onRequestNotificationPermission
     )
 }

@@ -925,6 +925,7 @@ class MoneyRepository(
     suspend fun setBiometricLock(enabled: Boolean) = preferences.setBiometricLock(enabled)
     suspend fun setBiometricPromptShown() = preferences.setBiometricPromptShown()
     suspend fun setHomeQuickActions(actions: List<QuickActionId>) = preferences.setHomeQuickActions(actions)
+    suspend fun setHomePinnedFacilityIds(facilityIds: List<String>) = preferences.setHomePinnedFacilityIds(facilityIds)
     suspend fun setWeeklyAutoBackupEnabled(enabled: Boolean) = preferences.setWeeklyAutoBackupEnabled(enabled)
     suspend fun setShowQuickActionsOnHome(show: Boolean) = preferences.setShowQuickActionsOnHome(show)
     suspend fun setShowBudgetOnHome(show: Boolean) = preferences.setShowBudgetOnHome(show)

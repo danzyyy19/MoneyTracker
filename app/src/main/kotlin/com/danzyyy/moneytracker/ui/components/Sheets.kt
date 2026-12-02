@@ -22,10 +22,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
@@ -116,6 +118,7 @@ fun MoneyBottomSheets(
     onSaveStatementImage: (String) -> Unit,
     onShareStatementImage: (String) -> Unit,
     onShareStatementText: (String) -> Unit,
+    onShareStatementWhatsApp: (String, Boolean) -> Unit = { _, _ -> },
     onSaveProfile: (String, String) -> Unit,
     onSaveCurrency: (String) -> Unit,
     onSetCycleDay: (Int) -> Unit,
@@ -129,15 +132,63 @@ fun MoneyBottomSheets(
     onToggleAutoCheckUpdates: (Boolean) -> Unit,
     onToggleAutoDownloadUpdates: (Boolean) -> Unit,
     onSaveHomeQuickActions: (List<QuickActionId>) -> Unit = {},
+    onSaveHomePinnedFacilities: (List<String>) -> Unit = {},
     onRequestNotificationPermission: () -> Unit = {}
 ) {
     val active = state.activeSheet ?: return
     val c = MoneyTheme.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
+    // Identifikasi sheet formulir input: matikan swipe-dismiss & klik luar agar tidak getar & tidak kehilangan isian
+    val isFormSheet = remember(active) {
+        active is ActiveSheet.AddOrEditCreditPlan ||
+            active is ActiveSheet.AddOrEditTransaction ||
+            active is ActiveSheet.Transfer ||
+            active is ActiveSheet.AddOrEditAccount ||
+            active is ActiveSheet.AddOrEditCategory ||
+            active is ActiveSheet.EditBudget ||
+            active is ActiveSheet.AddOrEditGoal ||
+            active is ActiveSheet.TopUpGoal ||
+            active is ActiveSheet.AddOrEditBill ||
+            active is ActiveSheet.AddOrEditDebt ||
+            active is ActiveSheet.PayDebtInstallment ||
+            active is ActiveSheet.AddOrEditFacility ||
+            active is ActiveSheet.PayFacilityBill ||
+            active is ActiveSheet.AddOrEditBillingContact ||
+            active is ActiveSheet.EditProfile ||
+            active is ActiveSheet.EditCurrency ||
+            active is ActiveSheet.CustomizeQuickActions ||
+            active is ActiveSheet.CustomizeHomeCards
+    }
+
+    var showDiscardFormConfirm by remember(active) { mutableStateOf(false) }
+    var pendingDeleteTitle by remember(active) { mutableStateOf<String?>(null) }
+    var pendingDeleteMessage by remember(active) { mutableStateOf("") }
+    var pendingDeleteAction by remember(active) { mutableStateOf<(() -> Unit)?>(null) }
+
+    fun requestDelete(title: String, message: String, action: () -> Unit) {
+        pendingDeleteTitle = title
+        pendingDeleteMessage = message
+        pendingDeleteAction = action
+    }
+
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            if (isFormSheet) {
+                showDiscardFormConfirm = true
+            } else {
+                onDismiss()
+            }
+        },
         sheetState = sheetState,
+        sheetGesturesEnabled = !isFormSheet,
+        dragHandle = if (isFormSheet) null else {
+            { BottomSheetDefaults.DragHandle() }
+        },
+        properties = ModalBottomSheetProperties(
+            shouldDismissOnBackPress = true,
+            shouldDismissOnClickOutside = !isFormSheet
+        ),
         containerColor = c.surfaceLowest,
         contentColor = c.onSurface,
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
@@ -149,9 +200,15 @@ fun MoneyBottomSheets(
                     state = state,
                     onSave = onSaveCreditPlan,
                     onDelete = {
-                        active.editing?.let {
-                            onDeleteCreditPlan(it)
-                            onDismiss()
+                        active.editing?.let { plan ->
+                            requestDelete(
+                                title = "Hapus cicilan ini?",
+                                message = "Cicilan \"${plan.title}\" akan dihapus dari jadwal tagihan kartu ini.",
+                                action = {
+                                    onDeleteCreditPlan(plan)
+                                    onDismiss()
+                                }
+                            )
                         }
                     },
                     onAddFacility = {
@@ -170,7 +227,7 @@ fun MoneyBottomSheets(
                     .imePadding()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp)
-                    .padding(bottom = 22.dp)
+                    .padding(top = if (isFormSheet) 14.dp else 0.dp, bottom = 22.dp)
             ) {
                 when (active) {
                     is ActiveSheet.AddOrEditCreditPlan -> Unit
@@ -192,7 +249,13 @@ fun MoneyBottomSheets(
                         onEdit = {
                             onOpenSheet(ActiveSheet.AddOrEditTransaction(initialType = active.tx.type, editing = active.tx))
                         },
-                        onDelete = { onDeleteTransaction(active.tx) },
+                        onDelete = {
+                            requestDelete(
+                                title = "Hapus transaksi ini?",
+                                message = "Transaksi \"${active.tx.title}\" (${MoneyCalculator.formatMoney(active.tx.amount, state.currencySymbol)}) akan dihapus dan saldo rekening disesuaikan.",
+                                action = { onDeleteTransaction(active.tx) }
+                            )
+                        },
                         onClose = onDismiss
                     )
                     ActiveSheet.Transfer -> TransferSheet(
@@ -207,7 +270,15 @@ fun MoneyBottomSheets(
                         onSave = { name, shortName, hint, kind, bal ->
                             onSaveAccount(active.editing?.id, name, shortName, hint, kind, bal)
                         },
-                        onDelete = { active.editing?.let(onDeleteAccount) },
+                        onDelete = {
+                            active.editing?.let { acc ->
+                                requestDelete(
+                                    title = "Hapus rekening ${acc.name}?",
+                                    message = "Rekening ini akan dihapus dari daftar dompet Anda.",
+                                    action = { onDeleteAccount(acc) }
+                                )
+                            }
+                        },
                         onClose = onDismiss
                     )
                     ActiveSheet.ManageCategories -> ManageCategoriesSheet(
@@ -218,7 +289,13 @@ fun MoneyBottomSheets(
                         onEdit = { cat ->
                             onOpenSheet(ActiveSheet.AddOrEditCategory(editing = cat, defaultIncome = cat.isIncome, returnToManage = true))
                         },
-                        onDelete = onDeleteCategory,
+                        onDelete = { cat ->
+                            requestDelete(
+                                title = "Hapus kategori ${cat.name}?",
+                                message = "Kategori ini tidak akan muncul lagi saat mencatat transaksi baru.",
+                                action = { onDeleteCategory(cat) }
+                            )
+                        },
                         onClose = onDismiss
                     )
                     is ActiveSheet.AddOrEditCategory -> AddOrEditCategorySheet(
@@ -228,9 +305,15 @@ fun MoneyBottomSheets(
                             onSaveCategory(active.editing?.id, name, isIncome, iconKey, cap, active.returnToManage)
                         },
                         onDelete = {
-                            active.editing?.let {
-                                onDeleteCategory(it)
-                                if (active.returnToManage) onOpenSheet(ActiveSheet.ManageCategories) else onDismiss()
+                            active.editing?.let { cat ->
+                                requestDelete(
+                                    title = "Hapus kategori ${cat.name}?",
+                                    message = "Kategori ini tidak akan muncul lagi saat mencatat transaksi baru.",
+                                    action = {
+                                        onDeleteCategory(cat)
+                                        if (active.returnToManage) onOpenSheet(ActiveSheet.ManageCategories) else onDismiss()
+                                    }
+                                )
                             }
                         },
                         onClose = {
@@ -251,7 +334,15 @@ fun MoneyBottomSheets(
                         onSave = { name, target, saved, eta ->
                             onSaveGoal(active.editing?.id, name, target, saved, eta)
                         },
-                        onDelete = { active.editing?.let(onDeleteGoal) },
+                        onDelete = {
+                            active.editing?.let { goal ->
+                                requestDelete(
+                                    title = "Hapus target ${goal.name}?",
+                                    message = "Target tabungan ini akan dihapus dari daftar target Anda.",
+                                    action = { onDeleteGoal(goal) }
+                                )
+                            }
+                        },
                         onClose = onDismiss
                     )
                     is ActiveSheet.TopUpGoal -> TopUpGoalSheet(
@@ -275,7 +366,13 @@ fun MoneyBottomSheets(
                         onEditBill = { bill -> onOpenSheet(ActiveSheet.AddOrEditBill(bill)) },
                         onPayBill = onPayBill,
                         onResetAll = onResetAllBills,
-                        onDeleteBill = onDeleteBill,
+                        onDeleteBill = { bill ->
+                            requestDelete(
+                                title = "Hapus tagihan ${bill.title}?",
+                                message = "Tagihan rutin ini akan dihapus dari daftar bulanan Anda.",
+                                action = { onDeleteBill(bill) }
+                            )
+                        },
                         onClose = onDismiss
                     )
                     is ActiveSheet.AddOrEditBill -> AddOrEditBillSheet(
@@ -285,8 +382,16 @@ fun MoneyBottomSheets(
                             onSaveBill(active.editing?.id, title, due, amt, accId)
                         },
                         onDelete = {
-                            active.editing?.let(onDeleteBill)
-                            onOpenSheet(ActiveSheet.RecurringBills)
+                            active.editing?.let { bill ->
+                                requestDelete(
+                                    title = "Hapus tagihan ${bill.title}?",
+                                    message = "Tagihan rutin ini akan dihapus dari daftar bulanan Anda.",
+                                    action = {
+                                        onDeleteBill(bill)
+                                        onOpenSheet(ActiveSheet.RecurringBills)
+                                    }
+                                )
+                            }
                         },
                         onClose = { onOpenSheet(ActiveSheet.RecurringBills) }
                     )
@@ -296,7 +401,13 @@ fun MoneyBottomSheets(
                         onEditDebt = { debt -> onOpenSheet(ActiveSheet.AddOrEditDebt(debt)) },
                         onInstallmentDebt = { debt -> onOpenSheet(ActiveSheet.PayDebtInstallment(debt)) },
                         onSettleDebt = onSettleDebt,
-                        onDeleteDebt = onDeleteDebt,
+                        onDeleteDebt = { debt ->
+                            requestDelete(
+                                title = "Hapus catatan ${debt.personName}?",
+                                message = "Catatan hutang/piutang ini akan dihapus permanen.",
+                                action = { onDeleteDebt(debt) }
+                            )
+                        },
                         onClose = onDismiss
                     )
                     is ActiveSheet.AddOrEditDebt -> AddOrEditDebtSheet(
@@ -306,8 +417,16 @@ fun MoneyBottomSheets(
                             onSaveDebt(active.editing?.id, person, note, isRec, amt, dueLabel)
                         },
                         onDelete = {
-                            active.editing?.let(onDeleteDebt)
-                            onOpenSheet(ActiveSheet.Debts)
+                            active.editing?.let { debt ->
+                                requestDelete(
+                                    title = "Hapus catatan ${debt.personName}?",
+                                    message = "Catatan hutang/piutang ini akan dihapus permanen.",
+                                    action = {
+                                        onDeleteDebt(debt)
+                                        onOpenSheet(ActiveSheet.Debts)
+                                    }
+                                )
+                            }
                         },
                         onClose = { onOpenSheet(ActiveSheet.Debts) }
                     )
@@ -324,15 +443,35 @@ fun MoneyBottomSheets(
                         onSave = { name, kind, limit, stmtDay, dueDays, fee, feeLabel, carry ->
                             onSaveFacility(active.editing?.id, name, kind, limit, stmtDay, dueDays, fee, feeLabel, carry)
                         },
-                        onDelete = { active.editing?.let(onDeleteFacility) },
+                        onDelete = {
+                            active.editing?.let { fac ->
+                                requestDelete(
+                                    title = "Hapus ${fac.name}?",
+                                    message = "Seluruh jadwal cicilan dan riwayat tagihan pada ${fac.name} akan ikut terhapus.",
+                                    action = { onDeleteFacility(fac) }
+                                )
+                            }
+                        },
                         onClose = onDismiss
                     )
                     is ActiveSheet.FacilityDetail -> FacilityDetailSheet(
                         facilityId = active.facilityId,
                         state = state,
                         onOpenSheet = onOpenSheet,
-                        onDeleteFacility = onDeleteFacility,
-                        onDeleteCreditPlan = onDeleteCreditPlan,
+                        onDeleteFacility = { fac ->
+                            requestDelete(
+                                title = "Hapus ${fac.name}?",
+                                message = "Seluruh jadwal cicilan dan riwayat tagihan pada ${fac.name} akan ikut terhapus.",
+                                action = { onDeleteFacility(fac) }
+                            )
+                        },
+                        onDeleteCreditPlan = { plan ->
+                            requestDelete(
+                                title = "Hapus cicilan \"${plan.title}\"?",
+                                message = "Cicilan ini akan dihapus dari jadwal tagihan kartu.",
+                                action = { onDeleteCreditPlan(plan) }
+                            )
+                        },
                         onClose = onDismiss
                     )
                     is ActiveSheet.PayFacilityBill -> PayFacilityBillSheet(
@@ -359,7 +498,15 @@ fun MoneyBottomSheets(
                         onSave = { name, phone, email, note ->
                             onSaveBillingContact(active.editing?.id, name, phone, email, note)
                         },
-                        onDelete = { active.editing?.let(onDeleteBillingContact) },
+                        onDelete = {
+                            active.editing?.let { contact ->
+                                requestDelete(
+                                    title = "Hapus kontak ${contact.name}?",
+                                    message = "Nomor HP dan email kontak ini akan dihapus (cicilan tetap aman).",
+                                    action = { onDeleteBillingContact(contact) }
+                                )
+                            }
+                        },
                         onClose = { onOpenSheet(ActiveSheet.BillingContacts) }
                     )
                     is ActiveSheet.ExportBillingStatement -> ExportBillingStatementSheet(
@@ -373,6 +520,7 @@ fun MoneyBottomSheets(
                         onSaveImage = onSaveStatementImage,
                         onShareImage = onShareStatementImage,
                         onShareText = onShareStatementText,
+                        onShareWhatsApp = onShareStatementWhatsApp,
                         onClose = onDismiss
                     )
                     ActiveSheet.EditProfile -> EditProfileSheet(
@@ -384,6 +532,12 @@ fun MoneyBottomSheets(
                     ActiveSheet.CustomizeQuickActions -> CustomizeQuickActionsSheet(
                         currentActions = state.homeQuickActions,
                         onSave = onSaveHomeQuickActions,
+                        onClose = onDismiss
+                    )
+                    ActiveSheet.CustomizeHomeCards -> CustomizeHomeCardsSheet(
+                        facilities = state.facilities,
+                        currentPinnedIds = state.homePinnedFacilityIds,
+                        onSave = onSaveHomePinnedFacilities,
                         onClose = onDismiss
                     )
                     ActiveSheet.PickCycleDay -> PickCycleDaySheet(
@@ -435,6 +589,39 @@ fun MoneyBottomSheets(
             }
             }
         }
+    }
+
+    if (showDiscardFormConfirm) {
+        DeleteConfirmDialog(
+            title = "Keluar dari formulir?",
+            message = "Perubahan yang belum disimpan akan hilang jika Anda menutup formulir ini.",
+            confirmLabel = "Tutup Formulir",
+            onConfirm = {
+                showDiscardFormConfirm = false
+                onDismiss()
+            },
+            onDismiss = { showDiscardFormConfirm = false }
+        )
+    }
+
+    pendingDeleteTitle?.let { delTitle ->
+        DeleteConfirmDialog(
+            title = delTitle,
+            message = pendingDeleteMessage,
+            confirmLabel = "Ya, Hapus",
+            onConfirm = {
+                val action = pendingDeleteAction
+                pendingDeleteTitle = null
+                pendingDeleteMessage = ""
+                pendingDeleteAction = null
+                action?.invoke()
+            },
+            onDismiss = {
+                pendingDeleteTitle = null
+                pendingDeleteMessage = ""
+                pendingDeleteAction = null
+            }
+        )
     }
 
     if (state.overlayNotification != null) {
@@ -2089,4 +2276,107 @@ private fun AboutAppSheet(
 
     Spacer(Modifier.height(14.dp))
     PrimaryActionButton(text = "Tutup", onClick = onClose, modifier = Modifier.fillMaxWidth())
+}
+
+/**
+ * Pilih maksimal 2 kartu Kredit / PayLater favorit yang tampil ringkas di Beranda.
+ */
+@Composable
+private fun CustomizeHomeCardsSheet(
+    facilities: List<CreditFacility>,
+    currentPinnedIds: List<String>,
+    onSave: (List<String>) -> Unit,
+    onClose: () -> Unit
+) {
+    val c = MoneyTheme.colors
+    val validCurrent = remember(facilities, currentPinnedIds) {
+        val idSet = facilities.map { it.id }.toSet()
+        currentPinnedIds.filter { it in idSet }.take(2)
+            .ifEmpty { facilities.take(2).map { it.id } }
+    }
+    var selected by remember(validCurrent) { mutableStateOf(validCurrent) }
+
+    SheetHeader(
+        title = "Kartu Tampil di Beranda",
+        subtitle = "Pilih maksimal 2 kartu favorit agar Beranda tetap ringkas",
+        onClose = onClose
+    )
+
+    if (facilities.isEmpty()) {
+        Text(
+            text = "Belum ada Kartu Kredit atau PayLater untuk dipilih.",
+            style = MaterialTheme.typography.bodySmall,
+            color = c.onSurfaceVariant
+        )
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            facilities.forEach { fac ->
+                val isSelected = fac.id in selected
+                val orderNum = if (isSelected) selected.indexOf(fac.id) + 1 else null
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isSelected) c.primaryContainer else c.surfaceLow)
+                        .border(
+                            1.dp,
+                            if (isSelected) c.primary else c.outlineVariant,
+                            RoundedCornerShape(12.dp)
+                        )
+                        .clickable {
+                            selected = when {
+                                isSelected -> if (selected.size > 1) selected - fac.id else selected
+                                selected.size < 2 -> selected + fac.id
+                                else -> listOf(selected.last(), fac.id)
+                            }
+                        }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = fac.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isSelected) c.onPrimaryContainer else c.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${fac.kind.label} · Cetak tgl ${fac.statementDay}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isSelected) c.onPrimaryContainer.copy(alpha = 0.8f) else c.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                    if (orderNum != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(c.primary),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "$orderNum",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = c.onPrimary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Spacer(Modifier.height(16.dp))
+    PrimaryActionButton(
+        text = "Simpan Pilihan (${selected.size}/2)",
+        onClick = { onSave(selected) },
+        enabled = facilities.isNotEmpty(),
+        modifier = Modifier.fillMaxWidth()
+    )
 }

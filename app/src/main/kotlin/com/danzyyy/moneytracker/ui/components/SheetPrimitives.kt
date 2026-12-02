@@ -17,10 +17,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -239,5 +243,66 @@ internal fun AmountTextField(
             errorContainerColor = c.surfaceLowest
         ),
         modifier = modifier
+    )
+}
+
+/**
+ * Dialog konfirmasi universal untuk seluruh tindakan hapus agar tidak terhapus tanpa sengaja.
+ */
+@Composable
+fun DeleteConfirmDialog(
+    title: String,
+    message: String,
+    confirmLabel: String = "Ya, Hapus",
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val c = MoneyTheme.colors
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = c.surfaceLowest,
+        titleContentColor = c.onSurface,
+        textContentColor = c.onSurfaceVariant,
+        shape = MoneyRadius.lgShape,
+        title = {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = c.onSurface
+            )
+        },
+        text = {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = c.onSurfaceVariant
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                shape = MoneyRadius.mdShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = c.negative,
+                    contentColor = c.onNegative
+                )
+            ) {
+                Text(
+                    text = confirmLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text = "Batal",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = c.onSurfaceVariant
+                )
+            }
+        }
     )
 }

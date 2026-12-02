@@ -64,7 +64,9 @@ import com.danzyyy.moneytracker.ui.RiwayatTypeFilter
 import com.danzyyy.moneytracker.ui.components.AppIcon
 import com.danzyyy.moneytracker.ui.components.AppIcons
 import com.danzyyy.moneytracker.ui.components.CloseVector
-import com.danzyyy.moneytracker.ui.components.FilterTagChip
+import com.danzyyy.moneytracker.ui.components.DeleteConfirmDialog
+import com.danzyyy.moneytracker.ui.components.DropdownOption
+import com.danzyyy.moneytracker.ui.components.FilterDropdownButton
 import com.danzyyy.moneytracker.ui.components.GuidedEmptyState
 import com.danzyyy.moneytracker.ui.components.HeaderPeriodDropdownPill
 import com.danzyyy.moneytracker.ui.components.HeaderWatermark
@@ -107,6 +109,8 @@ fun RiwayatScreen(
 
     var showPeriodPicker by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var pendingSwipeDelete by remember { mutableStateOf<TransactionRecord?>(null) }
+    var pendingBulkDelete by remember { mutableStateOf<List<TransactionRecord>?>(null) }
     val isSelectionMode = selectedIds.isNotEmpty()
 
     val activePeriodLabel = state.riwayatSelectedDate
@@ -142,12 +146,51 @@ fun RiwayatScreen(
         )
     }
 
+    pendingSwipeDelete?.let { txToDelete ->
+        DeleteConfirmDialog(
+            title = "Hapus transaksi ini?",
+            message = "\"${txToDelete.title}\" (${MoneyCalculator.formatMoney(txToDelete.amount, sym)}) akan dihapus dan saldo rekening akan disesuaikan.",
+            onConfirm = {
+                pendingSwipeDelete = null
+                onDeleteTransaction(txToDelete)
+                if (!txToDelete.isCreditPayment) {
+                    scope.launch {
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        val res = snackbarHostState.showSnackbar(
+                            message = "\"${txToDelete.title}\" dihapus",
+                            actionLabel = "Urungkan",
+                            duration = SnackbarDuration.Short
+                        )
+                        if (res == SnackbarResult.ActionPerformed) {
+                            onRestoreTransaction(txToDelete)
+                        }
+                    }
+                }
+            },
+            onDismiss = { pendingSwipeDelete = null }
+        )
+    }
+
+    pendingBulkDelete?.let { bulkList ->
+        DeleteConfirmDialog(
+            title = "Hapus ${bulkList.size} transaksi?",
+            message = "Sebanyak ${bulkList.size} transaksi yang dipilih akan dihapus dan saldo rekening terkait akan disesuaikan kembali.",
+            confirmLabel = "Hapus ${bulkList.size} Item",
+            onConfirm = {
+                pendingBulkDelete = null
+                selectedIds = emptySet()
+                onDeleteTransactionsBulk(bulkList)
+            },
+            onDismiss = { pendingBulkDelete = null }
+        )
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .background(c.surfaceLowest),
-            contentPadding = PaddingValues(bottom = 28.dp)
+            contentPadding = PaddingValues(bottom = 96.dp)
         ) {
             item(key = "riwayat_header") {
                 Box(
@@ -202,8 +245,9 @@ fun RiwayatScreen(
                                             .background(c.negative)
                                             .tactileClickable(haptic = true, onClick = {
                                                 val toDelete = allVisibleTxs.filter { it.id in selectedIds }
-                                                selectedIds = emptySet()
-                                                onDeleteTransactionsBulk(toDelete)
+                                                if (toDelete.isNotEmpty()) {
+                                                    pendingBulkDelete = toDelete
+                                                }
                                             })
                                             .padding(horizontal = MoneySpacing.sm),
                                         contentAlignment = Alignment.Center
@@ -371,44 +415,75 @@ fun RiwayatScreen(
                         }
                     }
 
-                    // Chips Horizontal Jenis Transaksi (Fase 3.4)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = MoneySpacing.screenHorizontal),
-                        horizontalArrangement = Arrangement.spacedBy(MoneySpacing.xs)
-                    ) {
-                        RiwayatTypeFilter.entries.forEach { filter ->
-                            FilterTagChip(
-                                label = filter.label,
-                                selected = state.riwayatTypeFilter == filter,
-                                onClick = { onSelectType(filter) }
-                            )
+                    // Dropdown Filter Terstruktur (Jenis, Rekening, Kategori)
+                    val typeOptions = remember {
+                        RiwayatTypeFilter.entries.map { DropdownOption(it, it.label) }
+                    }
+                    val accountOptions = remember(state.accounts, sym, state.hideAmounts) {
+                        buildList {
+                            add(DropdownOption("semua", "Semua Rekening", "Gabungan seluruh dompet"))
+                            state.accounts.forEach { acc ->
+                                add(
+                                    DropdownOption(
+                                        value = acc.id,
+                                        label = acc.shortName,
+                                        subtitle = "${acc.kind.label} · ${MoneyCalculator.formatMoney(acc.balance, sym, masked = state.hideAmounts)}"
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    val categoryOptions = remember(state.categories) {
+                        buildList {
+                            add(DropdownOption("semua", "Semua Kategori", "Seluruh pemasukan & pengeluaran"))
+                            state.categories.forEach { cat ->
+                                add(
+                                    DropdownOption(
+                                        value = cat.id,
+                                        label = cat.name,
+                                        subtitle = if (cat.isIncome) "Pemasukan" else "Pengeluaran"
+                                    )
+                                )
+                            }
                         }
                     }
 
-                    // Chips Horizontal Rekening (jika ada lebih dari 1 rekening)
-                    if (state.accounts.size > 1) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = MoneySpacing.screenHorizontal),
-                            horizontalArrangement = Arrangement.spacedBy(MoneySpacing.xs)
-                        ) {
-                            FilterTagChip(
-                                label = "Semua Rekening",
-                                selected = state.riwayatAccountFilter == "semua",
-                                onClick = { onSelectAccount("semua") }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = MoneySpacing.screenHorizontal),
+                        horizontalArrangement = Arrangement.spacedBy(MoneySpacing.xs)
+                    ) {
+                        FilterDropdownButton(
+                            selectedValue = state.riwayatTypeFilter,
+                            options = typeOptions,
+                            onSelect = onSelectType,
+                            isFiltered = state.riwayatTypeFilter != RiwayatTypeFilter.SEMUA,
+                            placeholder = "Jenis",
+                            sheetTitle = "Filter Jenis Transaksi",
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (state.accounts.size > 1) {
+                            FilterDropdownButton(
+                                selectedValue = state.riwayatAccountFilter,
+                                options = accountOptions,
+                                onSelect = onSelectAccount,
+                                isFiltered = state.riwayatAccountFilter != "semua",
+                                placeholder = "Rekening",
+                                sheetTitle = "Filter Rekening",
+                                modifier = Modifier.weight(1f)
                             )
-                            state.accounts.forEach { acc ->
-                                FilterTagChip(
-                                    label = acc.shortName,
-                                    selected = state.riwayatAccountFilter == acc.id,
-                                    onClick = { onSelectAccount(acc.id) }
-                                )
-                            }
+                        }
+                        if (state.categories.isNotEmpty()) {
+                            FilterDropdownButton(
+                                selectedValue = state.riwayatCategoryFilter,
+                                options = categoryOptions,
+                                onSelect = onSelectCategory,
+                                isFiltered = state.riwayatCategoryFilter != "semua",
+                                placeholder = "Kategori",
+                                sheetTitle = "Filter Kategori",
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                     }
 
@@ -545,26 +620,11 @@ fun RiwayatScreen(
                                         false
                                     }
                                     SwipeToDismissBoxValue.EndToStart -> {
-                                        if (isSelectionMode) {
-                                            false
-                                        } else {
+                                        if (!isSelectionMode) {
                                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            onDeleteTransaction(tx)
-                                            if (!tx.isCreditPayment) {
-                                                scope.launch {
-                                                    snackbarHostState.currentSnackbarData?.dismiss()
-                                                    val res = snackbarHostState.showSnackbar(
-                                                        message = "\"${tx.title}\" dihapus",
-                                                        actionLabel = "Urungkan",
-                                                        duration = SnackbarDuration.Short
-                                                    )
-                                                    if (res == SnackbarResult.ActionPerformed) {
-                                                        onRestoreTransaction(tx)
-                                                    }
-                                                }
-                                            }
-                                            true
+                                            pendingSwipeDelete = tx
                                         }
+                                        false
                                     }
                                     SwipeToDismissBoxValue.Settled -> true
                                 }

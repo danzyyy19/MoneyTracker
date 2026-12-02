@@ -82,6 +82,7 @@ fun CicilanScreen(
     onPayStatement: (FacilityStatement) -> Unit,
     onOpenBillingContacts: () -> Unit = {},
     onOpenExportStatement: (String) -> Unit = {},
+    onShareWhatsApp: (String) -> Unit = {},
     onOpenRecurringBills: () -> Unit,
     onOpenDebts: () -> Unit
 ) {
@@ -122,21 +123,20 @@ fun CicilanScreen(
         displayedStatements.firstOrNull { it.facility.id == expandedFacilityId }
     }
     val stickyTargetStatement = remember(displayedStatements, expandedFacilityId, activeDeckFacilityId) {
-        displayedStatements.firstOrNull { it.facility.id == expandedFacilityId && it.remainingToPay > 0L }
-            ?: displayedStatements.firstOrNull { it.facility.id == activeDeckFacilityId && it.remainingToPay > 0L }
+        displayedStatements.firstOrNull { it.facility.id == expandedFacilityId }
+            ?: displayedStatements.firstOrNull { it.facility.id == activeDeckFacilityId }
             ?: displayedStatements.firstOrNull { it.remainingToPay > 0L }
-            ?: displayedStatements.firstOrNull { it.facility.id == expandedFacilityId }
             ?: displayedStatements.firstOrNull()
     }
-    val showStickyBar = state.viewedFacilityStatements.isNotEmpty() &&
-        (state.totalViewedCreditRemaining > 0L || state.totalViewedOverpaymentCredit > 0L)
+    val showStickyBar = stickyTargetStatement != null &&
+        (stickyTargetStatement.remainingToPay > 0L || stickyTargetStatement.overpaymentCredit > 0L)
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .background(c.surfaceLowest),
-            contentPadding = PaddingValues(bottom = if (showStickyBar) 104.dp else 28.dp)
+            contentPadding = PaddingValues(bottom = if (showStickyBar) 148.dp else 104.dp)
         ) {
         // 1. Header & Consolidated Monthly Credit Summary
         item(key = "cicilan_header") {
@@ -261,6 +261,7 @@ fun CicilanScreen(
                     onSelectPersonFilter = onSelectPersonFilter,
                     onOpenContacts = onOpenBillingContacts,
                     onExportStatement = onOpenExportStatement,
+                    onShareWhatsApp = onShareWhatsApp,
                     onEditPlan = onEditPlan
                 )
                 SectionBand()
@@ -470,8 +471,9 @@ fun CicilanScreen(
         }
     }
 
-        // Ringkasan Bayar & Saldo Lebih Bayar Sticky di Bawah (Fase 3.3)
-        if (showStickyBar) {
+        // Ringkasan Bayar Per Kartu / PayLater Sticky di Bawah (jelas per kartu aktif, bukan digabung)
+        if (showStickyBar && stickyTargetStatement != null) {
+            val target = stickyTargetStatement
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -492,15 +494,16 @@ fun CicilanScreen(
                             .padding(end = MoneySpacing.sm),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        if (state.totalViewedCreditRemaining > 0L) {
+                        if (target.remainingToPay > 0L) {
                             Text(
-                                text = "Belum dibayar",
+                                text = "Tagihan ${target.facility.name}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = c.onSurfaceVariant,
-                                maxLines = 1
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = MoneyCalculator.formatMoney(state.totalViewedCreditRemaining, sym, masked = state.hideAmounts),
+                                text = MoneyCalculator.formatMoney(target.remainingToPay, sym, masked = state.hideAmounts),
                                 style = MaterialTheme.typography.titleMedium.tabular(),
                                 fontWeight = FontWeight.Bold,
                                 color = c.onSurface,
@@ -508,37 +511,28 @@ fun CicilanScreen(
                             )
                         } else {
                             Text(
-                                text = "Saldo lebih bayar",
+                                text = "Lebih bayar · ${target.facility.name}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = c.positive,
-                                maxLines = 1
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = MoneyCalculator.formatMoney(state.totalViewedOverpaymentCredit, sym, masked = state.hideAmounts),
+                                text = MoneyCalculator.formatMoney(target.overpaymentCredit, sym, masked = state.hideAmounts),
                                 style = MaterialTheme.typography.titleMedium.tabular(),
                                 fontWeight = FontWeight.Bold,
                                 color = c.positive,
                                 maxLines = 1
                             )
                         }
-                        if (state.totalViewedCreditRemaining > 0L && state.totalViewedOverpaymentCredit > 0L) {
-                            Text(
-                                text = "Lebih bayar ${MoneyCalculator.formatMoney(state.totalViewedOverpaymentCredit, sym, masked = state.hideAmounts)}",
-                                style = MaterialTheme.typography.labelSmall.tabular(),
-                                color = c.positive,
-                                maxLines = 1
-                            )
+                    }
+                    PrimaryActionButton(
+                        text = if (target.remainingToPay > 0L) "Bayar Kartu" else "Detail",
+                        onClick = {
+                            if (target.remainingToPay > 0L) onPayStatement(target)
+                            else onOpenFacilityDetail(target.facility.id)
                         }
-                    }
-                    stickyTargetStatement?.let { target ->
-                        PrimaryActionButton(
-                            text = if (state.totalViewedCreditRemaining > 0L) "Bayar" else "Detail",
-                            onClick = {
-                                if (state.totalViewedCreditRemaining > 0L) onPayStatement(target)
-                                else onOpenFacilityDetail(target.facility.id)
-                            }
-                        )
-                    }
+                    )
                 }
             }
         }
@@ -555,17 +549,17 @@ private fun HeaderActionChip(
     val c = MoneyTheme.colors
     Box(
         modifier = modifier
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .heightIn(min = 42.dp)
+            .clip(RoundedCornerShape(10.dp))
             .background(if (accent) c.accent else c.headerSecondaryBg)
-            .border(1.dp, if (accent) c.accent else c.headerSecondaryBorder, RoundedCornerShape(12.dp))
+            .border(1.dp, if (accent) c.accent else c.headerSecondaryBorder, RoundedCornerShape(10.dp))
             .tactileClickable(haptic = true, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
             color = if (accent) c.onAccent else c.headerSecondaryFg,
             maxLines = 1,
@@ -581,6 +575,7 @@ private fun PersonResponsibilitySection(
     onSelectPersonFilter: (String) -> Unit,
     onOpenContacts: () -> Unit,
     onExportStatement: (String) -> Unit,
+    onShareWhatsApp: (String) -> Unit,
     onEditPlan: (CreditPlan) -> Unit
 ) {
     val c = MoneyTheme.colors
@@ -845,11 +840,21 @@ private fun PersonResponsibilitySection(
                     }
 
                     Spacer(Modifier.height(2.dp))
-                    PrimaryActionButton(
-                        text = "Bagikan / Unduh Tagihan ${personStmt.personName}",
-                        onClick = { onExportStatement(personStmt.personName) },
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SecondaryActionButton(
+                            text = "PDF / Foto",
+                            onClick = { onExportStatement(personStmt.personName) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        PrimaryActionButton(
+                            text = if (!personStmt.contact?.phone.isNullOrBlank()) "WhatsApp" else "Kirim WA",
+                            onClick = { onShareWhatsApp(personStmt.personName) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         }

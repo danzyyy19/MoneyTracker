@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -533,19 +534,23 @@ internal fun AddOrEditCreditPlanSheet(
         }
     }
 
+    val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.88f).dp
+    val formScrollState = rememberScrollState()
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(max = maxSheetHeight)
             .navigationBarsPadding()
             .imePadding()
     ) {
-        // Area Form Satu Kolom Lega (Scrollable)
+        // Area Form Satu Kolom Lega (Scrollable — bounded height agar anti getar saat swipe/keyboard)
         Column(
             modifier = Modifier
                 .weight(1f, fill = false)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(formScrollState)
                 .padding(horizontal = MoneySpacing.screenHorizontal)
-                .padding(bottom = MoneySpacing.lg),
+                .padding(top = MoneySpacing.sm, bottom = MoneySpacing.lg),
             verticalArrangement = Arrangement.spacedBy(MoneySpacing.rowGap)
         ) {
             SheetHeader(

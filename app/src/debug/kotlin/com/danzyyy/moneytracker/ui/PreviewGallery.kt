@@ -224,9 +224,9 @@ private fun sampleGalleryState(
         ),
         overlayNotification = overlay,
         updateState = UpdateUiState(
-            currentVersionName = "3.0.0",
-            statusText = "Aplikasi sudah versi terbaru v3.0.0",
-            availableRelease = AppReleaseInfo("v3.0.0", "MoneyTracker v3.0.0", "Pembaruan menyeluruh Fase 1-5", "", "https://example.com/app.apk", "MoneyTracker.apk", 2_400_000L)
+            currentVersionName = "3.1.0",
+            statusText = "Aplikasi sudah versi terbaru v3.1.0",
+            availableRelease = AppReleaseInfo("v3.1.0", "MoneyTracker v3.1.0", "Pembaruan UX, PDF ala bank, WhatsApp langsung & konfirmasi hapus", "", "https://example.com/app.apk", "MoneyTracker.apk", 3_500_000L)
         )
     )
 }

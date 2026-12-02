@@ -165,6 +165,7 @@ sealed interface ActiveSheet {
 
     data object EditProfile : ActiveSheet
     data object CustomizeQuickActions : ActiveSheet
+    data object CustomizeHomeCards : ActiveSheet
     data object PickCycleDay : ActiveSheet
     data object EditCurrency : ActiveSheet
     data object BackupRestore : ActiveSheet
@@ -188,6 +189,12 @@ sealed interface UiEvent {
         val email: String?,
         val subject: String
     ) : UiEvent
+    data class ShareStatementWhatsApp(
+        val statement: PersonBillingStatement,
+        val text: String,
+        val phone: String?,
+        val attachImage: Boolean
+    ) : UiEvent
     data object RequestNotificationPermission : UiEvent
     data object OpenNotificationSettings : UiEvent
     data object OpenInstallPermissionSettings : UiEvent
@@ -210,6 +217,7 @@ data class MoneyTrackerUiState(
     val showQuickActionsOnHome: Boolean = true,
     val showBudgetOnHome: Boolean = true,
     val homeQuickActions: List<QuickActionId> = QuickActionId.DEFAULT_HOME,
+    val homePinnedFacilityIds: List<String> = emptyList(),
     val weeklyAutoBackupEnabled: Boolean = false,
     val autoCheckUpdates: Boolean = true,
     val autoDownloadUpdates: Boolean = false,
@@ -563,6 +571,7 @@ class MoneyTrackerViewModel(
             showQuickActionsOnHome = prefs.showQuickActionsOnHome,
             showBudgetOnHome = prefs.showBudgetOnHome,
             homeQuickActions = prefs.homeQuickActions,
+            homePinnedFacilityIds = prefs.homePinnedFacilityIds,
             weeklyAutoBackupEnabled = prefs.weeklyAutoBackupEnabled,
             autoCheckUpdates = prefs.autoCheckUpdates,
             autoDownloadUpdates = prefs.autoDownloadUpdates,
@@ -1372,6 +1381,21 @@ class MoneyTrackerViewModel(
         }
     }
 
+    fun shareStatementWhatsApp(personFilter: String, attachImage: Boolean = false) {
+        val stmt = buildStatementForExport(personFilter)
+        val text = CreditCalculator.buildShareableStatementText(stmt, uiState.value.currencySymbol)
+        viewModelScope.launch {
+            _events.send(
+                UiEvent.ShareStatementWhatsApp(
+                    statement = stmt,
+                    text = text,
+                    phone = stmt.contact?.phone?.takeIf { it.isNotBlank() },
+                    attachImage = attachImage
+                )
+            )
+        }
+    }
+
     // ---------- PREFERENCES, CSV & JSON BACKUP ----------
     fun saveProfile(displayName: String, ledgerSubtitle: String) {
         val cleanName = displayName.trim()
@@ -1566,6 +1590,18 @@ class MoneyTrackerViewModel(
             repository.setHomeQuickActions(actions)
             closeSheet()
             postNotification(NotifyKind.SUCCESS, "Menu Cepat Disimpan", "Susunan menu cepat Beranda diperbarui.")
+        }
+    }
+
+    fun setHomePinnedFacilityIds(facilityIds: List<String>) {
+        viewModelScope.launch {
+            repository.setHomePinnedFacilityIds(facilityIds)
+            closeSheet()
+            postNotification(
+                NotifyKind.SUCCESS,
+                "Kartu Beranda Disimpan",
+                "Maksimal 2 kartu pilihan akan tampil ringkas di Beranda."
+            )
         }
     }
 

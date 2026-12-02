@@ -313,6 +313,7 @@ internal fun ExportBillingStatementSheet(
     onSaveImage: (String) -> Unit,
     onShareImage: (String) -> Unit,
     onShareText: (String) -> Unit,
+    onShareWhatsApp: (String, Boolean) -> Unit = { _, _ -> },
     onClose: () -> Unit
 ) {
     val c = MoneyTheme.colors
@@ -391,49 +392,43 @@ internal fun ExportBillingStatementSheet(
             .background(c.surfaceLowest)
             .border(1.dp, c.outlineVariant, RoundedCornerShape(14.dp))
     ) {
-        // Executive Dark Header inside Preview
+        // Clean Banking Paper Header inside Preview (selaras dengan PDF/PNG resmi)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(c.headerBg)
+                .background(c.surfaceLowest)
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                BrandLogoMark(modifier = Modifier.size(32.dp))
-                Column {
-                    Text(
-                        text = "MoneyTracker",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = c.headerFg
-                    )
-                    Text(
-                        text = "LEMBAR TAGIHAN BULANAN",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = c.headerArc
-                    )
-                }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Lembar Penagihan",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = c.onSurface
+                )
+                Text(
+                    text = "Billing Statement · MoneyTracker",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = c.onSurfaceVariant
+                )
             }
-            Column(horizontalAlignment = Alignment.End) {
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = statement.periodLabel,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
-                    color = c.headerFg
+                    color = c.primary
                 )
                 Text(
                     text = statement.statementRefNo,
                     style = MaterialTheme.typography.labelSmall,
-                    color = c.headerMuted
+                    color = c.onSurfaceVariant
                 )
             }
         }
+        HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
 
         // Recipient & Quick Contact Completion Row
         Column(
@@ -618,6 +613,68 @@ internal fun ExportBillingStatementSheet(
 
     Spacer(Modifier.height(14.dp))
 
+    // Aksi Langsung WhatsApp ke Kontak (saat filter per orang)
+    if (!statement.isAllPeople) {
+        val hasPhone = !statement.contact?.phone.isNullOrBlank()
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(c.incomeContainer.copy(alpha = 0.45f))
+                .border(1.dp, c.positive.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (hasPhone) {
+                        "WhatsApp langsung ke ${statement.personName}"
+                    } else {
+                        "Kirim tagihan ke WhatsApp"
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = c.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (!hasPhone) {
+                    Text(
+                        text = "+ Isi No. WA",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = c.primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { onOpenEditContact(statement.contact, statement.personName) }
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                PrimaryActionButton(
+                    text = "WA Foto",
+                    onClick = { onShareWhatsApp(selectedPerson, true) },
+                    modifier = Modifier.weight(1f)
+                )
+                SecondaryActionButton(
+                    text = "WA Teks",
+                    onClick = { onShareWhatsApp(selectedPerson, false) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+    }
+
     // 2x2 Export & Share Actions
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -641,18 +698,14 @@ internal fun ExportBillingStatementSheet(
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         SecondaryActionButton(
-            text = "Simpan Foto ke Galeri",
+            text = "Simpan Foto",
             onClick = { onSaveImage(selectedPerson) },
-            modifier = Modifier
-                .weight(1f)
-                .heightIn(min = 44.dp)
+            modifier = Modifier.weight(1f)
         )
         SecondaryActionButton(
             text = "Unduh PDF",
             onClick = { onSavePdf(selectedPerson) },
-            modifier = Modifier
-                .weight(1f)
-                .heightIn(min = 44.dp)
+            modifier = Modifier.weight(1f)
         )
     }
 
@@ -660,16 +713,16 @@ internal fun ExportBillingStatementSheet(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 44.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .heightIn(min = 40.dp)
+            .clip(RoundedCornerShape(10.dp))
             .background(c.surfaceLow)
-            .border(1.dp, c.outlineVariant, RoundedCornerShape(12.dp))
+            .border(1.dp, c.outlineVariant, RoundedCornerShape(10.dp))
             .tactileClickable(onClick = { onShareText(selectedPerson) })
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
-            text = "Kirim Teks Rincian (WhatsApp / Chat)",
+            text = "Bagikan Teks Rincian ke Aplikasi Lain",
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
             color = c.onSurface

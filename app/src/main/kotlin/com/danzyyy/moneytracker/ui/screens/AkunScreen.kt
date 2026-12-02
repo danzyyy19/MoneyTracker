@@ -180,7 +180,7 @@ private fun AkunHubScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(c.surface),
-        contentPadding = PaddingValues(bottom = MoneySpacing.xxl)
+        contentPadding = PaddingValues(bottom = 104.dp)
     ) {
         // Hero Profil Ringkas
         item(key = "profile_header") {

@@ -2,15 +2,17 @@ package com.danzyyy.moneytracker.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -20,26 +22,44 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.danzyyy.moneytracker.ui.theme.MoneyRadius
 import com.danzyyy.moneytracker.ui.theme.MoneyTheme
+import com.danzyyy.moneytracker.ui.theme.tabular
 
 private enum class ManualTopic(val label: String) {
     SEMUA("Semua Bab"),
     KAS("Kas & Transaksi"),
-    KARTU("Kartu, PayLater & Loan"),
-    ANGGARAN("Anggaran & Hutang"),
-    DATA("Backup & Update")
+    KARTU("Kartu, PayLater & Hitung"),
+    ANGGARAN("Periode & Anggaran"),
+    DATA("WhatsApp, Backup & Fitur")
+}
+
+private enum class ManualDiagramKind {
+    ACCOUNTS_OVERVIEW,
+    TRANSFER_FLOW,
+    CREDIT_CALC_EXAMPLE,
+    ROLLOVER_CASES,
+    PERIOD_VS_CARD_CYCLE,
+    WHATSAPP_STATEMENT,
+    BACKUP_FLOW,
+    ANDROID_FEATURES
 }
 
 private data class ManualChapter(
     val number: String,
     val title: String,
     val topic: ManualTopic,
+    val diagram: ManualDiagramKind,
     val functionDesc: String,
     val steps: List<String>,
+    val workedExample: List<Pair<String, String>> = emptyList(),
     val tips: String
 )
 
@@ -48,100 +68,118 @@ private val manualChapters = listOf(
         number = "Bab 1",
         title = "Rekening, Dompet & Kategori (Nol Data Demo)",
         topic = ManualTopic.KAS,
-        functionDesc = "MoneyTracker dimulai tanpa data contoh (Rp 0) agar seluruh rekening bank, dompet digital, kas tunai, dan kategori belanja Anda 100% sesuai kondisi nyata.",
+        diagram = ManualDiagramKind.ACCOUNTS_OVERVIEW,
+        functionDesc = "MoneyTracker dimulai bersih tanpa data contoh (Rp 0) agar seluruh rekening bank, dompet digital, kas tunai, dan kategori belanja Anda 100% sesuai kondisi nyata.",
         steps = listOf(
-            "Buka tab Beranda atau Akun, lalu tekan + Rekening untuk menambahkan Bank, E-Wallet, atau Tunai beserta saldo awalnya.",
-            "Ketuk tab rekening di bagian atas Beranda untuk melihat saldo serta mutasi per dompet secara terpisah, atau pilih Semua Kas.",
-            "Untuk menambah kategori pemasukan/pengeluaran, buka Akun -> Kategori & Pagu Anggaran -> + Kategori Baru, ketik nama kategori secara manual, isi batas pagu bulanan bila perlu, lalu pilih ikonnya."
+            "Buka tab Beranda atau Akun → Rekening & Dompet, lalu tekan + Rekening untuk menambahkan Bank, E-Wallet, atau Tunai beserta saldo awalnya.",
+            "Gunakan dropdown rekening di kartu saldo Beranda untuk memantau saldo serta mutasi per dompet secara terpisah atau gabungan.",
+            "Untuk menambah kategori dan pagu bulanan, buka Akun → Kategori & Anggaran, atau tekan Atur pada bagian Anggaran di Beranda."
         ),
-        tips = "Ketuk kartu rekening mana saja di tab Akun untuk memperbarui nama, jenis, atau koreksi saldo."
+        tips = "Ketuk rekening mana saja di Akun → Rekening & Dompet untuk mengubah nama, jenis, atau menyesuaikan saldo."
     ),
     ManualChapter(
         number = "Bab 2",
-        title = "Pencatatan Transaksi & Transfer Antar Rekening",
+        title = "Transaksi Harian, Transfer & Anti Hitung Ganda",
         topic = ManualTopic.KAS,
-        functionDesc = "Mencatat setiap pengeluaran, pemasukan, maupun pemindahan saldo antar rekening Anda dengan saldo yang selalu tersinkronisasi otomatis.",
+        diagram = ManualDiagramKind.TRANSFER_FLOW,
+        functionDesc = "Mencatat pemasukan, pengeluaran harian, pembayaran kartu, dan transfer antar rekening secara terpisah agar laporan tidak pernah menghitung ganda.",
         steps = listOf(
-            "Dari Beranda, tekan Catat Keluar atau Catat Masuk di panel atas, lalu isi nominal (otomatis bertitik pemisah ribuan), judul transaksi, kategori, rekening, dan tanggalnya.",
-            "Untuk memindahkan dana antar rekening milik sendiri (misal tarik tunai atau top-up e-wallet), gunakan menu Transfer di kisi aksi cepat Beranda.",
-            "Ketuk baris mutasi di Beranda atau Riwayat untuk melihat detail, mengubah data, atau menghapusnya. Saat menghapus transaksi reguler, Anda dapat menekan Urungkan pada notifikasi overlay."
+            "Gunakan tombol + Catat Cepat (kanan bawah) dari tab mana saja, atau tombol Catat Keluar / Catat Masuk di Beranda.",
+            "Pengeluaran harian dan pembayaran cicilan kartu dipisahkan otomatis di Beranda maupun grafik stacked tab Analisis.",
+            "Transfer antar rekening sendiri tidak dihitung sebagai pengeluaran ataupun pemasukan sehingga arus kas tetap akurat.",
+            "Di tab Riwayat, gunakan 3 dropdown filter (Jenis, Rekening, Kategori), geser kanan untuk ubah, atau geser kiri / tekan lama untuk hapus (selalu dengan konfirmasi)."
         ),
-        tips = "Transfer antar rekening tidak dihitung sebagai pengeluaran ataupun pemasukan bulanan sehingga laporan arus kas tetap akurat."
+        tips = "Seluruh formulir input terlindungi dari geser tak sengaja (anti-swipe dismiss) agar isian tidak hilang di tengah jalan."
     ),
     ManualChapter(
         number = "Bab 3",
-        title = "Kartu Kredit, PayLater, Cicilan Barang & Loan on App",
+        title = "Cara Hitung Kartu Kredit, PayLater & Cicilan",
         topic = ManualTopic.KARTU,
-        functionDesc = "Mengelola berbagai kartu kredit dan akun PayLater kustom, menggabungkan semua cicilan aktif dalam satu tagihan bulanan per kartu, serta mencatat penarikan dana Loan on App.",
+        diagram = ManualDiagramKind.CREDIT_CALC_EXAMPLE,
+        functionDesc = "Perhitungan MoneyTracker mengikuti mekanisme lembar penagihan kartu kredit bank Indonesia: limit terblokir sebesar sisa pokok cicilan + tagihan belum dibayar, dan langsung pulih saat tagihan dibayar.",
         steps = listOf(
-            "Masuk ke tab Cicilan, lalu tekan + Kartu / PayLater. Pilih jenisnya, ketik nama kartu/PayLater manual, isi limit kredit, tanggal cetak tagihan (1–28), selisih hari jatuh tempo setelah tagihan muncul, dan biaya bulanan/materai kustom (misal 5.000 untuk Kartu Kredit).",
-            "Tekan satu tombol + Tambah Cicilan (atau + Cicilan di tiap kartu), lalu pilih Cicilan Barang atau Loan on App. Isi nama barang/keperluan, penanggung jawab opsional (kosongkan jika pribadi, atau ketik nama orang tua/keluarga), harga pokok, tenor (1–120 bulan), bunga per bulan (%), dan biaya admin.",
-            "Untuk Loan on App, Anda dapat memilih rekening bank/e-wallet tujuan pencairan sehingga saldo rekening otomatis bertambah setelah dipotong biaya admin (bila memilih mode Potong Pencairan).",
-            "Ketuk kartu kredit atau PayLater mana saja (di Beranda atau Cicilan) untuk membuka Detail Kartu 4 tab: Tagihan (rincian bulan ini + perkiraan bulan depan), Berjalan (progres & sisa cicilan), Lunas (riwayat cicilan selesai), dan Bayar (histori pembayaran). Tekan baris cicilan untuk merevisi, atau ketuk ikon hapus dan gunakan Urungkan jika salah hapus."
+            "Tambah kartu di tab Cicilan → + Kartu / PayLater: isi Limit Kredit, Tanggal Cetak (mis. 15), Jatuh Tempo (+Hari setelah cetak, mis. +17 hari = tgl 2 bulan berikutnya), dan Biaya Bulanan / E-Statement (mis. Rp 5.000).",
+            "Tekan + Tambah Cicilan lalu pilih mode: \"Baru dibeli\" (isi harga, tenor bebas, bunga/admin opsional) atau \"Sudah berjalan\" (isi cicilan/bulan, tenor total, dan \"Sekarang cicilan ke-\" tanpa membuat transaksi masa lalu).",
+            "Di Beranda, Anda bisa mengatur maksimal 2 kartu favorit (tombol Atur Kartu) dalam ukuran compact. Ketuk kartu mana saja untuk menampilkan rincian cicilannya."
         ),
-        tips = "Ketuk tombol pemilih bulan di sudut kanan atas tab Cicilan, Riwayat, atau Analisis untuk langsung memilih Tahun, Bulan, dan Hari tanpa harus menggeser panah."
+        workedExample = listOf(
+            "Limit Kartu Kredit" to "Rp 17.000.000",
+            "Cicilan A (Baru): Rp 3.000.000 · 6x · 0%" to "Rp 500.000 / bln",
+            "Cicilan B (Berjalan ke-9/12, sisa 4x)" to "Rp 250.000 / bln",
+            "Biaya E-Statement / Materai" to "Rp 5.000",
+            "Tagihan Bulan Ini (500rb + 250rb + 5rb)" to "Rp 755.000",
+            "Sisa Pokok Bulan Depan (5x500rb + 3x250rb)" to "Rp 3.250.000",
+            "Limit Terpakai (3.250rb + 755rb)" to "Rp 4.005.000",
+            "Sisa Limit Sebelum Bayar" to "Rp 12.995.000",
+            "Sisa Limit Sesudah Bayar Lunas Rp 755.000" to "Rp 13.750.000"
+        ),
+        tips = "Jika kartu sudah punya saldo kurang bayar atau lebih bayar dari bulan lalu sebelum pakai aplikasi, masukkan angkanya sekali di kolom Saldo Awal Kartu (positif = kurang bayar, negatif = lebih bayar)."
     ),
     ManualChapter(
         number = "Bab 4",
-        title = "Pembayaran Tagihan Kartu & Rollover Lebih/Kurang Bayar",
+        title = "Pembayaran Per Kartu & Rollover Lebih/Kurang Bayar",
         topic = ManualTopic.KARTU,
-        functionDesc = "Membayar tagihan bulanan per kartu kredit atau PayLater langsung dari rekening kas Anda sekaligus memantau histori bayar dan rollover saldo.",
+        diagram = ManualDiagramKind.ROLLOVER_CASES,
+        functionDesc = "Pembayaran tagihan selalu dilakukan per jenis Kartu Kredit atau PayLater secara terpisah (bukan digabung semua kartu) agar saldo tiap bank selalu akurat.",
         steps = listOf(
-            "Tekan tombol Bayar pada kartu di tab Beranda, Cicilan, atau langsung di dalam Detail Kartu.",
-            "Pilih rekening bank/dompet sumber dana pembayaran, lalu ketik nominal yang dibayarkan.",
-            "Jika Anda membayar lebih besar dari tagihan bulan ini, selisih kelebihannya otomatis menjadi pengurang tagihan pada bulan berikutnya.",
-            "Jika Anda membayar kurang dari tagihan bulan ini, sisa kekurangan otomatis ditambahkan ke tagihan bulan berikutnya. Seluruh histori pembayaran tersimpan di tab Bayar pada Detail Kartu."
+            "Pilih kartu yang ingin dibayar di tab Cicilan (geser deck atau ketuk kartunya), lalu tekan tombol Bayar Kartu di bilah bawah.",
+            "Pilih rekening sumber dana pembayaran dan masukkan nominal yang Anda bayarkan.",
+            "Bayar Pas: tagihan kartu berstatus Lunas dan limit langsung pulih sebesar tagihan yang dilunasi.",
+            "Bayar Lebih / Kurang: selisih lebih otomatis menjadi saldo kredit (pengurang tagihan bulan depan), sedangkan kurang bayar otomatis ditambahkan ke tagihan bulan berikutnya."
         ),
-        tips = "Setiap pembayaran kartu tercatat sebagai transaksi pengeluaran kategori Cicilan agar terhitung di Analisis dan tab Riwayat filter Cicilan."
+        tips = "Setiap pembayaran kartu otomatis tercatat di Riwayat (filter Bayar Cicilan) dengan ikon khusus kartu agar mudah dibedakan dari belanja harian."
     ),
     ManualChapter(
         number = "Bab 5",
-        title = "Siklus Gajian, Pagu Anggaran & Analisis Komposisi",
+        title = "Periode Anggaran (Gajian) vs Siklus Tagihan Kartu",
         topic = ManualTopic.ANGGARAN,
-        functionDesc = "Menyesuaikan laporan keuangan berdasarkan tanggal gajian, mengawasi batas pengeluaran kategori, dan memisahkan porsi belanja harian terhadap cicilan.",
+        diagram = ManualDiagramKind.PERIOD_VS_CARD_CYCLE,
+        functionDesc = "MoneyTracker memisahkan dua kalender yang memang berbeda di dunia nyata agar tab Beranda, Riwayat, Analisis, dan Cicilan selalu konsisten.",
         steps = listOf(
-            "Atur tanggal awal siklus bulanan (1–28) di Akun -> Tanggal Mulai Siklus Bulanan agar awal perhitungan periode sesuai tanggal gajian Anda.",
-            "Tetapkan batas pagu pada tiap kategori pengeluaran untuk menampilkan batas aman belanja harian (Jatah/hr) di Beranda serta progress pemakaian.",
-            "Buka tab Analisis untuk melihat Arus Kas Bersih, Total Bayar Cicilan, Sisa Anggaran, grafik batang (mode 7 Hari atau 6 Siklus), serta Komposisi Pengeluaran Harian vs Cicilan."
+            "Periode Anggaran (Beranda, Riwayat, Analisis): mengikuti Tanggal Mulai Siklus Gajian (mis. tgl 28 → 28 Nov – 27 Des). Atur di Akun → Pengaturan Periode.",
+            "Siklus Tagihan Kartu (Tab Cicilan): mengikuti Tanggal Cetak & Jatuh Tempo masing-masing kartu kredit / PayLater.",
+            "Tetapkan pagu per kategori di Analisis atau Akun untuk melihat jatah aman belanja per hari di Beranda."
         ),
-        tips = "Ketuk batang mana saja pada Grafik Arus Kas untuk memeriksa ringkasan masuk dan keluar pada hari atau siklus tersebut."
+        tips = "Semua tab memakai sumber tanggal tunggal (PeriodResolver) sehingga default selalu membuka periode yang memuat hari ini."
     ),
     ManualChapter(
         number = "Bab 6",
-        title = "Target Tabungan, Tagihan Rutin & Hutang Bertahap",
-        topic = ManualTopic.ANGGARAN,
-        functionDesc = "Membantu menyisihkan dana untuk tujuan khusus, memantau tagihan berulang (listrik/internet), serta mencatat cicilan hutang maupun piutang.",
+        title = "Tagihan Per Orang, PDF/Foto Ala Bank & Kirim WhatsApp",
+        topic = ManualTopic.DATA,
+        diagram = ManualDiagramKind.WHATSAPP_STATEMENT,
+        functionDesc = "Pisahkan cicilan pribadi ('Saya') dan titipan keluarga/teman, cetak Lembar Penagihan resmi bergaya bank (PDF & Foto), lalu kirim langsung ke kontak WhatsApp mereka.",
         steps = listOf(
-            "Target Tabungan (Tab Akun): buat target dengan nominal tujuan, lalu tekan + Isi untuk menyisihkan dana dari rekening (otomatis mengurangi saldo rekening).",
-            "Tagihan Bulanan Rutin (Menu Tagihan di Beranda/Cicilan atau ikon lonceng): daftarkan tagihan rutin beserta jatuh temponya, lalu tekan Bayar saat melunasi. Gunakan Reset Siklus pada pergantian bulan.",
-            "Hutang & Piutang Pribadi (Tab Cicilan): catat pinjaman beserta tanggal jatuh tempo, tekan Cicil untuk mencatat pembayaran sebagian bertahap, atau Tandai Lunas jika selesai."
+            "Simpan nomor HP/WhatsApp di Cicilan → Daftar Orang & Kontak Tagihan (atau langsung saat mengisi cicilan).",
+            "Filter penanggung jawab lewat dropdown di tab Cicilan untuk melihat total bulan ini & sisa kewajiban orang tersebut.",
+            "Tekan tombol WhatsApp untuk langsung membuka chat kontak yang bersangkutan, atau tekan PDF / Foto untuk mengekspor Lembar Penagihan resmi dan mengirim fotonya langsung ke WhatsApp mereka."
         ),
-        tips = "Ikon lonceng di sudut kanan atas Beranda selalu menampilkan daftar lengkap tagihan rutin sekaligus tagihan kartu yang belum lunas."
+        tips = "Nomor HP berawalan 08xx otomatis diubah ke format internasional 628xx sehingga langsung membuka ruang chat WhatsApp tanpa perlu menyimpan ulang."
     ),
     ManualChapter(
         number = "Bab 7",
-        title = "Backup/Restore JSON, Ekspor CSV & Kunci Biometrik",
+        title = "Backup JSON Anti-Crash, Auto-Backup & Keamanan",
         topic = ManualTopic.DATA,
-        functionDesc = "Menjaga keamanan data keuangan lokal Anda saat berganti perangkat serta melindungi akses aplikasi dengan sidik jari/PIN perangkat.",
+        diagram = ManualDiagramKind.BACKUP_FLOW,
+        functionDesc = "Seluruh data keuangan disimpan 100% di penyimpanan lokal HP tanpa server pihak ketiga, lengkap dengan Backup JSON via Storage Access Framework dan Kunci Biometrik.",
         steps = listOf(
-            "Backup & Restore: buka Akun -> Backup & Pulihkan Data (.json). Pilih Simpan File Backup untuk mengekspor seluruh 9 tabel database beserta preferensi, atau Pulihkan dari File untuk mengimpornya kembali.",
-            "Ekspor CSV: buka dari menu Riwayat tombol CSV atau Akun -> Ekspor Laporan Transaksi (.csv) untuk memilih ekspor siklus aktif saja atau seluruh riwayat.",
-            "Kunci Biometrik: aktifkan sakelar Kunci Biometrik / PIN Perangkat di tab Akun agar aplikasi otomatis terkunci setiap kali Anda meninggalkan aplikasi."
+            "Buka Akun → Data & Backup untuk menyimpan file backup-YYYY-MM-DD-HHmm.json atau ekspor laporan transaksi (.csv).",
+            "Aktifkan Auto-Backup Mingguan agar salinan JSON dibuat otomatis setiap 7 hari di penyimpanan perangkat.",
+            "Aktifkan Kunci Biometrik / PIN Perangkat di Akun → Keamanan agar aplikasi otomatis terkunci saat ditinggalkan."
         ),
-        tips = "Simpan file backup .json secara berkala ke Google Drive pribadi atau penyimpanan komputer sebelum mereset ponsel."
+        tips = "Fitur Kosongkan Seluruh Data dilindungi konfirmasi 2 langkah (tawaran backup dulu + ketik HAPUS) sehingga data tidak bisa terhapus tanpa sengaja."
     ),
     ManualChapter(
         number = "Bab 8",
-        title = "Pengaturan Pembaruan Otomatis & Unduh Versi Terbaru",
+        title = "Widget Layar Utama, Pintasan & Pengingat Jatuh Tempo",
         topic = ManualTopic.DATA,
-        functionDesc = "Memeriksa rilis resmi MoneyTracker secara otomatis dari GitHub Releases dan mengunduh pembaruan APK terbaru langsung dari dalam aplikasi.",
+        diagram = ManualDiagramKind.ANDROID_FEATURES,
+        functionDesc = "Memanfaatkan fitur bawaan Android agar pencatatan makin cepat dan jatuh tempo kartu kredit tidak pernah terlewat.",
         steps = listOf(
-            "Buka tab Akun, lalu gulir ke bagian Pembaruan Aplikasi.",
-            "Aktifkan sakelar Cek Pembaruan Otomatis agar aplikasi mengecek versi terbaru di latar belakang setiap kali dibuka.",
-            "Aktifkan sakelar Unduh Otomatis Saat Ada Versi Baru jika Anda ingin file APK versi baru langsung terunduh otomatis ketika ditemukan.",
-            "Setelah unduhan selesai, notifikasi overlay akan menampilkan tombol Pasang. Saat pemasangan pertama kali, setujui izin Android 'Izinkan dari sumber ini' (Install unknown apps) untuk MoneyTracker."
+            "App Shortcuts: tekan lama ikon MoneyTracker di layar utama HP untuk akses instan Catat Keluar, Catat Masuk, atau Bayar Tagihan.",
+            "Widget Layar Utama: tambahkan widget \"Tagihan terdekat\" (Jetpack Glance) di homescreen HP Anda untuk memantau hitung mundur jatuh tempo.",
+            "Notifikasi Pengingat: aktifkan di Akun → Notifikasi untuk pengingat otomatis H-7, H-3, H-1, dan Hari H lengkap dengan tombol langsung Tandai Lunas dan Tunda 4 jam."
         ),
-        tips = "Anda juga dapat menekan tombol Cek Pembaruan Sekarang kapan saja untuk memeriksa rilis terbaru secara manual."
+        tips = "Cek rilis terbaru kapan saja di Akun → Tentang → Cek Update. Pemasangan pembaruan mempertahankan seluruh data lokal Anda."
     )
 )
 
@@ -154,7 +192,7 @@ internal fun ManualBookSheet(
 
     SheetHeader(
         title = "Buku Panduan MoneyTracker",
-        subtitle = "Penjelasan lengkap seluruh fitur, cara penggunaan, dan aturan hitung",
+        subtitle = "Panduan visual lengkap, contoh hitung kartu kredit & fitur",
         onClose = onClose
     )
 
@@ -167,6 +205,7 @@ internal fun ManualBookSheet(
         onSelect = { selectedTopic = it },
         isFiltered = selectedTopic != ManualTopic.SEMUA,
         placeholder = "Pilih Topik Panduan",
+        sheetTitle = "Pilih Bab Panduan",
         modifier = Modifier.fillMaxWidth()
     )
 
@@ -177,26 +216,34 @@ internal fun ManualBookSheet(
         else manualChapters.filter { it.topic == selectedTopic }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         filtered.forEach { chapter ->
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(13.dp))
+                    .clip(MoneyRadius.lgShape)
                     .background(c.surfaceLow)
-                    .border(1.dp, c.outlineVariant, RoundedCornerShape(13.dp))
+                    .border(1.dp, c.outlineVariant, MoneyRadius.lgShape)
                     .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = chapter.number,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = c.primary
-                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(c.primaryContainer)
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = chapter.number,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = c.onPrimaryContainer
+                        )
+                    }
                     Text(
                         text = chapter.topic.label,
                         style = MaterialTheme.typography.labelSmall,
@@ -207,38 +254,98 @@ internal fun ManualBookSheet(
                 Text(
                     text = chapter.title,
                     style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
                     color = c.onSurface
                 )
 
+                // Ilustrasi Visual Skematik Per Bab
+                ManualChapterIllustration(kind = chapter.diagram)
+
                 Text(
                     text = chapter.functionDesc,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = c.onSurface
                 )
+
+                if (chapter.workedExample.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MoneyRadius.mdShape)
+                            .background(c.surfaceLowest)
+                            .border(1.dp, c.primary.copy(alpha = 0.35f), MoneyRadius.mdShape)
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "Contoh Perhitungan Kartu Kredit (Nyata)",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = c.primary
+                        )
+                        HorizontalDivider(color = c.outlineVariant)
+                        chapter.workedExample.forEachIndexed { idx, (label, amount) ->
+                            val isHighlight = idx == 4 || idx == 7 || idx == 8
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (isHighlight) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (isHighlight) c.onSurface else c.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 8.dp)
+                                )
+                                Text(
+                                    text = amount,
+                                    style = MaterialTheme.typography.labelMedium.tabular(),
+                                    fontWeight = if (isHighlight) FontWeight.Bold else FontWeight.SemiBold,
+                                    color = when (idx) {
+                                        4 -> c.warning
+                                        8 -> c.positive
+                                        else -> c.onSurface
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
 
                 HorizontalDivider(color = c.outlineVariant)
 
                 Text(
-                    text = "Cara Penggunaan:",
-                    style = MaterialTheme.typography.titleSmall,
+                    text = "Langkah Penggunaan:",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
                     color = c.onSurface
                 )
 
-                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     chapter.steps.forEachIndexed { idx, step ->
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = "${idx + 1}.",
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Bold,
-                                color = c.primary
-                            )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .clip(CircleShape)
+                                    .background(c.primaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "${idx + 1}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = c.onPrimaryContainer
+                                )
+                            }
                             Text(
                                 text = step,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = c.onSurface
+                                color = c.onSurface,
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
@@ -247,24 +354,225 @@ internal fun ManualBookSheet(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(9.dp))
+                        .clip(MoneyRadius.smShape)
                         .background(c.surfaceLowest)
-                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                        .border(1.dp, c.outlineVariant, MoneyRadius.smShape)
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Text(
-                        text = "Catatan: ${chapter.tips}",
-                        style = MaterialTheme.typography.bodySmall,
+                        text = "Catatan Penting",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = c.primary
+                    )
+                    Text(
+                        text = chapter.tips,
+                        style = MaterialTheme.typography.labelSmall,
                         color = c.onSurfaceVariant
                     )
                 }
             }
         }
     }
+}
 
-    Spacer(Modifier.height(14.dp))
-    PrimaryActionButton(
-        text = "Tutup Buku Panduan",
-        onClick = onClose,
-        modifier = Modifier.fillMaxWidth()
-    )
+/**
+ * Ilustrasi diagram vektor interaktif (crisp di semua layar & tema Terang/Gelap).
+ */
+@Composable
+private fun ManualChapterIllustration(kind: ManualDiagramKind) {
+    val c = MoneyTheme.colors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MoneyRadius.mdShape)
+            .background(c.surfaceLowest)
+            .border(1.dp, c.outlineVariant, MoneyRadius.mdShape)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        when (kind) {
+            ManualDiagramKind.ACCOUNTS_OVERVIEW -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    DiagramMiniTile("Bank", "Tabungan", AppIcons.Bank, c.primary, Modifier.weight(1f))
+                    DiagramMiniTile("E-Wallet", "Dompet", AppIcons.EWallet, c.positive, Modifier.weight(1f))
+                    DiagramMiniTile("Tunai", "Kas Fisik", AppIcons.Cash, c.warning, Modifier.weight(1f))
+                }
+                DiagramBannerLine("Total Saldo Kas = Gabungan Bank + E-Wallet + Tunai (Dimulai Rp 0)", c.primaryContainer, c.onPrimaryContainer)
+            }
+            ManualDiagramKind.TRANSFER_FLOW -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    DiagramMiniTile("Belanja Harian", "Masuk Grafik Harian", AppIcons.ExpenseOut, c.negative, Modifier.weight(1f))
+                    DiagramMiniTile("Bayar Kartu", "Masuk Grafik Cicilan", AppIcons.CreditCard, c.warning, Modifier.weight(1f))
+                }
+                DiagramBannerLine("Transfer Bank A → Dompet B : Netral (Tidak dihitung Pengeluaran)", c.surfaceLow, c.onSurfaceVariant)
+            }
+            ManualDiagramKind.CREDIT_CALC_EXAMPLE -> {
+                // Visual Bar Limit Terpakai vs Sisa Limit
+                Text(
+                    text = "Simulasi Pemakaian Limit Rp 17.000.000",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = c.onSurface
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(14.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(c.surfaceContainer)
+                ) {
+                    Box(modifier = Modifier.weight(0.19f).height(14.dp).background(c.primary))
+                    Box(modifier = Modifier.weight(0.05f).height(14.dp).background(c.warning))
+                    Box(modifier = Modifier.weight(0.76f).height(14.dp).background(c.positive.copy(alpha = 0.25f)))
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    LegendPill("Sisa Pokok 3,25jt", c.primary)
+                    LegendPill("Tagihan 755rb", c.warning)
+                    LegendPill("Sisa Limit 12,99jt", c.positive)
+                }
+                DiagramBannerLine("Tgl Cetak 15  ────(+17 hari)────▶  Jatuh Tempo Tgl 2 Bulan Depan", c.primaryContainer, c.onPrimaryContainer)
+            }
+            ManualDiagramKind.ROLLOVER_CASES -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    DiagramStatusCard("Bayar Pas", "Tagihan Rp 0\nStatus Lunas", c.incomeContainer, c.onIncomeContainer, Modifier.weight(1f))
+                    DiagramStatusCard("Kurang Bayar", "Sisa ikut\nbulan depan", c.warningContainer, c.onWarningContainer, Modifier.weight(1f))
+                    DiagramStatusCard("Lebih Bayar", "Jadi kredit\npengurang", c.primaryContainer, c.onPrimaryContainer, Modifier.weight(1f))
+                }
+            }
+            ManualDiagramKind.PERIOD_VS_CARD_CYCLE -> {
+                DiagramBannerLine("Periode Anggaran (Gajian)  :  28 Nov ──────▶ 27 Des (Beranda, Riwayat, Analisis)", c.primaryContainer, c.onPrimaryContainer)
+                DiagramBannerLine("Siklus Kartu Kredit        :  Cetak Tgl 15 ─▶ Tempo Tgl 2 (Tab Cicilan)", c.surfaceLow, c.onSurface)
+            }
+            ManualDiagramKind.WHATSAPP_STATEMENT -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    DiagramMiniTile("Filter Orang", "Pilih Nama", AppIcons.People, c.primary, Modifier.weight(1f))
+                    DiagramMiniTile("Lembar Bank", "PDF & Foto", AppIcons.ExportPdf, c.onSurface, Modifier.weight(1f))
+                    DiagramMiniTile("WhatsApp", "Chat Langsung", AppIcons.Share, c.positive, Modifier.weight(1f))
+                }
+            }
+            ManualDiagramKind.BACKUP_FLOW -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    DiagramMiniTile("Room Lokal", "100% Offline", AppIcons.EWallet, c.primary, Modifier.weight(1f))
+                    DiagramMiniTile("SAF JSON", "Auto 7 Hari", AppIcons.Backup, c.positive, Modifier.weight(1f))
+                    DiagramMiniTile("Biometrik", "Sidik Jari/PIN", AppIcons.Check, c.warning, Modifier.weight(1f))
+                }
+            }
+            ManualDiagramKind.ANDROID_FEATURES -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    DiagramMiniTile("Widget Glance", "Tagihan Dekat", AppIcons.DueDate, c.primary, Modifier.weight(1f))
+                    DiagramMiniTile("Shortcuts", "Tahan Ikon", AppIcons.PayLater, c.warning, Modifier.weight(1f))
+                    DiagramMiniTile("Pengingat", "H-7/H-3/H-1", AppIcons.Bell, c.positive, Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiagramMiniTile(
+    title: String,
+    subtitle: String,
+    iconRes: Int,
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    val c = MoneyTheme.colors
+    Column(
+        modifier = modifier
+            .clip(MoneyRadius.smShape)
+            .background(c.surfaceLow)
+            .border(1.dp, c.outlineVariant, MoneyRadius.smShape)
+            .padding(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        AppIcon(resId = iconRes, tint = tint, modifier = Modifier.size(18.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = c.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.labelSmall,
+            color = c.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun DiagramStatusCard(
+    title: String,
+    body: String,
+    bg: Color,
+    fg: Color,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(MoneyRadius.smShape)
+            .background(bg)
+            .padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(text = title, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = fg, maxLines = 1)
+        Text(text = body, style = MaterialTheme.typography.labelSmall, color = fg.copy(alpha = 0.9f))
+    }
+}
+
+@Composable
+private fun DiagramBannerLine(text: String, bg: Color, fg: Color) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MoneyRadius.smShape)
+            .background(bg)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall.tabular(),
+            fontWeight = FontWeight.SemiBold,
+            color = fg
+        )
+    }
+}
+
+@Composable
+private fun LegendPill(label: String, dotColor: Color) {
+    val c = MoneyTheme.colors
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(dotColor))
+        Text(text = label, style = MaterialTheme.typography.labelSmall.tabular(), color = c.onSurfaceVariant)
+    }
 }
