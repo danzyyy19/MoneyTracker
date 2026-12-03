@@ -30,6 +30,8 @@ import com.danzyyy.moneytracker.domain.CreditPaymentRecord
 import com.danzyyy.moneytracker.domain.CreditPlan
 import com.danzyyy.moneytracker.domain.CreditPlanKind
 import com.danzyyy.moneytracker.domain.DebtRecord
+import com.danzyyy.moneytracker.domain.MoneyCalculator
+import com.danzyyy.moneytracker.domain.PeriodResolver
 import com.danzyyy.moneytracker.domain.QuickActionId
 import com.danzyyy.moneytracker.domain.RecurringBill
 import com.danzyyy.moneytracker.domain.SavingsGoal
@@ -422,7 +424,8 @@ class MoneyRepository(
         title: String,
         dueLabel: String,
         amount: Long,
-        accountId: String
+        accountId: String,
+        paymentFacilityId: String = ""
     ): ActionResult {
         val cleanTitle = title.trim()
         if (cleanTitle.isEmpty()) return ActionResult.Failure("Nama tagihan tidak boleh kosong.")
@@ -437,21 +440,73 @@ class MoneyRepository(
                 dueLabel = dueLabel.trim().ifEmpty { "Bulanan" },
                 amount = amount,
                 accountId = accountId,
-                paid = existing?.paid ?: false
+                paid = existing?.paid ?: false,
+                paymentFacilityId = paymentFacilityId.trim()
             )
         )
         return ActionResult.Success
     }
 
-    suspend fun payRecurringBill(billId: String, overrideAccountId: String? = null): ActionResult {
+    suspend fun payRecurringBill(
+        billId: String,
+        overrideAccountId: String? = null,
+        overrideFacilityId: String? = null,
+        overrideAmount: Long? = null,
+        paidAtMillis: Long = System.currentTimeMillis()
+    ): ActionResult {
         return db.withTransaction {
             val bill = db.recurringBillDao().getById(billId)
                 ?: return@withTransaction ActionResult.Failure("Tagihan tidak ditemukan.")
             if (bill.paid) return@withTransaction ActionResult.Failure("Tagihan sudah lunas.")
+
+            val finalAmount = (overrideAmount ?: bill.amount).coerceAtLeast(0L)
+            if (finalAmount <= 0L) {
+                return@withTransaction ActionResult.Failure("Nominal tagihan bulan ini harus lebih dari 0.")
+            }
+
+            // Prioritas pembayar: overrideFacilityId -> bill.paymentFacilityId (jika overrideAccountId kosong) -> Rekening Kas
+            val targetFacilityId = when {
+                !overrideFacilityId.isNullOrBlank() -> overrideFacilityId.trim()
+                !overrideAccountId.isNullOrBlank() -> ""
+                else -> bill.paymentFacilityId.trim()
+            }
+
+            if (targetFacilityId.isNotEmpty()) {
+                val facility = db.creditFacilityDao().getById(targetFacilityId)
+                    ?: return@withTransaction ActionResult.Failure("Kartu Kredit / PayLater pembayar tidak ditemukan.")
+                val paidDate = MoneyCalculator.toLocalDate(paidAtMillis)
+                val targetYm = PeriodResolver.resolveStatementYearMonthForDate(facility.statementDay, paidDate)
+                val cycleLabel = CreditCalculator.formatYearMonthLabel(targetYm.toString())
+
+                db.recurringBillDao().markPaidWithAmount(billId, true, finalAmount)
+                db.creditPlanDao().upsert(
+                    CreditPlanEntity(
+                        id = "plan_bill_${UUID.randomUUID().toString().take(8)}",
+                        facilityId = facility.id,
+                        kind = CreditPlanKind.BELANJA_RETAIL.name,
+                        title = "${bill.title} ($cycleLabel)",
+                        principalAmount = finalAmount,
+                        tenorMonths = 1,
+                        interestRateMonthlyPct = 0.0,
+                        adminFee = 0L,
+                        adminFeeMode = AdminFeeMode.FIRST_BILL.name,
+                        startYearMonth = targetYm.toString(),
+                        createdAtMillis = System.currentTimeMillis(),
+                        responsiblePerson = "",
+                        isPreExisting = false,
+                        startingInstallmentNumber = 1,
+                        purchaseDateMillis = paidAtMillis,
+                        note = "Tagihan rutin otomatis via ${facility.name}",
+                        fixedMonthlyAmount = finalAmount
+                    )
+                )
+                return@withTransaction ActionResult.Success
+            }
+
             val payAccId = overrideAccountId?.takeIf { it.isNotBlank() } ?: bill.accountId
             val acc = db.accountDao().getById(payAccId)
                 ?: return@withTransaction ActionResult.Failure("Pilih rekening pembayar yang valid.")
-            if (acc.balance < bill.amount) {
+            if (acc.balance < finalAmount) {
                 return@withTransaction ActionResult.Failure("Saldo ${acc.shortName} tidak mencukupi.")
             }
 
@@ -459,19 +514,19 @@ class MoneyRepository(
                 !it.isIncome && (it.iconKey == CategoryIconKey.TAGIHAN.name || it.name.contains("tagih", ignoreCase = true))
             }
 
-            db.recurringBillDao().setPaid(billId, true)
-            db.accountDao().adjustBalance(acc.id, -bill.amount)
+            db.recurringBillDao().markPaidWithAmount(billId, true, finalAmount)
+            db.accountDao().adjustBalance(acc.id, -finalAmount)
             db.transactionDao().insert(
                 TransactionEntity(
                     type = TxType.EXPENSE.name,
-                    amount = bill.amount,
+                    amount = finalAmount,
                     categoryId = matchedCat?.id ?: "cat_tagihan",
                     categoryName = matchedCat?.name ?: "Tagihan",
                     iconKey = matchedCat?.iconKey ?: CategoryIconKey.TAGIHAN.name,
                     accountId = acc.id,
                     toAccountId = null,
                     title = bill.title,
-                    occurredAtMillis = System.currentTimeMillis()
+                    occurredAtMillis = paidAtMillis
                 )
             )
             ActionResult.Success
@@ -604,14 +659,18 @@ class MoneyRepository(
         responsiblePerson: String = "",
         disburseToAccountId: String? = null,
         isPreExisting: Boolean = false,
-        startingInstallmentNumber: Int = 1
+        startingInstallmentNumber: Int = 1,
+        purchaseDateMillis: Long = 0L,
+        note: String = "",
+        fixedMonthlyAmount: Long = 0L
     ): ActionResult {
         val cleanTitle = title.trim()
-        if (cleanTitle.isEmpty()) return ActionResult.Failure("Nama barang atau pinjaman wajib diisi.")
+        if (cleanTitle.isEmpty()) return ActionResult.Failure("Nama transaksi, barang, atau pinjaman wajib diisi.")
         if (principalAmount <= 0L) return ActionResult.Failure("Nominal harus lebih dari 0.")
-        if (tenorMonths !in 1..120) return ActionResult.Failure("Tenor harus antara 1 sampai 120 bulan.")
-        if (startingInstallmentNumber !in 1..tenorMonths) {
-            return ActionResult.Failure("Cicilan ke- harus antara 1 sampai $tenorMonths.")
+        val safeTenor = if (kind == CreditPlanKind.BELANJA_RETAIL) 1 else tenorMonths
+        if (safeTenor !in 1..120) return ActionResult.Failure("Tenor harus antara 1 sampai 120 bulan.")
+        if (startingInstallmentNumber !in 1..safeTenor) {
+            return ActionResult.Failure("Cicilan ke- harus antara 1 sampai $safeTenor.")
         }
         val facility = db.creditFacilityDao().getById(facilityId)
             ?: return ActionResult.Failure("Pilih kartu kredit atau PayLater terlebih dahulu.")
@@ -620,7 +679,9 @@ class MoneyRepository(
             val existing = existingId?.let { db.creditPlanDao().getById(it) }
             val id = existingId ?: "plan_${UUID.randomUUID().toString().take(8)}"
             val now = System.currentTimeMillis()
-            val safeStartNum = if (isPreExisting) startingInstallmentNumber.coerceIn(1, tenorMonths) else 1
+            val safePreExisting = if (kind == CreditPlanKind.BELANJA_RETAIL) false else isPreExisting
+            val safeStartNum = if (safePreExisting) startingInstallmentNumber.coerceIn(1, safeTenor) else 1
+            val finalPurchaseMillis = if (purchaseDateMillis > 0L) purchaseDateMillis else (existing?.purchaseDateMillis ?: now)
 
             db.creditPlanDao().upsert(
                 CreditPlanEntity(
@@ -629,20 +690,23 @@ class MoneyRepository(
                     kind = kind.name,
                     title = cleanTitle,
                     principalAmount = principalAmount,
-                    tenorMonths = tenorMonths,
-                    interestRateMonthlyPct = if (isPreExisting) 0.0 else interestRateMonthlyPct.coerceAtLeast(0.0),
-                    adminFee = if (isPreExisting) 0L else adminFee.coerceAtLeast(0L),
+                    tenorMonths = safeTenor,
+                    interestRateMonthlyPct = if (safePreExisting || kind == CreditPlanKind.BELANJA_RETAIL) 0.0 else interestRateMonthlyPct.coerceAtLeast(0.0),
+                    adminFee = if (safePreExisting || kind == CreditPlanKind.BELANJA_RETAIL) 0L else adminFee.coerceAtLeast(0L),
                     adminFeeMode = adminFeeMode.name,
                     startYearMonth = startYearMonth.trim(),
                     createdAtMillis = existing?.createdAtMillis ?: now,
                     responsiblePerson = responsiblePerson.trim(),
-                    isPreExisting = isPreExisting,
-                    startingInstallmentNumber = safeStartNum
+                    isPreExisting = safePreExisting,
+                    startingInstallmentNumber = safeStartNum,
+                    purchaseDateMillis = finalPurchaseMillis,
+                    note = note.trim(),
+                    fixedMonthlyAmount = fixedMonthlyAmount.coerceAtLeast(0L)
                 )
             )
 
             // Cicilan yang sudah berjalan sebelum pakai aplikasi TIDAK membuat transaksi dan tidak mengubah saldo.
-            if (!isPreExisting && existing == null && kind == CreditPlanKind.LOAN_ON_APP && !disburseToAccountId.isNullOrBlank()) {
+            if (!safePreExisting && existing == null && kind == CreditPlanKind.LOAN_ON_APP && !disburseToAccountId.isNullOrBlank()) {
                 val targetAcc = db.accountDao().getById(disburseToAccountId)
                 if (targetAcc != null) {
                     val netCash = if (adminFeeMode == AdminFeeMode.DEDUCT_DISBURSEMENT) {
@@ -665,7 +729,7 @@ class MoneyRepository(
                                 accountId = targetAcc.id,
                                 toAccountId = null,
                                 title = "Cair Loan (${facility.name}): $cleanTitle",
-                                occurredAtMillis = now
+                                occurredAtMillis = finalPurchaseMillis
                             )
                         )
                     }
@@ -695,7 +759,10 @@ class MoneyRepository(
                 createdAtMillis = plan.createdAtMillis,
                 responsiblePerson = plan.responsiblePerson,
                 isPreExisting = plan.isPreExisting,
-                startingInstallmentNumber = plan.safeStartInstallment
+                startingInstallmentNumber = plan.safeStartInstallment,
+                purchaseDateMillis = plan.purchaseDateMillis,
+                note = plan.note,
+                fixedMonthlyAmount = plan.fixedMonthlyAmount
             )
         )
     }
@@ -855,7 +922,7 @@ class MoneyRepository(
             )
             db.recurringBillDao().upsertAll(
                 payload.bills.map {
-                    RecurringBillEntity(it.id, it.title, it.dueLabel, it.amount, it.accountId, it.paid)
+                    RecurringBillEntity(it.id, it.title, it.dueLabel, it.amount, it.accountId, it.paid, it.paymentFacilityId)
                 }
             )
             db.debtDao().upsertAll(
@@ -881,7 +948,8 @@ class MoneyRepository(
                         it.id, it.facilityId, it.kind.name, it.title,
                         it.principalAmount, it.tenorMonths, it.interestRateMonthlyPct,
                         it.adminFee, it.adminFeeMode.name, it.startYearMonth, it.createdAtMillis,
-                        it.responsiblePerson, it.isPreExisting, it.safeStartInstallment
+                        it.responsiblePerson, it.isPreExisting, it.safeStartInstallment,
+                        it.purchaseDateMillis, it.note, it.fixedMonthlyAmount
                     )
                 }
             )

@@ -137,6 +137,9 @@ interface RecurringBillDao {
     @Query("UPDATE recurring_bills SET paid = :paid WHERE id = :id")
     suspend fun setPaid(id: String, paid: Boolean)
 
+    @Query("UPDATE recurring_bills SET paid = :paid, amount = :amount WHERE id = :id")
+    suspend fun markPaidWithAmount(id: String, paid: Boolean, amount: Long)
+
     @Query("UPDATE recurring_bills SET paid = 0")
     suspend fun resetAllPaid()
 

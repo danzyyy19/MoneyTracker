@@ -44,7 +44,7 @@ object CreditCalculator {
         targetYm: YearMonth
     ): PlanInstallmentDue? {
         val startYm = parseYearMonth(plan.startYearMonth)
-        val safeTenor = plan.tenorMonths.coerceIn(1, 120)
+        val safeTenor = plan.effectiveTenorMonths
         val startInstallment = plan.startingInstallmentNumber.coerceIn(1, safeTenor)
         val scheduledCount = (safeTenor - startInstallment + 1).coerceAtLeast(1)
         val monthIdx = ChronoUnit.MONTHS.between(startYm, targetYm).toInt()
@@ -54,13 +54,14 @@ object CreditCalculator {
         val principalRemainder = plan.principalAmount % scheduledCount
         val principalPart = if (monthIdx == 0) basePrincipal + principalRemainder else basePrincipal
 
-        val interestPart = if (plan.isPreExisting || plan.interestRateMonthlyPct <= 0.0) {
-            0L
-        } else {
-            (plan.principalAmount.toDouble() * (plan.interestRateMonthlyPct / 100.0)).roundToLong()
+        val interestPart = when {
+            plan.kind == CreditPlanKind.BELANJA_RETAIL -> 0L
+            plan.fixedMonthlyAmount > 0L -> (plan.fixedMonthlyAmount - principalPart).coerceAtLeast(0L)
+            plan.isPreExisting || plan.interestRateMonthlyPct <= 0.0 -> 0L
+            else -> (plan.principalAmount.toDouble() * (plan.interestRateMonthlyPct / 100.0)).roundToLong()
         }
 
-        val adminPart = if (plan.isPreExisting) {
+        val adminPart = if (plan.isPreExisting || plan.kind == CreditPlanKind.BELANJA_RETAIL) {
             0L
         } else {
             when (plan.adminFeeMode) {
@@ -82,6 +83,85 @@ object CreditCalculator {
             interestPart = interestPart,
             adminPart = adminPart
         )
+    }
+
+    /**
+     * Menghitung persentase bunga flat per bulan (%) otomatis dari nominal angsuran per bulan yang diketahui.
+     * Contoh: Pokok Rp 2.000.000, Tenor 6 bln, Angsuran Rp 412.365 -> 3.95 (% per bulan).
+     */
+    fun calculateMonthlyInterestPctFromInstallment(
+        principalAmount: Long,
+        tenorMonths: Int,
+        monthlyInstallment: Long
+    ): Double {
+        if (principalAmount <= 0L || tenorMonths !in 1..120 || monthlyInstallment <= 0L) return 0.0
+        val principalPerMonth = principalAmount.toDouble() / tenorMonths.toDouble()
+        val interestPerMonth = (monthlyInstallment.toDouble() - principalPerMonth).coerceAtLeast(0.0)
+        val rawPct = (interestPerMonth / principalAmount.toDouble()) * 100.0
+        return (rawPct * 100.0).roundToLong() / 100.0
+    }
+
+    /**
+     * Membangun jadwal lengkap ke-1 sampai ke-N untuk layar Detail Cicilan.
+     */
+    fun buildPlanScheduleRows(
+        plan: CreditPlan,
+        facility: CreditFacility?,
+        viewedYm: YearMonth,
+        facilitySettledForViewedMonth: Boolean = false
+    ): List<CreditPlanScheduleRow> {
+        val safeTenor = plan.effectiveTenorMonths
+        val startInstallment = plan.startingInstallmentNumber.coerceIn(1, safeTenor)
+        val startYm = parseYearMonth(plan.startYearMonth)
+        val rows = ArrayList<CreditPlanScheduleRow>(safeTenor)
+
+        for (instNum in 1..safeTenor) {
+            val offsetFromStart = instNum - startInstallment
+            val monthYm = startYm.plusMonths(offsetFromStart.toLong())
+            val dueDate = facility?.let { PeriodResolver.resolveCardBillingCycle(it, monthYm).dueDate }
+            if (instNum < startInstallment) {
+                val estAmt = if (plan.fixedMonthlyAmount > 0L) {
+                    plan.fixedMonthlyAmount
+                } else {
+                    computeInstallmentForMonth(plan, startYm)?.totalDue ?: 0L
+                }
+                rows.add(
+                    CreditPlanScheduleRow(
+                        installmentNumber = instNum,
+                        tenorMonths = safeTenor,
+                        yearMonth = monthYm,
+                        dueDate = dueDate,
+                        principalPart = estAmt,
+                        interestPart = 0L,
+                        adminPart = 0L,
+                        totalDue = estAmt,
+                        status = CreditPlanScheduleStatus.PAID_PRE_APP
+                    )
+                )
+            } else {
+                val due = computeInstallmentForMonth(plan, monthYm)
+                val status = when {
+                    monthYm.isBefore(viewedYm) -> CreditPlanScheduleStatus.PAID_THIS_CYCLE
+                    monthYm == viewedYm && facilitySettledForViewedMonth -> CreditPlanScheduleStatus.PAID_THIS_CYCLE
+                    monthYm == viewedYm -> CreditPlanScheduleStatus.DUE_CURRENT
+                    else -> CreditPlanScheduleStatus.UPCOMING
+                }
+                rows.add(
+                    CreditPlanScheduleRow(
+                        installmentNumber = instNum,
+                        tenorMonths = safeTenor,
+                        yearMonth = monthYm,
+                        dueDate = dueDate,
+                        principalPart = due?.principalPart ?: 0L,
+                        interestPart = due?.interestPart ?: 0L,
+                        adminPart = due?.adminPart ?: 0L,
+                        totalDue = due?.totalDue ?: 0L,
+                        status = status
+                    )
+                )
+            }
+        }
+        return rows
     }
 
     /**
@@ -250,7 +330,7 @@ object CreditCalculator {
         facilitySettledForViewedMonth: Boolean = false
     ): PlanProgressInfo {
         val startYm = parseYearMonth(plan.startYearMonth)
-        val safeTenor = plan.tenorMonths.coerceIn(1, 120)
+        val safeTenor = plan.effectiveTenorMonths
         val startInstallment = plan.startingInstallmentNumber.coerceIn(1, safeTenor)
         val scheduledCount = (safeTenor - startInstallment + 1).coerceAtLeast(1)
         val endYm = startYm.plusMonths((scheduledCount - 1).toLong())

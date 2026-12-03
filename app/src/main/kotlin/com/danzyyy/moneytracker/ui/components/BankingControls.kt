@@ -322,11 +322,15 @@ fun PlanKindBadge(
     modifier: Modifier = Modifier
 ) {
     val c = MoneyTheme.colors
-    val isLoan = kind == CreditPlanKind.LOAN_ON_APP
+    val (label, bg, fg) = when (kind) {
+        CreditPlanKind.LOAN_ON_APP -> Triple("Pinjaman", c.badgeLoanBg, c.badgeLoanFg)
+        CreditPlanKind.CICILAN_BARANG -> Triple("Cicilan", c.badgeGoodsBg, c.badgeGoodsFg)
+        CreditPlanKind.BELANJA_RETAIL -> Triple("Bayar 1x", c.primaryContainer, c.onPrimaryContainer)
+    }
     StatusPill(
-        text = if (isLoan) "Pinjaman" else "Barang",
-        containerColor = if (isLoan) c.badgeLoanBg else c.badgeGoodsBg,
-        contentColor = if (isLoan) c.badgeLoanFg else c.badgeGoodsFg,
+        text = label,
+        containerColor = bg,
+        contentColor = fg,
         modifier = modifier
     )
 }

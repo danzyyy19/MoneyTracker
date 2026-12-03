@@ -102,10 +102,23 @@ internal fun FacilityDetailSheet(
         planProgressList
             .filter { !it.isCompleted }
             .sortedWith(
-                compareBy<PlanProgressInfo> { it.isUpcoming }
+                compareBy<PlanProgressInfo> { it.plan.kind == com.danzyyy.moneytracker.domain.CreditPlanKind.BELANJA_RETAIL }
+                    .thenBy { it.isUpcoming }
                     .thenBy { it.remainingInstallmentsCount }
                     .thenByDescending { it.remainingTotalAmount }
             )
+    }
+    val runningInstallments = remember(runningPlans) {
+        runningPlans.filter {
+            it.plan.kind != com.danzyyy.moneytracker.domain.CreditPlanKind.BELANJA_RETAIL &&
+                it.totalTenorMonths > 1
+        }
+    }
+    val runningOneTime = remember(runningPlans) {
+        runningPlans.filter {
+            it.plan.kind == com.danzyyy.moneytracker.domain.CreditPlanKind.BELANJA_RETAIL ||
+                it.totalTenorMonths <= 1
+        }
     }
     val completedPlans = remember(planProgressList) {
         planProgressList
@@ -116,6 +129,9 @@ internal fun FacilityDetailSheet(
         state.creditPayments
             .filter { it.facilityId == facility.id }
             .sortedByDescending { it.paidAtMillis }
+    }
+    val billingCycle = remember(facility, viewedYm) {
+        com.danzyyy.moneytracker.domain.PeriodResolver.resolveCardBillingCycle(facility, viewedYm)
     }
     val totalRemainingDebt = remember(runningPlans) {
         runningPlans.sumOf { it.remainingTotalAmount }
@@ -131,14 +147,8 @@ internal fun FacilityDetailSheet(
 
     var selectedTab by remember(facilityId) { mutableIntStateOf(0) }
 
-    val openEditPlan: (CreditPlan) -> Unit = { plan ->
-        onOpenSheet(
-            ActiveSheet.AddOrEditCreditPlan(
-                defaultFacilityId = plan.facilityId,
-                defaultKind = plan.kind,
-                editing = plan
-            )
-        )
+    val openPlanDetail: (CreditPlan) -> Unit = { plan ->
+        onOpenSheet(ActiveSheet.CreditPlanDetail(planId = plan.id))
     }
 
     SheetHeader(
@@ -266,6 +276,7 @@ internal fun FacilityDetailSheet(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                DetailHeroPill("Periode ${billingCycle.rangeLabel}")
                 DetailHeroPill("Cetak Tgl ${facility.statementDay}")
                 DetailHeroPill("Tempo ${CreditCalculator.formatShortDate(statement.dueDate)}")
                 DetailHeroPill(
@@ -402,8 +413,8 @@ internal fun FacilityDetailSheet(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(8.dp))
-                                        .clickable { openEditPlan(due.plan) }
-                                        .padding(vertical = 4.dp),
+                                        .clickable { openPlanDetail(due.plan) }
+                                        .padding(vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
@@ -423,7 +434,11 @@ internal fun FacilityDetailSheet(
                                             PlanKindBadge(kind = due.plan.kind)
                                             Text(
                                                 text = buildString {
-                                                    append("Bln ${due.installmentNumber}/${due.tenorMonths}")
+                                                    if (due.plan.kind == com.danzyyy.moneytracker.domain.CreditPlanKind.BELANJA_RETAIL) {
+                                                        append("Bayar 1x")
+                                                    } else {
+                                                        append("Ke-${due.installmentNumber}/${due.tenorMonths}")
+                                                    }
                                                     if (due.plan.responsiblePerson.isNotBlank()) {
                                                         append(" · ${due.plan.responsiblePerson}")
                                                     }
@@ -439,15 +454,19 @@ internal fun FacilityDetailSheet(
                                     }
                                     Column(
                                         horizontalAlignment = Alignment.End,
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
                                         Text(
                                             text = MoneyCalculator.formatMoney(due.totalDue, sym, masked = masked),
                                             style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Bold),
                                             color = c.onSurface
                                         )
+                                        Text(
+                                            text = "Detail",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = c.primary
+                                        )
                                     }
-                                    DeleteIconPill(onClick = { onDeleteCreditPlan(due.plan) })
                                 }
                             }
                         }
@@ -524,7 +543,7 @@ internal fun FacilityDetailSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Cicilan Berjalan (${runningPlans.size})",
+                            text = "Item Aktif (${runningPlans.size})",
                             style = MaterialTheme.typography.titleSmall,
                             color = c.onSurface
                         )
@@ -536,17 +555,43 @@ internal fun FacilityDetailSheet(
                     }
                     Spacer(Modifier.height(10.dp))
                     if (runningPlans.isEmpty()) {
-                        EmptyTabNotice("Belum ada cicilan yang sedang berjalan di kartu ini")
+                        EmptyTabNotice("Belum ada cicilan atau tagihan yang sedang berjalan di kartu ini")
                     } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            runningPlans.forEach { info ->
-                                CreditPlanProgressRow(
-                                    info = info,
-                                    currencySymbol = sym,
-                                    masked = masked,
-                                    onEdit = { openEditPlan(info.plan) },
-                                    onDelete = { onDeleteCreditPlan(info.plan) }
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (runningInstallments.isNotEmpty()) {
+                                Text(
+                                    text = "Cicilan Multi-Bulan (${runningInstallments.size})",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = c.onSurfaceVariant
                                 )
+                                runningInstallments.forEach { info ->
+                                    CreditPlanProgressRow(
+                                        info = info,
+                                        currencySymbol = sym,
+                                        masked = masked,
+                                        onClick = { openPlanDetail(info.plan) }
+                                    )
+                                }
+                            }
+                            if (runningOneTime.isNotEmpty()) {
+                                if (runningInstallments.isNotEmpty()) {
+                                    Spacer(Modifier.height(2.dp))
+                                }
+                                Text(
+                                    text = "Tagihan & Belanja 1x (${runningOneTime.size})",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = c.onSurfaceVariant
+                                )
+                                runningOneTime.forEach { info ->
+                                    CreditPlanProgressRow(
+                                        info = info,
+                                        currencySymbol = sym,
+                                        masked = masked,
+                                        onClick = { openPlanDetail(info.plan) }
+                                    )
+                                }
                             }
                         }
                     }
@@ -568,8 +613,7 @@ internal fun FacilityDetailSheet(
                                     info = info,
                                     currencySymbol = sym,
                                     masked = masked,
-                                    onEdit = { openEditPlan(info.plan) },
-                                    onDelete = { onDeleteCreditPlan(info.plan) }
+                                    onClick = { openPlanDetail(info.plan) }
                                 )
                             }
                         }
@@ -701,24 +745,46 @@ private fun CreditPlanProgressRow(
     info: PlanProgressInfo,
     currencySymbol: String,
     masked: Boolean,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit
+    onClick: () -> Unit
 ) {
     val c = MoneyTheme.colors
     val plan = info.plan
+    val isOneTime = plan.kind == com.danzyyy.moneytracker.domain.CreditPlanKind.BELANJA_RETAIL || info.totalTenorMonths <= 1
+    val progressPct = (info.progressRatio * 100f).toInt()
+    val pillText = when {
+        info.isCompleted -> "Lunas"
+        isOneTime -> "1x"
+        else -> "${info.completedInstallmentsCount}/${info.totalTenorMonths}"
+    }
+    val pillBg = when {
+        info.isCompleted -> c.incomeContainer
+        isOneTime -> c.warningContainer
+        else -> c.primaryContainer
+    }
+    val pillFg = when {
+        info.isCompleted -> c.onIncomeContainer
+        isOneTime -> c.onWarningContainer
+        else -> c.onPrimaryContainer
+    }
+    val dateLabel = if (plan.purchaseDateMillis > 0L) {
+        "Tgl ${CreditCalculator.formatShortDate(MoneyCalculator.toLocalDate(plan.purchaseDateMillis))}"
+    } else {
+        null
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(c.surfaceLow)
             .border(1.dp, c.outlineVariant, RoundedCornerShape(12.dp))
-            .clickable(onClick = onEdit)
+            .clickable(onClick = onClick)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -742,10 +808,17 @@ private fun CreditPlanProgressRow(
                         )
                     }
                     Text(
-                        text = when {
-                            info.isCompleted -> "Lunas ${info.totalTenorMonths}/${info.totalTenorMonths}"
-                            info.isUpcoming -> "Mulai ${CreditCalculator.formatYearMonthLabel(plan.startYearMonth)}"
-                            else -> "Bln ${info.currentInstallmentIndex}/${info.totalTenorMonths} · Sisa ${info.remainingInstallmentsCount} bln"
+                        text = buildString {
+                            if (dateLabel != null) {
+                                append(dateLabel)
+                                append(" · ")
+                            }
+                            when {
+                                info.isCompleted -> append("Selesai ${info.totalTenorMonths}/${info.totalTenorMonths}")
+                                isOneTime -> append("Tagihan ${CreditCalculator.formatYearMonthLabel(plan.startYearMonth)}")
+                                info.isUpcoming -> append("$progressPct% · Tagihan ${CreditCalculator.formatYearMonthLabel(plan.startYearMonth)}")
+                                else -> append("$progressPct% · Sisa ${info.remainingInstallmentsCount} bln")
+                            }
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = c.onSurfaceVariant,
@@ -754,13 +827,19 @@ private fun CreditPlanProgressRow(
                     )
                 }
             }
-            DeleteIconPill(onClick = onDelete)
+            StatusPill(
+                text = pillText,
+                containerColor = pillBg,
+                contentColor = pillFg
+            )
         }
 
-        FlatProgressTrack(
-            progress = info.progressRatio,
-            fillColor = if (info.isCompleted) c.income else c.primary
-        )
+        if (!isOneTime || info.isCompleted) {
+            FlatProgressTrack(
+                progress = info.progressRatio,
+                fillColor = if (info.isCompleted) c.income else c.primary
+            )
+        }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -768,10 +847,10 @@ private fun CreditPlanProgressRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = if (info.isCompleted) {
-                    "Pokok ${MoneyCalculator.formatMoney(plan.principalAmount, currencySymbol, masked = masked)}"
-                } else {
-                    "Angsuran ${MoneyCalculator.formatMoney(info.nextInstallmentAmount, currencySymbol, masked = masked)}/bln"
+                text = when {
+                    info.isCompleted -> "Pokok ${MoneyCalculator.formatMoney(plan.principalAmount, currencySymbol, masked = masked)}"
+                    isOneTime -> "Sekali bayar ${MoneyCalculator.formatMoney(info.nextInstallmentAmount, currencySymbol, masked = masked)}"
+                    else -> "Angsuran ${MoneyCalculator.formatMoney(info.nextInstallmentAmount, currencySymbol, masked = masked)}/bln"
                 },
                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                 color = c.onSurfaceVariant

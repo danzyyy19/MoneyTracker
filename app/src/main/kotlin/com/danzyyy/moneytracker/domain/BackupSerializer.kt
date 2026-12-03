@@ -101,7 +101,8 @@ object BackupSerializer {
                 .append("\"dueLabel\":").append(quote(b.dueLabel)).append(",")
                 .append("\"amount\":").append(b.amount).append(",")
                 .append("\"accountId\":").append(quote(b.accountId)).append(",")
-                .append("\"paid\":").append(b.paid)
+                .append("\"paid\":").append(b.paid).append(",")
+                .append("\"paymentFacilityId\":").append(quote(b.paymentFacilityId))
                 .append("}")
         }
         sb.append(if (payload.bills.isEmpty()) "],\n" else "\n  ],\n")
@@ -157,7 +158,10 @@ object BackupSerializer {
                 .append("\"createdAtMillis\":").append(p.createdAtMillis).append(",")
                 .append("\"responsiblePerson\":").append(quote(p.responsiblePerson)).append(",")
                 .append("\"isPreExisting\":").append(p.isPreExisting).append(",")
-                .append("\"startingInstallmentNumber\":").append(p.safeStartInstallment)
+                .append("\"startingInstallmentNumber\":").append(p.safeStartInstallment).append(",")
+                .append("\"purchaseDateMillis\":").append(p.purchaseDateMillis).append(",")
+                .append("\"note\":").append(quote(p.note)).append(",")
+                .append("\"fixedMonthlyAmount\":").append(p.fixedMonthlyAmount)
                 .append("}")
         }
         sb.append(if (payload.creditPlans.isEmpty()) "],\n" else "\n  ],\n")
@@ -273,7 +277,8 @@ object BackupSerializer {
                     dueLabel = m.str("dueLabel"),
                     amount = m.lng("amount"),
                     accountId = m.str("accountId"),
-                    paid = m.bool("paid")
+                    paid = m.bool("paid"),
+                    paymentFacilityId = m.str("paymentFacilityId")
                 )
             }.filter { it.id.isNotEmpty() },
             debts = root.objList("debts").map { m ->
@@ -318,7 +323,10 @@ object BackupSerializer {
                     responsiblePerson = m.str("responsiblePerson"),
                     isPreExisting = m.bool("isPreExisting", false),
                     startingInstallmentNumber = m.int("startingInstallmentNumber", 1)
-                        .coerceIn(1, m.int("tenorMonths", 1).coerceIn(1, 120))
+                        .coerceIn(1, m.int("tenorMonths", 1).coerceIn(1, 120)),
+                    purchaseDateMillis = m.lng("purchaseDateMillis"),
+                    note = m.str("note"),
+                    fixedMonthlyAmount = m.lng("fixedMonthlyAmount")
                 )
             }.filter { it.id.isNotEmpty() },
             creditPayments = root.objList("creditPayments").map { m ->

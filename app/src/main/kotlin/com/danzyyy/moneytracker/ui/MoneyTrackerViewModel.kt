@@ -115,6 +115,9 @@ data class CreditPlanSaveRequest(
     val disburseToAccountId: String? = null,
     val isPreExisting: Boolean = false,
     val startingInstallmentNumber: Int = 1,
+    val purchaseDateMillis: Long = 0L,
+    val note: String = "",
+    val fixedMonthlyAmount: Long = 0L,
     val keepSheetOpen: Boolean = false
 )
 
@@ -139,6 +142,7 @@ sealed interface ActiveSheet {
     data object DueAlerts : ActiveSheet
     data object RecurringBills : ActiveSheet
     data class AddOrEditBill(val editing: RecurringBill? = null) : ActiveSheet
+    data class PayRecurringBill(val bill: RecurringBill) : ActiveSheet
     data object Debts : ActiveSheet
     data class AddOrEditDebt(val editing: DebtRecord? = null) : ActiveSheet
     data class PayDebtInstallment(val debt: DebtRecord) : ActiveSheet
@@ -148,6 +152,7 @@ sealed interface ActiveSheet {
         val defaultKind: CreditFacilityKind = CreditFacilityKind.CREDIT_CARD
     ) : ActiveSheet
     data class FacilityDetail(val facilityId: String) : ActiveSheet
+    data class CreditPlanDetail(val planId: String) : ActiveSheet
     data class AddOrEditCreditPlan(
         val defaultFacilityId: String? = null,
         val defaultKind: CreditPlanKind = CreditPlanKind.CICILAN_BARANG,
@@ -1113,9 +1118,16 @@ class MoneyTrackerViewModel(
     }
 
     // ---------- RECURRING BILLS ----------
-    fun saveBill(existingId: String?, title: String, dueLabel: String, amount: Long, accountId: String) {
+    fun saveBill(
+        existingId: String?,
+        title: String,
+        dueLabel: String,
+        amount: Long,
+        accountId: String,
+        paymentFacilityId: String = ""
+    ) {
         viewModelScope.launch {
-            when (val res = repository.saveBill(existingId, title, dueLabel, amount, accountId)) {
+            when (val res = repository.saveBill(existingId, title, dueLabel, amount, accountId, paymentFacilityId)) {
                 is ActionResult.Success -> {
                     openSheet(ActiveSheet.RecurringBills)
                     postNotification(NotifyKind.SUCCESS, "Tagihan Tersimpan", "Tagihan \"${title.trim()}\" berhasil disimpan.")
@@ -1125,11 +1137,37 @@ class MoneyTrackerViewModel(
         }
     }
 
-    fun payBill(bill: RecurringBill, overrideAccountId: String?) {
+    fun payBill(
+        bill: RecurringBill,
+        overrideAccountId: String? = null,
+        overrideFacilityId: String? = null,
+        overrideAmount: Long? = null,
+        paidAtMillis: Long = System.currentTimeMillis()
+    ) {
         viewModelScope.launch {
-            when (val res = repository.payRecurringBill(bill.id, overrideAccountId)) {
+            when (
+                val res = repository.payRecurringBill(
+                    billId = bill.id,
+                    overrideAccountId = overrideAccountId,
+                    overrideFacilityId = overrideFacilityId,
+                    overrideAmount = overrideAmount,
+                    paidAtMillis = paidAtMillis
+                )
+            ) {
                 is ActionResult.Success -> {
-                    postNotification(NotifyKind.SUCCESS, "Tagihan Dibayar", "${bill.title} berhasil dilunasi.")
+                    if (uiState.value.activeSheet is ActiveSheet.PayRecurringBill) {
+                        openSheet(ActiveSheet.RecurringBills)
+                    }
+                    val sym = uiState.value.currencySymbol
+                    val paidAmt = overrideAmount ?: bill.amount
+                    val facName = overrideFacilityId?.takeIf { it.isNotBlank() }
+                        ?.let { fid -> uiState.value.facilitiesById[fid]?.name }
+                    val msg = if (facName != null) {
+                        "${bill.title} (${MoneyCalculator.formatMoney(paidAmt, sym)}) masuk tagihan $facName."
+                    } else {
+                        "${bill.title} (${MoneyCalculator.formatMoney(paidAmt, sym)}) berhasil dilunasi."
+                    }
+                    postNotification(NotifyKind.SUCCESS, "Tagihan Dibayar", msg)
                 }
                 is ActionResult.Failure -> postNotification(NotifyKind.ERROR, "Pembayaran Gagal", res.message)
             }
@@ -1242,12 +1280,22 @@ class MoneyTrackerViewModel(
                     responsiblePerson = request.responsiblePerson,
                     disburseToAccountId = request.disburseToAccountId,
                     isPreExisting = request.isPreExisting,
-                    startingInstallmentNumber = request.startingInstallmentNumber
+                    startingInstallmentNumber = request.startingInstallmentNumber,
+                    purchaseDateMillis = request.purchaseDateMillis,
+                    note = request.note,
+                    fixedMonthlyAmount = request.fixedMonthlyAmount
                 )
             ) {
                 is ActionResult.Success -> {
                     if (!request.keepSheetOpen) {
                         closeSheet()
+                    }
+                    // Otomatis arahkan tampilan bulan di tab Cicilan jika tanggal/siklus item baru berbeda
+                    runCatching { YearMonth.parse(request.startYearMonth) }.getOrNull()?.let { targetYm ->
+                        val offset = PeriodResolver.cardBillingOffsetForMonth(LocalDate.now(), targetYm)
+                        if (localState.value.activeTab == MainTab.CICILAN && request.existingId == null && offset in -24..24) {
+                            localState.value = localState.value.copy(creditMonthOffset = offset)
+                        }
                     }
                     postNotification(
                         NotifyKind.SUCCESS,

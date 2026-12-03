@@ -150,6 +150,33 @@ object PeriodResolver {
     }
 
     /**
+     * Bulan tagihan kartu tempat suatu tanggal transaksi/pembelian jatuh berdasarkan tanggal cetak (cut-off).
+     * Aturan standar kartu kredit bank Indonesia:
+     * - Jika tanggal transaksi <= tanggal cetak -> masuk tagihan bulan berjalan.
+     * - Jika tanggal transaksi > tanggal cetak -> masuk tagihan bulan berikutnya.
+     */
+    fun resolveStatementYearMonthForDate(
+        statementDay: Int,
+        transactionDate: LocalDate
+    ): YearMonth {
+        val safeDay = statementDay.coerceIn(1, 28)
+        val ym = YearMonth.from(transactionDate)
+        val cutOffDay = minOf(safeDay, ym.lengthOfMonth())
+        return if (transactionDate.dayOfMonth <= cutOffDay) ym else ym.plusMonths(1)
+    }
+
+    /**
+     * Memetakan tanggal transaksi/beli ke siklus tagihan penuh milik [facility].
+     */
+    fun resolveBillingCycleForTransactionDate(
+        facility: CreditFacility,
+        transactionDate: LocalDate
+    ): CardBillingCycle {
+        val ym = resolveStatementYearMonthForDate(facility.statementDay, transactionDate)
+        return resolveCardBillingCycle(facility, ym)
+    }
+
+    /**
      * Menghitung Siklus Tagihan Kartu untuk [facility] pada bulan cetak [targetYm].
      */
     fun resolveCardBillingCycle(

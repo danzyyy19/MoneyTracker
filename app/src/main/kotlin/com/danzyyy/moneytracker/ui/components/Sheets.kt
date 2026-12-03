@@ -65,6 +65,7 @@ import com.danzyyy.moneytracker.domain.CreditPlanKind
 import com.danzyyy.moneytracker.domain.DebtRecord
 import com.danzyyy.moneytracker.domain.FacilityStatement
 import com.danzyyy.moneytracker.domain.MoneyCalculator
+import com.danzyyy.moneytracker.domain.PeriodResolver
 import com.danzyyy.moneytracker.domain.QuickActionId
 import com.danzyyy.moneytracker.domain.RecurringBill
 import com.danzyyy.moneytracker.domain.SavingsGoal
@@ -98,8 +99,8 @@ fun MoneyBottomSheets(
     onSaveGoal: (String?, String, Long, Long, String) -> Unit,
     onTopUpGoal: (SavingsGoal, String, Long) -> Unit,
     onDeleteGoal: (SavingsGoal) -> Unit,
-    onSaveBill: (String?, String, String, Long, String) -> Unit,
-    onPayBill: (RecurringBill, String?) -> Unit,
+    onSaveBill: (String?, String, String, Long, String, String) -> Unit,
+    onPayBill: (RecurringBill, String?, String?, Long?, Long) -> Unit,
     onResetAllBills: () -> Unit,
     onDeleteBill: (RecurringBill) -> Unit,
     onSaveDebt: (String?, String, String, Boolean, Long, String) -> Unit,
@@ -150,6 +151,7 @@ fun MoneyBottomSheets(
             active is ActiveSheet.AddOrEditGoal ||
             active is ActiveSheet.TopUpGoal ||
             active is ActiveSheet.AddOrEditBill ||
+            active is ActiveSheet.PayRecurringBill ||
             active is ActiveSheet.AddOrEditDebt ||
             active is ActiveSheet.PayDebtInstallment ||
             active is ActiveSheet.AddOrEditFacility ||
@@ -355,7 +357,7 @@ fun MoneyBottomSheets(
                     ActiveSheet.DueAlerts -> DueAlertsSheet(
                         state = state,
                         onPayFacility = { stmt -> onOpenSheet(ActiveSheet.PayFacilityBill(stmt)) },
-                        onPayBill = onPayBill,
+                        onOpenPayBill = { bill -> onOpenSheet(ActiveSheet.PayRecurringBill(bill)) },
                         onManageBills = { onOpenSheet(ActiveSheet.RecurringBills) },
                         onEnableNotifications = onRequestNotificationPermission,
                         onClose = onDismiss
@@ -364,7 +366,7 @@ fun MoneyBottomSheets(
                         state = state,
                         onAddBill = { onOpenSheet(ActiveSheet.AddOrEditBill(null)) },
                         onEditBill = { bill -> onOpenSheet(ActiveSheet.AddOrEditBill(bill)) },
-                        onPayBill = onPayBill,
+                        onOpenPayBill = { bill -> onOpenSheet(ActiveSheet.PayRecurringBill(bill)) },
                         onResetAll = onResetAllBills,
                         onDeleteBill = { bill ->
                             requestDelete(
@@ -378,8 +380,8 @@ fun MoneyBottomSheets(
                     is ActiveSheet.AddOrEditBill -> AddOrEditBillSheet(
                         editing = active.editing,
                         state = state,
-                        onSave = { title, due, amt, accId ->
-                            onSaveBill(active.editing?.id, title, due, amt, accId)
+                        onSave = { title, due, amt, accId, facId ->
+                            onSaveBill(active.editing?.id, title, due, amt, accId, facId)
                         },
                         onDelete = {
                             active.editing?.let { bill ->
@@ -392,6 +394,14 @@ fun MoneyBottomSheets(
                                     }
                                 )
                             }
+                        },
+                        onClose = { onOpenSheet(ActiveSheet.RecurringBills) }
+                    )
+                    is ActiveSheet.PayRecurringBill -> PayRecurringBillSheet(
+                        bill = active.bill,
+                        state = state,
+                        onPay = { accId, facId, amt, paidMillis ->
+                            onPayBill(active.bill, accId, facId, amt, paidMillis)
                         },
                         onClose = { onOpenSheet(ActiveSheet.RecurringBills) }
                     )
@@ -474,6 +484,48 @@ fun MoneyBottomSheets(
                         },
                         onClose = onDismiss
                     )
+                    is ActiveSheet.CreditPlanDetail -> {
+                        val plan = state.creditPlans.firstOrNull { it.id == active.planId }
+                        if (plan == null) {
+                            SheetHeader(title = "Cicilan Tidak Ditemukan", onClose = onDismiss)
+                        } else {
+                            val facility = state.facilities.firstOrNull { it.id == plan.facilityId }
+                            CreditPlanDetailSheet(
+                                plan = plan,
+                                facility = facility,
+                                payments = state.creditPayments,
+                                currencySymbol = state.currencySymbol,
+                                viewedYm = CreditCalculator.parseYearMonth(state.viewedCreditYearMonth),
+                                masked = state.hideAmounts,
+                                onEdit = {
+                                    onOpenSheet(
+                                        ActiveSheet.AddOrEditCreditPlan(
+                                            defaultFacilityId = plan.facilityId,
+                                            defaultKind = plan.kind,
+                                            editing = plan
+                                        )
+                                    )
+                                },
+                                onDelete = {
+                                    requestDelete(
+                                        title = "Hapus \"${plan.title}\"?",
+                                        message = "Item ini akan dihapus dari jadwal tagihan kartu.",
+                                        action = {
+                                            onDeleteCreditPlan(plan)
+                                            onOpenSheet(ActiveSheet.FacilityDetail(plan.facilityId))
+                                        }
+                                    )
+                                },
+                                onClose = {
+                                    if (facility != null) {
+                                        onOpenSheet(ActiveSheet.FacilityDetail(plan.facilityId))
+                                    } else {
+                                        onDismiss()
+                                    }
+                                }
+                            )
+                        }
+                    }
                     is ActiveSheet.PayFacilityBill -> PayFacilityBillSheet(
                         statement = active.statement,
                         state = state,
@@ -1389,7 +1441,7 @@ private fun TopUpGoalSheet(
 private fun DueAlertsSheet(
     state: MoneyTrackerUiState,
     onPayFacility: (FacilityStatement) -> Unit,
-    onPayBill: (RecurringBill, String?) -> Unit,
+    onOpenPayBill: (RecurringBill) -> Unit,
     onManageBills: () -> Unit,
     onEnableNotifications: () -> Unit,
     onClose: () -> Unit
@@ -1494,15 +1546,24 @@ private fun DueAlertsSheet(
             ) {
                 Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
                     Text(bill.title, style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+                    val billSourceLabel = if (bill.isPaidByCard) {
+                        state.facilities.firstOrNull { it.id == bill.paymentFacilityId }?.name ?: "Kartu / PayLater"
+                    } else {
+                        state.accounts.firstOrNull { it.id == bill.accountId }?.name ?: "Rekening Kas"
+                    }
                     Text(
-                        text = "${MoneyCalculator.formatMoney(bill.amount, sym)} • ${bill.dueLabel}",
+                        text = buildString {
+                            append(MoneyCalculator.formatMoney(bill.amount, sym))
+                            append(" • $billSourceLabel")
+                            if (bill.dueLabel.isNotBlank()) append(" • ${bill.dueLabel}")
+                        },
                         style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                         color = c.onSurfaceVariant
                     )
                 }
                 SecondaryActionButton(
                     text = "Bayar",
-                    onClick = { onPayBill(bill, bill.accountId.ifBlank { state.accounts.firstOrNull()?.id }) }
+                    onClick = { onOpenPayBill(bill) }
                 )
             }
         }
@@ -1521,7 +1582,7 @@ private fun RecurringBillsSheet(
     state: MoneyTrackerUiState,
     onAddBill: () -> Unit,
     onEditBill: (RecurringBill) -> Unit,
-    onPayBill: (RecurringBill, String?) -> Unit,
+    onOpenPayBill: (RecurringBill) -> Unit,
     onResetAll: () -> Unit,
     onDeleteBill: (RecurringBill) -> Unit,
     onClose: () -> Unit
@@ -1531,7 +1592,7 @@ private fun RecurringBillsSheet(
 
     SheetHeader(
         title = "Tagihan Rutin Bulanan",
-        subtitle = "Listrik, internet, sewa, BPJS, atau langganan tetap",
+        subtitle = "Listrik, air, internet, sewa, BPJS, atau langganan (nominal bisa diubah saat bayar)",
         onClose = onClose
     )
 
@@ -1548,6 +1609,11 @@ private fun RecurringBillsSheet(
     } else {
         state.recurringBills.forEachIndexed { idx, bill ->
             if (idx > 0) HorizontalDivider(color = c.outlineVariant)
+            val sourceName = if (bill.isPaidByCard) {
+                state.facilities.firstOrNull { it.id == bill.paymentFacilityId }?.name ?: "Kartu Kredit"
+            } else {
+                state.accounts.firstOrNull { it.id == bill.accountId }?.name ?: "Rekening Kas"
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1559,7 +1625,11 @@ private fun RecurringBillsSheet(
                 Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
                     Text(bill.title, style = MaterialTheme.typography.titleSmall, color = c.onSurface)
                     Text(
-                        text = "${MoneyCalculator.formatMoney(bill.amount, sym)} • ${bill.dueLabel}",
+                        text = buildString {
+                            append("± ${MoneyCalculator.formatMoney(bill.amount, sym)}")
+                            append(" • $sourceName")
+                            if (bill.dueLabel.isNotBlank()) append(" • ${bill.dueLabel}")
+                        },
                         style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                         color = c.onSurfaceVariant
                     )
@@ -1572,7 +1642,7 @@ private fun RecurringBillsSheet(
                 } else {
                     SecondaryActionButton(
                         text = "Bayar",
-                        onClick = { onPayBill(bill, bill.accountId.ifBlank { state.accounts.firstOrNull()?.id }) }
+                        onClick = { onOpenPayBill(bill) }
                     )
                 }
             }
@@ -1584,30 +1654,56 @@ private fun RecurringBillsSheet(
 private fun AddOrEditBillSheet(
     editing: RecurringBill?,
     state: MoneyTrackerUiState,
-    onSave: (String, String, Long, String) -> Unit,
+    onSave: (String, String, Long, String, String) -> Unit,
     onDelete: () -> Unit,
     onClose: () -> Unit
 ) {
     val c = MoneyTheme.colors
     var title by remember(editing) { mutableStateOf(editing?.title ?: "") }
     var dueLabel by remember(editing) { mutableStateOf(editing?.dueLabel ?: "") }
-    var amountInput by remember(editing) { mutableStateOf(editing?.amount?.toString() ?: "") }
+    var amountInput by remember(editing) { mutableStateOf(editing?.amount?.takeIf { it > 0L }?.toString() ?: "") }
+    var useCard by remember(editing, state.facilities) {
+        mutableStateOf(editing?.isPaidByCard == true && state.facilities.isNotEmpty())
+    }
     var accountId by remember(editing, state.accounts) {
         mutableStateOf(editing?.accountId?.takeIf { it.isNotBlank() } ?: state.accounts.firstOrNull()?.id.orEmpty())
     }
+    var facilityId by remember(editing, state.facilities) {
+        mutableStateOf(editing?.paymentFacilityId?.takeIf { it.isNotBlank() } ?: state.facilities.firstOrNull()?.id.orEmpty())
+    }
 
-    SheetHeader(title = if (editing == null) "Tambah Tagihan Rutin" else "Ubah Tagihan", onClose = onClose)
+    SheetHeader(
+        title = if (editing == null) "Tambah Tagihan Rutin" else "Ubah Tagihan",
+        subtitle = "Nominal dapat disesuaikan tiap bulan saat pembayaran",
+        onClose = onClose
+    )
 
-    CleanTextField(value = title, onValueChange = { title = it }, label = "Nama Tagihan")
+    CleanTextField(value = title, onValueChange = { title = it }, label = "Nama Tagihan (mis. Token Listrik, Air)")
     Spacer(Modifier.height(10.dp))
-    AmountTextField(value = amountInput, onValueChange = { amountInput = it }, label = "Nominal (${state.currencySymbol})", currencySymbol = state.currencySymbol)
+    AmountTextField(value = amountInput, onValueChange = { amountInput = it }, label = "Perkiraan Nominal (${state.currencySymbol})", currencySymbol = state.currencySymbol)
     Spacer(Modifier.height(10.dp))
-    CleanTextField(value = dueLabel, onValueChange = { dueLabel = it }, label = "Jadwal Jatuh Tempo Opsional")
+    CleanTextField(value = dueLabel, onValueChange = { dueLabel = it }, label = "Jadwal Jatuh Tempo (mis. Tgl 5)")
 
-    if (state.accounts.isNotEmpty()) {
-        Spacer(Modifier.height(12.dp))
-        SheetFieldLabel("Rekening Pembayar Utama")
-        Spacer(Modifier.height(6.dp))
+    Spacer(Modifier.height(12.dp))
+    SheetFieldLabel("Sumber Pembayar Default")
+    Spacer(Modifier.height(6.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SelectableChip(
+            label = "Rekening Kas",
+            selected = !useCard,
+            onClick = { useCard = false }
+        )
+        if (state.facilities.isNotEmpty()) {
+            SelectableChip(
+                label = "Kartu / PayLater",
+                selected = useCard,
+                onClick = { useCard = true }
+            )
+        }
+    }
+
+    if (!useCard && state.accounts.isNotEmpty()) {
+        Spacer(Modifier.height(10.dp))
         val billAccOptions = remember(state.accounts) {
             state.accounts.map { acc -> DropdownOption(acc.id, acc.name, acc.kind.label) }
         }
@@ -1616,12 +1712,38 @@ private fun AddOrEditBillSheet(
             options = billAccOptions,
             onSelect = { accountId = it }
         )
+    } else if (useCard && state.facilities.isNotEmpty()) {
+        Spacer(Modifier.height(10.dp))
+        val billFacOptions = remember(state.facilities) {
+            state.facilities.map { fac ->
+                DropdownOption(fac.id, fac.name, "${fac.kind.label} • Cetak Tgl ${fac.statementDay}")
+            }
+        }
+        FormDropdownField(
+            selectedValue = facilityId,
+            options = billFacOptions,
+            onSelect = { facilityId = it }
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Saat tagihan dibayar dengan kartu ini, nominal bulan tersebut otomatis masuk ke lembar tagihan kartu sesuai tanggal transaksi (cut-off).",
+            style = MaterialTheme.typography.bodySmall,
+            color = c.onSurfaceVariant
+        )
     }
 
     Spacer(Modifier.height(16.dp))
     PrimaryActionButton(
         text = "Simpan Tagihan",
-        onClick = { onSave(title, dueLabel, amountInput.toLongOrNull() ?: 0L, accountId) },
+        onClick = {
+            onSave(
+                title,
+                dueLabel,
+                amountInput.toLongOrNull() ?: 0L,
+                if (useCard) "" else accountId,
+                if (useCard) facilityId else ""
+            )
+        },
         modifier = Modifier.fillMaxWidth()
     )
     if (editing != null) {
@@ -1629,6 +1751,208 @@ private fun AddOrEditBillSheet(
         TextButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) {
             Text("Hapus Tagihan", color = c.error, fontWeight = FontWeight.Bold)
         }
+    }
+}
+
+@Composable
+private fun PayRecurringBillSheet(
+    bill: RecurringBill,
+    state: MoneyTrackerUiState,
+    onPay: (overrideAccountId: String?, overrideFacilityId: String?, overrideAmount: Long?, paidAtMillis: Long) -> Unit,
+    onClose: () -> Unit
+) {
+    val c = MoneyTheme.colors
+    val sym = state.currencySymbol
+    var amountInput by remember(bill.id) {
+        mutableStateOf(bill.amount.takeIf { it > 0L }?.toString().orEmpty())
+    }
+    var useCard by remember(bill.id, state.facilities) {
+        mutableStateOf(bill.isPaidByCard && state.facilities.isNotEmpty())
+    }
+    var selectedAccountId by remember(bill.id, state.accounts) {
+        mutableStateOf(bill.accountId.takeIf { id -> state.accounts.any { it.id == id } } ?: state.accounts.firstOrNull()?.id.orEmpty())
+    }
+    var selectedFacilityId by remember(bill.id, state.facilities) {
+        mutableStateOf(bill.paymentFacilityId.takeIf { id -> state.facilities.any { it.id == id } } ?: state.facilities.firstOrNull()?.id.orEmpty())
+    }
+    var paymentDate by remember(bill.id) { mutableStateOf(java.time.LocalDate.now()) }
+    var showDatePicker by remember { mutableStateOf(false) }
+
+    val parsedAmount = amountInput.toLongOrNull() ?: 0L
+    val selectedFacility = state.facilities.firstOrNull { it.id == selectedFacilityId }
+    val cycleInfo = remember(selectedFacility, paymentDate) {
+        selectedFacility?.let { PeriodResolver.resolveBillingCycleForTransactionDate(it, paymentDate) }
+    }
+    val canSubmit = parsedAmount > 0L && (if (useCard) selectedFacilityId.isNotBlank() else selectedAccountId.isNotBlank())
+
+    SheetHeader(
+        title = "Bayar ${bill.title}",
+        subtitle = "Sesuaikan nominal bulan ini & sumber pembayar",
+        onClose = onClose
+    )
+
+    AmountTextField(
+        value = amountInput,
+        onValueChange = { amountInput = it },
+        label = "Nominal Bulan Ini ($sym)",
+        currencySymbol = sym,
+        errorText = if (amountInput.isNotEmpty() && parsedAmount <= 0L) "Nominal harus lebih dari 0" else null
+    )
+
+    Spacer(Modifier.height(10.dp))
+    SheetFieldLabel("Tanggal Pembayaran")
+    Spacer(Modifier.height(6.dp))
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(com.danzyyy.moneytracker.ui.theme.MoneyRadius.mdShape)
+            .background(c.surfaceLow)
+            .border(
+                com.danzyyy.moneytracker.ui.theme.MoneySpacing.borderWidth,
+                c.outlineVariant,
+                com.danzyyy.moneytracker.ui.theme.MoneyRadius.mdShape
+            )
+            .clickable { showDatePicker = true }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column {
+            Text(
+                text = CreditCalculator.formatShortDate(paymentDate),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = c.onSurface
+            )
+            Text(
+                text = "Menentukan periode cut-off tagihan kartu",
+                style = MaterialTheme.typography.labelSmall,
+                color = c.onSurfaceVariant
+            )
+        }
+        Text(
+            text = "Ubah",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = c.primary
+        )
+    }
+
+    Spacer(Modifier.height(12.dp))
+    SheetFieldLabel("Bayar Menggunakan")
+    Spacer(Modifier.height(6.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (state.accounts.isNotEmpty()) {
+            SelectableChip(
+                label = "Rekening Kas",
+                selected = !useCard,
+                onClick = { useCard = false }
+            )
+        }
+        if (state.facilities.isNotEmpty()) {
+            SelectableChip(
+                label = "Kartu / PayLater",
+                selected = useCard,
+                onClick = { useCard = true }
+            )
+        }
+    }
+
+    if (!useCard && state.accounts.isNotEmpty()) {
+        Spacer(Modifier.height(10.dp))
+        val accOptions = remember(state.accounts, sym) {
+            state.accounts.map { acc ->
+                DropdownOption(acc.id, acc.name, MoneyCalculator.formatMoney(acc.balance, sym))
+            }
+        }
+        FormDropdownField(
+            selectedValue = selectedAccountId,
+            options = accOptions,
+            onSelect = { selectedAccountId = it }
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Saldo rekening akan langsung berkurang dan tercatat di Riwayat Pengeluaran.",
+            style = MaterialTheme.typography.bodySmall,
+            color = c.onSurfaceVariant
+        )
+    } else if (useCard && state.facilities.isNotEmpty()) {
+        Spacer(Modifier.height(10.dp))
+        val facOptions = remember(state.facilities) {
+            state.facilities.map { fac ->
+                DropdownOption(fac.id, fac.name, "${fac.kind.label} • Cetak Tgl ${fac.statementDay}")
+            }
+        }
+        FormDropdownField(
+            selectedValue = selectedFacilityId,
+            options = facOptions,
+            onSelect = { selectedFacilityId = it }
+        )
+        if (cycleInfo != null) {
+            Spacer(Modifier.height(8.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(com.danzyyy.moneytracker.ui.theme.MoneyRadius.mdShape)
+                    .background(c.primaryContainer.copy(alpha = 0.45f))
+                    .border(
+                        com.danzyyy.moneytracker.ui.theme.MoneySpacing.borderWidth,
+                        c.primary.copy(alpha = 0.25f),
+                        com.danzyyy.moneytracker.ui.theme.MoneyRadius.mdShape
+                    )
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = "Masuk Tagihan ${CreditCalculator.formatYearMonthLabel(cycleInfo.cycleYearMonthKey)}",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = c.onPrimaryContainer
+                )
+                Text(
+                    text = "Periode ${cycleInfo.rangeLabel} • Tempo ${CreditCalculator.formatShortDate(cycleInfo.dueDate)}. Saldo kas tidak terpotong sekarang sampai kartu dibayar.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.onSurfaceVariant
+                )
+            }
+        }
+    } else {
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = "Belum ada rekening atau kartu/PayLater aktif. Tambahkan terlebih dahulu sebelum membayar.",
+            style = MaterialTheme.typography.bodySmall,
+            color = c.error
+        )
+    }
+
+    Spacer(Modifier.height(16.dp))
+    PrimaryActionButton(
+        text = if (useCard) "Catat ke Tagihan Kartu" else "Bayar & Catat Pengeluaran",
+        enabled = canSubmit,
+        onClick = {
+            onPay(
+                if (useCard) null else selectedAccountId,
+                if (useCard) selectedFacilityId else null,
+                parsedAmount,
+                MoneyCalculator.epochMillisFor(paymentDate, 12, 0)
+            )
+        },
+        modifier = Modifier.fillMaxWidth()
+    )
+
+    if (showDatePicker) {
+        YearMonthDayPickerDialog(
+            title = "Tanggal Pembayaran",
+            initialYear = paymentDate.year,
+            initialMonth = paymentDate.monthValue,
+            initialDay = paymentDate.dayOfMonth,
+            onDismiss = { showDatePicker = false },
+            onConfirm = { y, m, d ->
+                val day = d ?: paymentDate.dayOfMonth
+                paymentDate = java.time.LocalDate.of(y, m, day.coerceIn(1, java.time.YearMonth.of(y, m).lengthOfMonth()))
+                showDatePicker = false
+            }
+        )
     }
 }
 

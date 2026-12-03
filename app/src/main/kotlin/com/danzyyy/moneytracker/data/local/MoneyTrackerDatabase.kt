@@ -20,7 +20,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CreditPaymentEntity::class,
         BillingContactEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class MoneyTrackerDatabase : RoomDatabase() {
@@ -112,10 +112,14 @@ abstract class MoneyTrackerDatabase : RoomDatabase() {
                     dueLabel TEXT NOT NULL,
                     amount INTEGER NOT NULL,
                     accountId TEXT NOT NULL,
-                    paid INTEGER NOT NULL
+                    paid INTEGER NOT NULL,
+                    paymentFacilityId TEXT NOT NULL DEFAULT ''
                 )
                 """.trimIndent()
             )
+            if (!hasColumn(db, "recurring_bills", "paymentFacilityId")) {
+                db.execSQL("ALTER TABLE recurring_bills ADD COLUMN paymentFacilityId TEXT NOT NULL DEFAULT ''")
+            }
             db.execSQL(
                 """
                 CREATE TABLE IF NOT EXISTS debt_records (
@@ -170,7 +174,10 @@ abstract class MoneyTrackerDatabase : RoomDatabase() {
                     createdAtMillis INTEGER NOT NULL,
                     responsiblePerson TEXT NOT NULL DEFAULT '',
                     isPreExisting INTEGER NOT NULL DEFAULT 0,
-                    startingInstallmentNumber INTEGER NOT NULL DEFAULT 1
+                    startingInstallmentNumber INTEGER NOT NULL DEFAULT 1,
+                    purchaseDateMillis INTEGER NOT NULL DEFAULT 0,
+                    note TEXT NOT NULL DEFAULT '',
+                    fixedMonthlyAmount INTEGER NOT NULL DEFAULT 0
                 )
                 """.trimIndent()
             )
@@ -182,6 +189,15 @@ abstract class MoneyTrackerDatabase : RoomDatabase() {
             }
             if (!hasColumn(db, "credit_plans", "startingInstallmentNumber")) {
                 db.execSQL("ALTER TABLE credit_plans ADD COLUMN startingInstallmentNumber INTEGER NOT NULL DEFAULT 1")
+            }
+            if (!hasColumn(db, "credit_plans", "purchaseDateMillis")) {
+                db.execSQL("ALTER TABLE credit_plans ADD COLUMN purchaseDateMillis INTEGER NOT NULL DEFAULT 0")
+            }
+            if (!hasColumn(db, "credit_plans", "note")) {
+                db.execSQL("ALTER TABLE credit_plans ADD COLUMN note TEXT NOT NULL DEFAULT ''")
+            }
+            if (!hasColumn(db, "credit_plans", "fixedMonthlyAmount")) {
+                db.execSQL("ALTER TABLE credit_plans ADD COLUMN fixedMonthlyAmount INTEGER NOT NULL DEFAULT 0")
             }
             db.execSQL(
                 """
@@ -335,6 +351,48 @@ abstract class MoneyTrackerDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                ensureV3TablesAndColumns(db)
+            }
+        }
+
+        val MIGRATION_1_8 = object : Migration(1, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                ensureV3TablesAndColumns(db)
+            }
+        }
+
+        val MIGRATION_2_8 = object : Migration(2, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                ensureV3TablesAndColumns(db)
+            }
+        }
+
+        val MIGRATION_3_8 = object : Migration(3, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                ensureV3TablesAndColumns(db)
+            }
+        }
+
+        val MIGRATION_4_8 = object : Migration(4, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                ensureV3TablesAndColumns(db)
+            }
+        }
+
+        val MIGRATION_5_8 = object : Migration(5, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                ensureV3TablesAndColumns(db)
+            }
+        }
+
+        val MIGRATION_6_8 = object : Migration(6, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                ensureV3TablesAndColumns(db)
+            }
+        }
+
         fun build(context: Context): MoneyTrackerDatabase {
             return Room.databaseBuilder(
                 context.applicationContext,
@@ -348,21 +406,28 @@ abstract class MoneyTrackerDatabase : RoomDatabase() {
                     MIGRATION_1_5,
                     MIGRATION_1_6,
                     MIGRATION_1_7,
+                    MIGRATION_1_8,
                     MIGRATION_2_3,
                     MIGRATION_2_4,
                     MIGRATION_2_5,
                     MIGRATION_2_6,
                     MIGRATION_2_7,
+                    MIGRATION_2_8,
                     MIGRATION_3_4,
                     MIGRATION_3_5,
                     MIGRATION_3_6,
                     MIGRATION_3_7,
+                    MIGRATION_3_8,
                     MIGRATION_4_5,
                     MIGRATION_4_6,
                     MIGRATION_4_7,
+                    MIGRATION_4_8,
                     MIGRATION_5_6,
                     MIGRATION_5_7,
-                    MIGRATION_6_7
+                    MIGRATION_5_8,
+                    MIGRATION_6_7,
+                    MIGRATION_6_8,
+                    MIGRATION_7_8
                 )
                 .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
                 .build()

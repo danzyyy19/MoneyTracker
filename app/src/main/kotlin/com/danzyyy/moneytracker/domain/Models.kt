@@ -43,7 +43,8 @@ enum class CreditFacilityKind(val label: String) {
 
 enum class CreditPlanKind(val label: String) {
     CICILAN_BARANG("Cicilan Barang"),
-    LOAN_ON_APP("Pinjaman Tunai")
+    LOAN_ON_APP("Pinjaman Tunai"),
+    BELANJA_RETAIL("Belanja / Tagihan 1x")
 }
 
 enum class AdminFeeMode(val label: String) {
@@ -198,8 +199,11 @@ data class RecurringBill(
     val dueLabel: String,
     val amount: Long,
     val accountId: String,
-    val paid: Boolean
-)
+    val paid: Boolean,
+    val paymentFacilityId: String = ""
+) {
+    val isPaidByCard: Boolean get() = paymentFacilityId.isNotBlank()
+}
 
 data class DebtRecord(
     val id: String,
@@ -245,7 +249,13 @@ data class CreditPlan(
     /** True jika cicilan sudah berjalan sebelum pakai aplikasi (Fase 4). */
     val isPreExisting: Boolean = false,
     /** Nomor cicilan pertama yang mulai ditagihkan di aplikasi (1..tenorMonths). */
-    val startingInstallmentNumber: Int = 1
+    val startingInstallmentNumber: Int = 1,
+    /** Tanggal beli / transaksi / pencairan pinjaman (0 = belum diisi pada data lama). */
+    val purchaseDateMillis: Long = 0L,
+    /** Catatan tambahan / nama toko / referensi bank. */
+    val note: String = "",
+    /** Nominal angsuran tetap per bulan (jika > 0 digunakan presisi mengikuti angka bank). */
+    val fixedMonthlyAmount: Long = 0L
 ) {
     val safeStartInstallment: Int
         get() = startingInstallmentNumber.coerceIn(1, tenorMonths.coerceAtLeast(1))
@@ -253,6 +263,12 @@ data class CreditPlan(
     /** Jumlah cicilan yang masuk jadwal tagihan di aplikasi (dari ke-N sampai tenor). */
     val scheduledInstallmentCount: Int
         get() = (tenorMonths.coerceAtLeast(1) - safeStartInstallment + 1).coerceAtLeast(1)
+
+    val effectiveTenorMonths: Int
+        get() = if (kind == CreditPlanKind.BELANJA_RETAIL) 1 else tenorMonths.coerceIn(1, 120)
+
+    val effectiveDisplayDateMillis: Long
+        get() = if (purchaseDateMillis > 0L) purchaseDateMillis else createdAtMillis
 
     val ownerDisplayLabel: String
         get() = responsiblePerson.trim().let { raw ->
@@ -318,6 +334,25 @@ data class PersonBillingStatement(
     val isFullySettledThisMonth: Boolean get() = totalDueThisMonth > 0L && totalUnpaidThisMonth <= 0L
 }
 
+enum class CreditPlanScheduleStatus {
+    PAID_PRE_APP,
+    PAID_THIS_CYCLE,
+    DUE_CURRENT,
+    UPCOMING
+}
+
+data class CreditPlanScheduleRow(
+    val installmentNumber: Int,
+    val tenorMonths: Int,
+    val yearMonth: YearMonth,
+    val dueDate: LocalDate?,
+    val principalPart: Long,
+    val interestPart: Long,
+    val adminPart: Long,
+    val totalDue: Long,
+    val status: CreditPlanScheduleStatus
+)
+
 data class PlanProgressInfo(
     val plan: CreditPlan,
     val startYearMonth: YearMonth,
@@ -330,14 +365,12 @@ data class PlanProgressInfo(
     val remainingTotalAmount: Long,
     val nextInstallmentAmount: Long
 ) {
+    val completedInstallmentsCount: Int
+        get() = (totalTenorMonths - remainingInstallmentsCount).coerceIn(0, totalTenorMonths)
+
     val progressRatio: Float
         get() = if (totalTenorMonths <= 0) 1f else {
-            val done = when {
-                isCompleted -> totalTenorMonths
-                isUpcoming -> 0
-                else -> currentInstallmentIndex
-            }
-            (done.toFloat() / totalTenorMonths.toFloat()).coerceIn(0f, 1f)
+            (completedInstallmentsCount.toFloat() / totalTenorMonths.toFloat()).coerceIn(0f, 1f)
         }
 }
 

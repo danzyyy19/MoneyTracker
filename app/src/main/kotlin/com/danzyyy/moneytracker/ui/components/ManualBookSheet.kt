@@ -98,32 +98,33 @@ private val manualChapters = listOf(
         diagram = ManualDiagramKind.CREDIT_CALC_EXAMPLE,
         functionDesc = "Perhitungan MoneyTracker mengikuti mekanisme lembar penagihan kartu kredit bank Indonesia: limit terblokir sebesar sisa pokok cicilan + tagihan belum dibayar, dan langsung pulih saat tagihan dibayar.",
         steps = listOf(
-            "Tambah kartu di tab Cicilan → + Kartu / PayLater: isi Limit Kredit, Tanggal Cetak (mis. 15), Jatuh Tempo (+Hari setelah cetak, mis. +17 hari = tgl 2 bulan berikutnya), dan Biaya Bulanan / E-Statement (mis. Rp 5.000).",
-            "Tekan + Tambah Cicilan lalu pilih mode: \"Baru dibeli\" (isi harga, tenor bebas, bunga/admin opsional) atau \"Sudah berjalan\" (isi cicilan/bulan, tenor total, dan \"Sekarang cicilan ke-\" tanpa membuat transaksi masa lalu).",
-            "Di Beranda, Anda bisa mengatur maksimal 2 kartu favorit (tombol Atur Kartu) dalam ukuran compact. Ketuk kartu mana saja untuk menampilkan rincian cicilannya."
+            "Tambah kartu di tab Cicilan → + Kartu / PayLater: isi Limit Kredit, Tanggal Cetak (mis. 15 untuk rentang 16 bln lalu – 15 bln ini), Jatuh Tempo (+Hari setelah cetak, mis. +17 hari = tgl 2 bln berikutnya), dan Biaya E-Statement (mis. Rp 5.000).",
+            "Saat tambah item baru: pilih jenis (Cicilan Barang, Pinjaman Tunai, atau Belanja / Tagihan 1x), lalu pilih Tanggal Beli/Pencairan agar sistem otomatis menempatkannya ke tagihan bulan yang sesuai aturan cut-off kartu.",
+            "Pada Pinjaman Tunai, kalkulator 2 arah memudahkan Anda mengisi Bunga %/bln ATAU langsung ketik Cicilan/bln (mis. Rp 2.000.000 · 6 bln · Rp 412.365/bln → bunga 3,95%/bln terhitung otomatis).",
+            "Pada mode \"Sudah berjalan\", pilih Periode Tagihan referensi, isi ke-N dari total tenor, lalu pilih status periode tersebut (Belum dibayar atau Sudah lunas). Ketuk baris cicilan kapan saja untuk melihat Detail Cicilan lengkap & jadwal per bulannya.",
+            "Di Beranda, Anda bisa mengatur maksimal 2 kartu favorit (tombol Atur Kartu) dalam ukuran compact. Ketuk kartu untuk melihat ringkasan & daftar itemnya."
         ),
         workedExample = listOf(
-            "Limit Kartu Kredit" to "Rp 17.000.000",
-            "Cicilan A (Baru): Rp 3.000.000 · 6x · 0%" to "Rp 500.000 / bln",
-            "Cicilan B (Berjalan ke-9/12, sisa 4x)" to "Rp 250.000 / bln",
+            "Limit Kartu (Cut-off tgl 15)" to "Rp 17.010.000",
+            "Pinjaman Tunai: Rp 2.000.000 · 6 bln (3,95%/bln)" to "Rp 412.365 / bln",
+            "Cicilan Barang: 18 Okt (≤ tgl 15→Nov), 21 Okt (ke-5/12)" to "Rp 270.417 / bln",
+            "Transaksi 16 Nov (> tgl 15)" to "Masuk Tagihan Des",
+            "Tagihan 1x (Belanja Toko)" to "Rp 269.108 (1x)",
             "Biaya E-Statement / Materai" to "Rp 5.000",
-            "Tagihan Bulan Ini (500rb + 250rb + 5rb)" to "Rp 755.000",
-            "Sisa Pokok Bulan Depan (5x500rb + 3x250rb)" to "Rp 3.250.000",
-            "Limit Terpakai (3.250rb + 755rb)" to "Rp 4.005.000",
-            "Sisa Limit Sebelum Bayar" to "Rp 12.995.000",
-            "Sisa Limit Sesudah Bayar Lunas Rp 755.000" to "Rp 13.750.000"
+            "Limit Terpakai = Sisa Pokok Belum Lunas + Tagihan Siklus" to "Terblokir s/d bayar",
+            "Setelah Tagihan Dibayar Lunas" to "Limit langsung pulih"
         ),
-        tips = "Jika kartu sudah punya saldo kurang bayar atau lebih bayar dari bulan lalu sebelum pakai aplikasi, masukkan angkanya sekali di kolom Saldo Awal Kartu (positif = kurang bayar, negatif = lebih bayar)."
+        tips = "Jika kartu sudah punya saldo kurang bayar atau lebih bayar sebelum pakai aplikasi, isi sekali di Saldo Awal Kartu (positif = kurang bayar, negatif = lebih bayar)."
     ),
     ManualChapter(
         number = "Bab 4",
-        title = "Pembayaran Per Kartu & Rollover Lebih/Kurang Bayar",
+        title = "Pembayaran Per Kartu, Tagihan Listrik/Air & Rollover",
         topic = ManualTopic.KARTU,
         diagram = ManualDiagramKind.ROLLOVER_CASES,
-        functionDesc = "Pembayaran tagihan selalu dilakukan per jenis Kartu Kredit atau PayLater secara terpisah (bukan digabung semua kartu) agar saldo tiap bank selalu akurat.",
+        functionDesc = "Pembayaran tagihan kartu dilakukan terpisah per jenis Kartu/PayLater. Tagihan rutin bulanan dengan nominal berubah (listrik/air) juga dapat dibayar lewat rekening kas ataupun kartu kredit.",
         steps = listOf(
-            "Pilih kartu yang ingin dibayar di tab Cicilan (geser deck atau ketuk kartunya), lalu tekan tombol Bayar Kartu di bilah bawah.",
-            "Pilih rekening sumber dana pembayaran dan masukkan nominal yang Anda bayarkan.",
+            "Bayar Kartu / PayLater: pilih kartu di tab Cicilan lalu tekan Bayar Kartu, pilih rekening kas sumber dana, dan bayar sesuai nominal.",
+            "Tagihan Rutin via Kartu (Token Listrik, Air, dll): di Beranda/Akun → Tagihan Rutin, atur sumber pembayar ke Kartu/PayLater. Saat menekan Bayar, ubah nominal sesuai pemakaian bulan itu — transaksi otomatis masuk ke tagihan kartu sesuai cut-off tanpa memotong kas dua kali.",
             "Bayar Pas: tagihan kartu berstatus Lunas dan limit langsung pulih sebesar tagihan yang dilunasi.",
             "Bayar Lebih / Kurang: selisih lebih otomatis menjadi saldo kredit (pengurang tagihan bulan depan), sedangkan kurang bayar otomatis ditambahkan ke tagihan bulan berikutnya."
         ),

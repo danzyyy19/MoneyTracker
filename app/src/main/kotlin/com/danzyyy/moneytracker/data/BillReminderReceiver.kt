@@ -72,7 +72,18 @@ class BillReminderReceiver : BroadcastReceiver() {
                                     fromAccountId = defaultAccountId
                                 )
                             } else if (!recurringBillId.isNullOrBlank()) {
-                                repo.payRecurringBill(recurringBillId, defaultAccountId)
+                                val targetBill = db.recurringBillDao().getById(recurringBillId)
+                                if (targetBill != null && targetBill.paymentFacilityId.isNotBlank()) {
+                                    repo.payRecurringBill(
+                                        billId = recurringBillId,
+                                        overrideFacilityId = targetBill.paymentFacilityId
+                                    )
+                                } else {
+                                    repo.payRecurringBill(
+                                        billId = recurringBillId,
+                                        overrideAccountId = targetBill?.accountId?.ifBlank { defaultAccountId } ?: defaultAccountId
+                                    )
+                                }
                             }
                             runCatching { NotificationManagerCompat.from(appCtx).cancel(notifId) }
                             NearestBillWidgetUpdater.refresh(appCtx)

@@ -183,8 +183,8 @@ data class MoneyActions(
     val onSaveGoal: (String?, String, Long, Long, String) -> Unit = { _, _, _, _, _ -> },
     val onTopUpGoal: (SavingsGoal, String, Long) -> Unit = { _, _, _ -> },
     val onDeleteGoal: (SavingsGoal) -> Unit = {},
-    val onSaveBill: (String?, String, String, Long, String) -> Unit = { _, _, _, _, _ -> },
-    val onPayBill: (RecurringBill, String?) -> Unit = { _, _ -> },
+    val onSaveBill: (String?, String, String, Long, String, String) -> Unit = { _, _, _, _, _, _ -> },
+    val onPayBill: (RecurringBill, String?, String?, Long?, Long) -> Unit = { _, _, _, _, _ -> },
     val onResetAllBills: () -> Unit = {},
     val onDeleteBill: (RecurringBill) -> Unit = {},
     val onSaveDebt: (String?, String, String, Boolean, Long, String) -> Unit = { _, _, _, _, _, _ -> },
@@ -1272,7 +1272,7 @@ fun MoneyTrackerScaffold(
                             }
                         },
                         onEditPlan = { plan ->
-                            actions.onOpenSheet(ActiveSheet.AddOrEditCreditPlan(defaultFacilityId = plan.facilityId, defaultKind = plan.kind, editing = plan))
+                            actions.onOpenSheet(ActiveSheet.CreditPlanDetail(planId = plan.id))
                         },
                         onPayStatement = { stmt -> actions.onOpenSheet(ActiveSheet.PayFacilityBill(stmt)) },
                         onOpenBillingContacts = { actions.onOpenSheet(ActiveSheet.BillingContacts) },

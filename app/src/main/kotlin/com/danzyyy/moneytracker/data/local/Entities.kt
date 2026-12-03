@@ -112,7 +112,8 @@ data class RecurringBillEntity(
     val dueLabel: String,
     val amount: Long,
     val accountId: String,
-    val paid: Boolean
+    val paid: Boolean,
+    val paymentFacilityId: String = ""
 ) {
     fun toDomain() = RecurringBill(
         id = id,
@@ -120,7 +121,8 @@ data class RecurringBillEntity(
         dueLabel = dueLabel,
         amount = amount,
         accountId = accountId,
-        paid = paid
+        paid = paid,
+        paymentFacilityId = paymentFacilityId
     )
 }
 
@@ -189,7 +191,10 @@ data class CreditPlanEntity(
     val createdAtMillis: Long,
     val responsiblePerson: String = "",
     val isPreExisting: Boolean = false,
-    val startingInstallmentNumber: Int = 1
+    val startingInstallmentNumber: Int = 1,
+    val purchaseDateMillis: Long = 0L,
+    val note: String = "",
+    val fixedMonthlyAmount: Long = 0L
 ) {
     fun toDomain() = CreditPlan(
         id = id,
@@ -205,7 +210,10 @@ data class CreditPlanEntity(
         createdAtMillis = createdAtMillis,
         responsiblePerson = responsiblePerson,
         isPreExisting = isPreExisting,
-        startingInstallmentNumber = startingInstallmentNumber.coerceIn(1, tenorMonths.coerceAtLeast(1))
+        startingInstallmentNumber = startingInstallmentNumber.coerceIn(1, tenorMonths.coerceAtLeast(1)),
+        purchaseDateMillis = purchaseDateMillis,
+        note = note,
+        fixedMonthlyAmount = fixedMonthlyAmount
     )
 }
 
