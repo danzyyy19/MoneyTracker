@@ -99,7 +99,8 @@ fun BerandaScreen(
     onOpenFacilityDetail: (String) -> Unit = {},
     onAddFacility: () -> Unit,
     onCustomizeQuickActions: () -> Unit = {},
-    onCustomizeHomeCards: () -> Unit = {}
+    onCustomizeHomeCards: () -> Unit = {},
+    onCustomizeHomeBudgets: () -> Unit = {}
 ) {
     val c = MoneyTheme.colors
     val sym = state.currencySymbol
@@ -718,24 +719,71 @@ fun BerandaScreen(
             SectionBand()
         }
 
-        // 4. Pagu Anggaran Band (Anggaran kosong -> satu CTA jelas)
+        // 4. Pagu Anggaran Band (Compact + bisa atur urutan prioritas)
         if (state.showBudgetOnHome) {
             item(key = "budget_band") {
+                val envelopes = state.currentCycleStats.envelopes
+                val hasConfiguredBudget = envelopes.any { it.capAmount > 0L }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(c.surfaceLowest)
                 ) {
-                    SectionHeader(
-                        title = "Anggaran Bulanan",
-                        actionLabel = "Atur",
-                        onAction = onOpenCategories,
-                        modifier = Modifier.padding(horizontal = MoneySpacing.screenHorizontal, vertical = MoneySpacing.sm)
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = MoneySpacing.screenHorizontal, vertical = MoneySpacing.xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Anggaran Bulanan",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = c.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (hasConfiguredBudget) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(MoneyRadius.smShape)
+                                        .background(c.primaryContainer)
+                                        .clickable(onClick = onCustomizeHomeBudgets)
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = "Prioritas",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = c.onPrimaryContainer
+                                    )
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(MoneyRadius.smShape)
+                                    .background(c.surfaceLow)
+                                    .border(1.dp, c.outlineVariant, MoneyRadius.smShape)
+                                    .clickable(onClick = onOpenCategories)
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = "Kelola",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = c.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
                     HorizontalDivider(color = c.outlineVariant, thickness = 1.dp)
 
-                    val envelopes = state.currentCycleStats.envelopes
-                    val hasConfiguredBudget = envelopes.any { it.capAmount > 0L }
                     if (envelopes.isEmpty() || !hasConfiguredBudget) {
                         Box(modifier = Modifier.padding(MoneySpacing.screenHorizontal)) {
                             GuidedEmptyState(
@@ -746,17 +794,27 @@ fun BerandaScreen(
                             )
                         }
                     } else {
-                        val topFour = remember(envelopes) {
-                            envelopes
-                                .sortedWith(compareByDescending<BudgetEnvelope> { it.capAmount > 0L }.thenByDescending { it.spentAmount })
-                                .take(4)
+                        val visibleBudgets = remember(envelopes, state.homeBudgetCategoryIds) {
+                            val byId = envelopes.associateBy { it.category.id }
+                            val custom = state.homeBudgetCategoryIds.mapNotNull { byId[it] }
+                            if (custom.isNotEmpty()) {
+                                custom
+                            } else {
+                                envelopes
+                                    .filter { it.capAmount > 0L }
+                                    .sortedWith(
+                                        compareByDescending<BudgetEnvelope> { it.progressRatio }
+                                            .thenByDescending { it.spentAmount }
+                                    )
+                                    .take(4)
+                            }
                         }
-                        topFour.forEachIndexed { idx, env ->
+                        visibleBudgets.forEachIndexed { idx, env ->
                             if (idx > 0) {
                                 HorizontalDivider(
                                     modifier = Modifier.padding(horizontal = 16.dp),
-                                    color = c.outlineVariant,
-                                    thickness = 1.dp
+                                    color = c.outlineVariant.copy(alpha = 0.75f),
+                                    thickness = 0.75.dp
                                 )
                             }
                             val barColor = when {
@@ -764,48 +822,66 @@ fun BerandaScreen(
                                 env.isWarning -> c.warning
                                 else -> c.primary
                             }
+                            val pctLabel = if (env.capAmount > 0L) "${(env.progressRatio * 100f).toInt()}%" else null
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable { onEditBudget(env) }
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(32.dp)
-                                            .clip(RoundedCornerShape(8.dp))
+                                            .size(24.dp)
+                                            .clip(RoundedCornerShape(6.dp))
                                             .background(c.icoBg),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        CategoryVector(iconKey = env.category.iconKey, modifier = Modifier.size(16.dp))
+                                        CategoryVector(iconKey = env.category.iconKey, modifier = Modifier.size(13.dp))
                                     }
                                     Text(
                                         text = env.category.name,
-                                        style = MaterialTheme.typography.titleSmall,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
                                         color = c.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)
                                     )
                                     Text(
-                                        text = if (env.capAmount > 0L) {
-                                            "${MoneyCalculator.formatMoney(env.spentAmount, sym, masked = state.hideAmounts)} / ${MoneyCalculator.formatMoney(env.capAmount, sym, masked = state.hideAmounts)}"
+                                        text = if (state.hideAmounts) {
+                                            "$sym •••"
+                                        } else if (env.capAmount > 0L) {
+                                            "${MoneyCalculator.formatCompact(env.spentAmount)} / ${MoneyCalculator.formatCompact(env.capAmount)}"
                                         } else {
-                                            MoneyCalculator.formatMoney(env.spentAmount, sym, masked = state.hideAmounts)
+                                            "$sym ${MoneyCalculator.formatCompact(env.spentAmount)}"
                                         },
-                                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                         color = if (env.isOver) c.error else c.onSurfaceVariant,
                                         maxLines = 1
                                     )
+                                    if (pctLabel != null) {
+                                        Text(
+                                            text = pctLabel,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontFeatureSettings = "tnum",
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                            color = barColor,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                                 if (env.capAmount > 0L) {
-                                    FlatProgressTrack(progress = env.progressRatio, fillColor = barColor)
+                                    FlatProgressTrack(
+                                        progress = env.progressRatio,
+                                        fillColor = barColor
+                                    )
                                 }
                             }
                         }

@@ -41,6 +41,7 @@ import com.danzyyy.moneytracker.domain.ThemePreference
 import com.danzyyy.moneytracker.domain.TransactionRecord
 import com.danzyyy.moneytracker.domain.TxType
 import com.danzyyy.moneytracker.domain.UpcomingBillSummary
+import com.danzyyy.moneytracker.domain.WhatsAppAttachmentMode
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -171,6 +172,7 @@ sealed interface ActiveSheet {
     data object EditProfile : ActiveSheet
     data object CustomizeQuickActions : ActiveSheet
     data object CustomizeHomeCards : ActiveSheet
+    data object CustomizeHomeBudgets : ActiveSheet
     data object PickCycleDay : ActiveSheet
     data object EditCurrency : ActiveSheet
     data object BackupRestore : ActiveSheet
@@ -198,7 +200,7 @@ sealed interface UiEvent {
         val statement: PersonBillingStatement,
         val text: String,
         val phone: String?,
-        val attachImage: Boolean
+        val attachmentMode: WhatsAppAttachmentMode
     ) : UiEvent
     data object RequestNotificationPermission : UiEvent
     data object OpenNotificationSettings : UiEvent
@@ -223,6 +225,7 @@ data class MoneyTrackerUiState(
     val showBudgetOnHome: Boolean = true,
     val homeQuickActions: List<QuickActionId> = QuickActionId.DEFAULT_HOME,
     val homePinnedFacilityIds: List<String> = emptyList(),
+    val homeBudgetCategoryIds: List<String> = emptyList(),
     val weeklyAutoBackupEnabled: Boolean = false,
     val autoCheckUpdates: Boolean = true,
     val autoDownloadUpdates: Boolean = false,
@@ -577,6 +580,7 @@ class MoneyTrackerViewModel(
             showBudgetOnHome = prefs.showBudgetOnHome,
             homeQuickActions = prefs.homeQuickActions,
             homePinnedFacilityIds = prefs.homePinnedFacilityIds,
+            homeBudgetCategoryIds = prefs.homeBudgetCategoryIds,
             weeklyAutoBackupEnabled = prefs.weeklyAutoBackupEnabled,
             autoCheckUpdates = prefs.autoCheckUpdates,
             autoDownloadUpdates = prefs.autoDownloadUpdates,
@@ -1429,7 +1433,10 @@ class MoneyTrackerViewModel(
         }
     }
 
-    fun shareStatementWhatsApp(personFilter: String, attachImage: Boolean = false) {
+    fun shareStatementWhatsApp(
+        personFilter: String,
+        attachmentMode: WhatsAppAttachmentMode = WhatsAppAttachmentMode.IMAGE
+    ) {
         val stmt = buildStatementForExport(personFilter)
         val text = CreditCalculator.buildShareableStatementText(stmt, uiState.value.currencySymbol)
         viewModelScope.launch {
@@ -1438,7 +1445,7 @@ class MoneyTrackerViewModel(
                     statement = stmt,
                     text = text,
                     phone = stmt.contact?.phone?.takeIf { it.isNotBlank() },
-                    attachImage = attachImage
+                    attachmentMode = attachmentMode
                 )
             )
         }
@@ -1649,6 +1656,22 @@ class MoneyTrackerViewModel(
                 NotifyKind.SUCCESS,
                 "Kartu Beranda Disimpan",
                 "Maksimal 2 kartu pilihan akan tampil ringkas di Beranda."
+            )
+        }
+    }
+
+    fun setHomeBudgetCategoryIds(categoryIds: List<String>) {
+        viewModelScope.launch {
+            repository.setHomeBudgetCategoryIds(categoryIds)
+            closeSheet()
+            postNotification(
+                NotifyKind.SUCCESS,
+                "Prioritas Anggaran Disimpan",
+                if (categoryIds.isEmpty()) {
+                    "Anggaran Beranda kembali ke urutan otomatis."
+                } else {
+                    "${categoryIds.size} kategori anggaran prioritas ditampilkan di Beranda."
+                }
             )
         }
     }

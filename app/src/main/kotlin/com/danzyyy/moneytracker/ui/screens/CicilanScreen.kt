@@ -850,7 +850,7 @@ private fun PersonResponsibilitySection(
                             modifier = Modifier.weight(1f)
                         )
                         PrimaryActionButton(
-                            text = if (!personStmt.contact?.phone.isNullOrBlank()) "WhatsApp" else "Kirim WA",
+                            text = if (!personStmt.contact?.phone.isNullOrBlank()) "WA + Foto" else "Kirim WA",
                             onClick = { onShareWhatsApp(personStmt.personName) },
                             modifier = Modifier.weight(1f)
                         )

@@ -115,6 +115,7 @@ import com.danzyyy.moneytracker.domain.SavingsGoal
 import com.danzyyy.moneytracker.domain.ThemePreference
 import com.danzyyy.moneytracker.domain.TransactionRecord
 import com.danzyyy.moneytracker.domain.TxType
+import com.danzyyy.moneytracker.domain.WhatsAppAttachmentMode
 import com.danzyyy.moneytracker.domain.WhatsAppShareHelper
 import com.danzyyy.moneytracker.ui.ActiveSheet
 import com.danzyyy.moneytracker.ui.ChartPeriodMode
@@ -203,7 +204,7 @@ data class MoneyActions(
     val onSaveStatementImage: (String) -> Unit = {},
     val onShareStatementImage: (String) -> Unit = {},
     val onShareStatementText: (String) -> Unit = {},
-    val onShareStatementWhatsApp: (String, Boolean) -> Unit = { _, _ -> },
+    val onShareStatementWhatsApp: (String, WhatsAppAttachmentMode) -> Unit = { _, _ -> },
     val onSaveProfile: (String, String) -> Unit = { _, _ -> },
     val onSaveCurrency: (String) -> Unit = {},
     val onSelectPalette: (AppPalette) -> Unit = {},
@@ -214,6 +215,7 @@ data class MoneyActions(
     val onToggleBudgetHome: (Boolean) -> Unit = {},
     val onSaveHomeQuickActions: (List<QuickActionId>) -> Unit = {},
     val onSaveHomePinnedFacilities: (List<String>) -> Unit = {},
+    val onSaveHomeBudgetCategories: (List<String>) -> Unit = {},
     val onToggleWeeklyAutoBackup: (Boolean) -> Unit = {},
     val onToggleAutoCheckUpdates: (Boolean) -> Unit = {},
     val onToggleAutoDownloadUpdates: (Boolean) -> Unit = {},
@@ -774,28 +776,47 @@ class MainActivity : FragmentActivity() {
                         is UiEvent.ShareStatementWhatsApp -> {
                             uiScope.launch {
                                 suppressRelock = true
-                                if (event.attachImage) {
-                                    when (val res = app.statementExporter.createShareableImage(event.statement, state.currencySymbol)) {
-                                        is StatementExportResult.SharedFile -> {
-                                            shareToWhatsAppDirect(
-                                                phone = event.phone,
-                                                text = event.text,
-                                                fileUri = res.uri,
-                                                mimeType = res.mimeType
-                                            )
+                                when (event.attachmentMode) {
+                                    WhatsAppAttachmentMode.IMAGE -> {
+                                        when (val res = app.statementExporter.createShareableImage(event.statement, state.currencySymbol)) {
+                                            is StatementExportResult.SharedFile -> {
+                                                shareToWhatsAppDirect(
+                                                    phone = event.phone,
+                                                    text = event.text,
+                                                    fileUri = res.uri,
+                                                    mimeType = res.mimeType
+                                                )
+                                            }
+                                            is StatementExportResult.Failure -> {
+                                                vm.notifyError("Gagal Membuat Gambar", res.message)
+                                            }
+                                            is StatementExportResult.SavedToDevice -> Unit
                                         }
-                                        is StatementExportResult.Failure -> {
-                                            vm.notifyError("Gagal Membuat Gambar", res.message)
-                                        }
-                                        is StatementExportResult.SavedToDevice -> Unit
                                     }
-                                } else {
-                                    shareToWhatsAppDirect(
-                                        phone = event.phone,
-                                        text = event.text,
-                                        fileUri = null,
-                                        mimeType = "text/plain"
-                                    )
+                                    WhatsAppAttachmentMode.PDF -> {
+                                        when (val res = app.statementExporter.createShareablePdf(event.statement, state.currencySymbol)) {
+                                            is StatementExportResult.SharedFile -> {
+                                                shareToWhatsAppDirect(
+                                                    phone = event.phone,
+                                                    text = event.text,
+                                                    fileUri = res.uri,
+                                                    mimeType = res.mimeType
+                                                )
+                                            }
+                                            is StatementExportResult.Failure -> {
+                                                vm.notifyError("Gagal Membuat PDF", res.message)
+                                            }
+                                            is StatementExportResult.SavedToDevice -> Unit
+                                        }
+                                    }
+                                    WhatsAppAttachmentMode.TEXT_ONLY -> {
+                                        shareToWhatsAppDirect(
+                                            phone = event.phone,
+                                            text = event.text,
+                                            fileUri = null,
+                                            mimeType = "text/plain"
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -912,6 +933,7 @@ class MainActivity : FragmentActivity() {
                     onToggleBudgetHome = vm::setShowBudgetOnHome,
                     onSaveHomeQuickActions = vm::setHomeQuickActions,
                     onSaveHomePinnedFacilities = vm::setHomePinnedFacilityIds,
+                    onSaveHomeBudgetCategories = vm::setHomeBudgetCategoryIds,
                     onToggleWeeklyAutoBackup = vm::setWeeklyAutoBackup,
                     onToggleAutoCheckUpdates = vm::setAutoCheckUpdates,
                     onToggleAutoDownloadUpdates = vm::setAutoDownloadUpdates,
@@ -1075,6 +1097,9 @@ class MainActivity : FragmentActivity() {
 
         if (fileUri != null) {
             if (waPkg != null) {
+                runCatching {
+                    grantUriPermission(waPkg, fileUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
                 val waIntent = Intent(Intent.ACTION_SEND).apply {
                     type = mimeType
                     setPackage(waPkg)
@@ -1239,7 +1264,8 @@ fun MoneyTrackerScaffold(
                         onOpenFacilityDetail = { facId -> actions.onOpenSheet(ActiveSheet.FacilityDetail(facId)) },
                         onAddFacility = { actions.onOpenSheet(ActiveSheet.AddOrEditFacility(null, CreditFacilityKind.CREDIT_CARD)) },
                         onCustomizeQuickActions = { actions.onOpenSheet(ActiveSheet.CustomizeQuickActions) },
-                        onCustomizeHomeCards = { actions.onOpenSheet(ActiveSheet.CustomizeHomeCards) }
+                        onCustomizeHomeCards = { actions.onOpenSheet(ActiveSheet.CustomizeHomeCards) },
+                        onCustomizeHomeBudgets = { actions.onOpenSheet(ActiveSheet.CustomizeHomeBudgets) }
                     )
                     MainTab.RIWAYAT -> RiwayatScreen(
                         state = state,
@@ -1277,7 +1303,7 @@ fun MoneyTrackerScaffold(
                         onPayStatement = { stmt -> actions.onOpenSheet(ActiveSheet.PayFacilityBill(stmt)) },
                         onOpenBillingContacts = { actions.onOpenSheet(ActiveSheet.BillingContacts) },
                         onOpenExportStatement = { person -> actions.onOpenSheet(ActiveSheet.ExportBillingStatement(person)) },
-                        onShareWhatsApp = { person -> actions.onShareStatementWhatsApp(person, false) },
+                        onShareWhatsApp = { person -> actions.onShareStatementWhatsApp(person, WhatsAppAttachmentMode.IMAGE) },
                         onOpenRecurringBills = { actions.onOpenSheet(ActiveSheet.RecurringBills) },
                         onOpenDebts = { actions.onOpenSheet(ActiveSheet.Debts) }
                     )
@@ -1452,6 +1478,7 @@ fun MoneyTrackerScaffold(
         onToggleAutoDownloadUpdates = actions.onToggleAutoDownloadUpdates,
         onSaveHomeQuickActions = actions.onSaveHomeQuickActions,
         onSaveHomePinnedFacilities = actions.onSaveHomePinnedFacilities,
+        onSaveHomeBudgetCategories = actions.onSaveHomeBudgetCategories,
         onRequestNotificationPermission = actions.onRequestNotificationPermission
     )
 }

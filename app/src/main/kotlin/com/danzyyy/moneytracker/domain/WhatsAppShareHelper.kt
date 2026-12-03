@@ -2,6 +2,12 @@ package com.danzyyy.moneytracker.domain
 
 import java.net.URLEncoder
 
+enum class WhatsAppAttachmentMode {
+    IMAGE,
+    PDF,
+    TEXT_ONLY
+}
+
 /**
  * Helper murni untuk normalisasi nomor HP Indonesia & membuat tautan/JID kirim WhatsApp langsung.
  */

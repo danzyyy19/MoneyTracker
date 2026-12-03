@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import com.danzyyy.moneytracker.domain.BillingContact
 import com.danzyyy.moneytracker.domain.CreditCalculator
 import com.danzyyy.moneytracker.domain.MoneyCalculator
+import com.danzyyy.moneytracker.domain.WhatsAppAttachmentMode
 import com.danzyyy.moneytracker.ui.MoneyTrackerUiState
 import com.danzyyy.moneytracker.ui.theme.MoneyTheme
 import com.danzyyy.moneytracker.ui.theme.tactileClickable
@@ -313,7 +314,7 @@ internal fun ExportBillingStatementSheet(
     onSaveImage: (String) -> Unit,
     onShareImage: (String) -> Unit,
     onShareText: (String) -> Unit,
-    onShareWhatsApp: (String, Boolean) -> Unit = { _, _ -> },
+    onShareWhatsApp: (String, WhatsAppAttachmentMode) -> Unit = { _, _ -> },
     onClose: () -> Unit
 ) {
     val c = MoneyTheme.colors
@@ -613,67 +614,65 @@ internal fun ExportBillingStatementSheet(
 
     Spacer(Modifier.height(14.dp))
 
-    // Aksi Langsung WhatsApp ke Kontak (saat filter per orang)
-    if (!statement.isAllPeople) {
-        val hasPhone = !statement.contact?.phone.isNullOrBlank()
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(c.incomeContainer.copy(alpha = 0.45f))
-                .border(1.dp, c.positive.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+    // Aksi Langsung WhatsApp dengan Foto (PNG) atau PDF
+    val hasPhone = !statement.isAllPeople && !statement.contact?.phone.isNullOrBlank()
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(c.incomeContainer.copy(alpha = 0.45f))
+            .border(1.dp, c.positive.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Text(
+                text = when {
+                    hasPhone -> "WhatsApp langsung ke ${statement.personName}"
+                    !statement.isAllPeople -> "Kirim WhatsApp (${statement.personName})"
+                    else -> "Kirim Ringkasan ke WhatsApp"
+                },
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = c.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            if (!statement.isAllPeople && !hasPhone) {
                 Text(
-                    text = if (hasPhone) {
-                        "WhatsApp langsung ke ${statement.personName}"
-                    } else {
-                        "Kirim tagihan ke WhatsApp"
-                    },
-                    style = MaterialTheme.typography.labelLarge,
+                    text = "+ Isi No. WA",
+                    style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
-                    color = c.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                if (!hasPhone) {
-                    Text(
-                        text = "+ Isi No. WA",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = c.primary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable { onOpenEditContact(statement.contact, statement.personName) }
-                            .padding(horizontal = 6.dp, vertical = 4.dp)
-                    )
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                PrimaryActionButton(
-                    text = "WA Foto",
-                    onClick = { onShareWhatsApp(selectedPerson, true) },
-                    modifier = Modifier.weight(1f)
-                )
-                SecondaryActionButton(
-                    text = "WA Teks",
-                    onClick = { onShareWhatsApp(selectedPerson, false) },
-                    modifier = Modifier.weight(1f)
+                    color = c.primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { onOpenEditContact(statement.contact, statement.personName) }
+                        .padding(horizontal = 6.dp, vertical = 4.dp)
                 )
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            PrimaryActionButton(
+                text = "WA + Foto",
+                onClick = { onShareWhatsApp(selectedPerson, WhatsAppAttachmentMode.IMAGE) },
+                modifier = Modifier.weight(1f)
+            )
+            PrimaryActionButton(
+                text = "WA + PDF",
+                onClick = { onShareWhatsApp(selectedPerson, WhatsAppAttachmentMode.PDF) },
+                modifier = Modifier.weight(1f)
+            )
+        }
     }
+    Spacer(Modifier.height(10.dp))
 
     // 2x2 Export & Share Actions
     Row(

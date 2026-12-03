@@ -33,6 +33,7 @@ data class UserPrefs(
     val showBudgetOnHome: Boolean = true,
     val homeQuickActions: List<QuickActionId> = QuickActionId.DEFAULT_HOME,
     val homePinnedFacilityIds: List<String> = emptyList(),
+    val homeBudgetCategoryIds: List<String> = emptyList(),
     val weeklyAutoBackupEnabled: Boolean = false,
     val autoCheckUpdates: Boolean = true,
     val autoDownloadUpdates: Boolean = false,
@@ -55,6 +56,7 @@ class AppPreferences(private val context: Context) {
         val SHOW_BUDGET_HOME = booleanPreferencesKey("show_budget_home")
         val HOME_QUICK_ACTIONS = stringPreferencesKey("home_quick_actions")
         val HOME_PINNED_FACILITIES = stringPreferencesKey("home_pinned_facilities")
+        val HOME_BUDGET_CATEGORIES = stringPreferencesKey("home_budget_categories")
         val WEEKLY_AUTO_BACKUP = booleanPreferencesKey("weekly_auto_backup")
         val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
         val AUTO_DOWNLOAD_UPDATES = booleanPreferencesKey("auto_download_updates")
@@ -78,6 +80,13 @@ class AppPreferences(private val context: Context) {
             ?.take(2)
             ?: emptyList()
 
+        val parsedHomeBudgets = prefs[Keys.HOME_BUDGET_CATEGORIES]
+            ?.split(",")
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.distinct()
+            ?: emptyList()
+
         UserPrefs(
             displayName = prefs[Keys.DISPLAY_NAME]?.takeIf { it.isNotBlank() } ?: "Pengguna",
             ledgerSubtitle = prefs[Keys.LEDGER_SUBTITLE]?.takeIf { it.isNotBlank() } ?: "Kas Pribadi",
@@ -92,6 +101,7 @@ class AppPreferences(private val context: Context) {
             showBudgetOnHome = prefs[Keys.SHOW_BUDGET_HOME] ?: true,
             homeQuickActions = parsedActions,
             homePinnedFacilityIds = parsedPinnedFacilities,
+            homeBudgetCategoryIds = parsedHomeBudgets,
             weeklyAutoBackupEnabled = prefs[Keys.WEEKLY_AUTO_BACKUP] ?: false,
             autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
             autoDownloadUpdates = prefs[Keys.AUTO_DOWNLOAD_UPDATES] ?: false,
@@ -147,6 +157,11 @@ class AppPreferences(private val context: Context) {
     suspend fun setHomePinnedFacilityIds(facilityIds: List<String>) {
         val clean = facilityIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(2)
         context.dataStore.edit { it[Keys.HOME_PINNED_FACILITIES] = clean.joinToString(",") }
+    }
+
+    suspend fun setHomeBudgetCategoryIds(categoryIds: List<String>) {
+        val clean = categoryIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        context.dataStore.edit { it[Keys.HOME_BUDGET_CATEGORIES] = clean.joinToString(",") }
     }
 
     suspend fun setWeeklyAutoBackupEnabled(enabled: Boolean) {

@@ -71,6 +71,7 @@ import com.danzyyy.moneytracker.domain.RecurringBill
 import com.danzyyy.moneytracker.domain.SavingsGoal
 import com.danzyyy.moneytracker.domain.TransactionRecord
 import com.danzyyy.moneytracker.domain.TxType
+import com.danzyyy.moneytracker.domain.WhatsAppAttachmentMode
 import com.danzyyy.moneytracker.ui.ActiveSheet
 import com.danzyyy.moneytracker.ui.CreditPlanSaveRequest
 import com.danzyyy.moneytracker.ui.MoneyTrackerUiState
@@ -119,7 +120,7 @@ fun MoneyBottomSheets(
     onSaveStatementImage: (String) -> Unit,
     onShareStatementImage: (String) -> Unit,
     onShareStatementText: (String) -> Unit,
-    onShareStatementWhatsApp: (String, Boolean) -> Unit = { _, _ -> },
+    onShareStatementWhatsApp: (String, WhatsAppAttachmentMode) -> Unit = { _, _ -> },
     onSaveProfile: (String, String) -> Unit,
     onSaveCurrency: (String) -> Unit,
     onSetCycleDay: (Int) -> Unit,
@@ -134,6 +135,7 @@ fun MoneyBottomSheets(
     onToggleAutoDownloadUpdates: (Boolean) -> Unit,
     onSaveHomeQuickActions: (List<QuickActionId>) -> Unit = {},
     onSaveHomePinnedFacilities: (List<String>) -> Unit = {},
+    onSaveHomeBudgetCategories: (List<String>) -> Unit = {},
     onRequestNotificationPermission: () -> Unit = {}
 ) {
     val active = state.activeSheet ?: return
@@ -160,7 +162,8 @@ fun MoneyBottomSheets(
             active is ActiveSheet.EditProfile ||
             active is ActiveSheet.EditCurrency ||
             active is ActiveSheet.CustomizeQuickActions ||
-            active is ActiveSheet.CustomizeHomeCards
+            active is ActiveSheet.CustomizeHomeCards ||
+            active is ActiveSheet.CustomizeHomeBudgets
     }
 
     var showDiscardFormConfirm by remember(active) { mutableStateOf(false) }
@@ -590,6 +593,14 @@ fun MoneyBottomSheets(
                         facilities = state.facilities,
                         currentPinnedIds = state.homePinnedFacilityIds,
                         onSave = onSaveHomePinnedFacilities,
+                        onClose = onDismiss
+                    )
+                    ActiveSheet.CustomizeHomeBudgets -> CustomizeHomeBudgetsSheet(
+                        envelopes = state.currentCycleStats.envelopes,
+                        currentPriorityIds = state.homeBudgetCategoryIds,
+                        currencySymbol = state.currencySymbol,
+                        onSave = onSaveHomeBudgetCategories,
+                        onManageCategories = { onOpenSheet(ActiveSheet.ManageCategories) },
                         onClose = onDismiss
                     )
                     ActiveSheet.PickCycleDay -> PickCycleDaySheet(
@@ -2703,4 +2714,236 @@ private fun CustomizeHomeCardsSheet(
         enabled = facilities.isNotEmpty(),
         modifier = Modifier.fillMaxWidth()
     )
+}
+
+@Composable
+private fun CustomizeHomeBudgetsSheet(
+    envelopes: List<BudgetEnvelope>,
+    currentPriorityIds: List<String>,
+    currencySymbol: String,
+    onSave: (List<String>) -> Unit,
+    onManageCategories: () -> Unit,
+    onClose: () -> Unit
+) {
+    val c = MoneyTheme.colors
+    val byId = remember(envelopes) { envelopes.associateBy { it.category.id } }
+    val initialSelected = remember(envelopes, currentPriorityIds) {
+        val saved = currentPriorityIds.filter { it in byId }
+        if (saved.isNotEmpty()) {
+            saved
+        } else {
+            envelopes
+                .filter { it.capAmount > 0L }
+                .sortedWith(compareByDescending<BudgetEnvelope> { it.progressRatio }.thenByDescending { it.spentAmount })
+                .take(4)
+                .map { it.category.id }
+        }
+    }
+    var selectedIds by remember(initialSelected) { mutableStateOf(initialSelected) }
+    val unselectedEnvelopes = remember(envelopes, selectedIds) {
+        val chosen = selectedIds.toSet()
+        envelopes.filter { it.category.id !in chosen }
+    }
+
+    SheetHeader(
+        title = "Prioritas Anggaran Beranda",
+        subtitle = "Pilih kategori yang tampil di Beranda & atur urutan prioritasnya",
+        onClose = onClose
+    )
+
+    if (envelopes.isEmpty()) {
+        Text(
+            text = "Belum ada kategori pengeluaran. Tambah kategori dan batas anggaran terlebih dahulu.",
+            style = MaterialTheme.typography.bodySmall,
+            color = c.onSurfaceVariant
+        )
+    } else {
+        SheetFieldLabel("Urutan Tampil di Beranda (${selectedIds.size} dipilih)")
+        Spacer(Modifier.height(6.dp))
+        if (selectedIds.isEmpty()) {
+            Text(
+                text = "Pilih minimal satu kategori di bawah atau simpan kosong untuk urutan otomatis.",
+                style = MaterialTheme.typography.bodySmall,
+                color = c.onSurfaceVariant
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                selectedIds.forEachIndexed { idx, catId ->
+                    val env = byId[catId] ?: return@forEachIndexed
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(c.primaryContainer.copy(alpha = 0.5f))
+                            .border(1.dp, c.primary.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(c.primary),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "${idx + 1}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = c.onPrimary
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = env.category.name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = c.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (env.capAmount > 0L) {
+                                    "Batas ${MoneyCalculator.formatMoney(env.capAmount, currencySymbol)}"
+                                } else {
+                                    "Belum ada batas anggaran"
+                                },
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                color = c.onSurfaceVariant
+                            )
+                        }
+                        // Tombol naik prioritas
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (idx > 0) c.surfaceLowest else c.surfaceLow)
+                                .border(1.dp, c.outlineVariant, RoundedCornerShape(8.dp))
+                                .clickable(enabled = idx > 0) {
+                                    val mutable = selectedIds.toMutableList()
+                                    val item = mutable.removeAt(idx)
+                                    mutable.add(idx - 1, item)
+                                    selectedIds = mutable
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "↑",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (idx > 0) c.onSurface else c.onSurfaceVariant.copy(alpha = 0.35f)
+                            )
+                        }
+                        // Tombol turun prioritas
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (idx < selectedIds.lastIndex) c.surfaceLowest else c.surfaceLow)
+                                .border(1.dp, c.outlineVariant, RoundedCornerShape(8.dp))
+                                .clickable(enabled = idx < selectedIds.lastIndex) {
+                                    val mutable = selectedIds.toMutableList()
+                                    val item = mutable.removeAt(idx)
+                                    mutable.add(idx + 1, item)
+                                    selectedIds = mutable
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "↓",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (idx < selectedIds.lastIndex) c.onSurface else c.onSurfaceVariant.copy(alpha = 0.35f)
+                            )
+                        }
+                        // Tombol sembunyikan dari Beranda
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(c.errorContainer.copy(alpha = 0.6f))
+                                .clickable { selectedIds = selectedIds - catId },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "×",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = c.error
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (unselectedEnvelopes.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            SheetFieldLabel("Tambahkan ke Beranda")
+            Spacer(Modifier.height(6.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                unselectedEnvelopes.forEach { env ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(c.surfaceLow)
+                            .border(1.dp, c.outlineVariant, RoundedCornerShape(10.dp))
+                            .clickable { selectedIds = selectedIds + env.category.id }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = env.category.name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = c.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (env.capAmount > 0L) {
+                                    "Batas ${MoneyCalculator.formatMoney(env.capAmount, currencySymbol)}"
+                                } else {
+                                    "Belum ada batas anggaran"
+                                },
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                color = c.onSurfaceVariant
+                            )
+                        }
+                        Text(
+                            text = "+ Tampilkan",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = c.primary
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    Spacer(Modifier.height(14.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        SecondaryActionButton(
+            text = "Otomatis",
+            onClick = { onSave(emptyList()) },
+            modifier = Modifier.weight(0.85f)
+        )
+        PrimaryActionButton(
+            text = "Simpan Prioritas",
+            onClick = { onSave(selectedIds) },
+            modifier = Modifier.weight(1.35f)
+        )
+    }
+    Spacer(Modifier.height(6.dp))
+    TextButton(onClick = onManageCategories, modifier = Modifier.fillMaxWidth()) {
+        Text("Kelola Nominal Batas Anggaran", color = c.primary, fontWeight = FontWeight.SemiBold)
+    }
 }

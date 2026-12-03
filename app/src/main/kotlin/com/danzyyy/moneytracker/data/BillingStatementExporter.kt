@@ -42,37 +42,38 @@ sealed interface StatementExportResult {
 }
 
 /**
- * Generator Lembar Penagihan (PDF A4 vektor & PNG resolusi tinggi) bergaya resmi perbankan Indonesia.
- * Kertas putih bersih, grid kotak metrik berbingkai, barcode referensi vektor, tabel monospaced/tabular.
+ * Generator Lembar Tagihan (PDF vektor & PNG resolusi tinggi) bergaya minimalis bersih dan informatif.
+ * Fokus pada keterbacaan angka, tipografi rapi, jarak lega, tanpa elemen dekoratif berlebihan.
  */
 class BillingStatementExporter(private val context: Context) {
 
     companion object {
         private const val PAGE_W = 595f
-        private const val MARGIN = 28f
+        private const val MARGIN = 36f
         private const val CONTENT_W = PAGE_W - MARGIN * 2f
         private const val MIN_PDF_HEIGHT = 842f
-        private const val PNG_SCALE = 2.0f
+        private const val PNG_SCALE = 2.5f
 
-        // Authentic Indonesian Banking Statement Palette (Crisp White Paper + Deep Navy + Slate Rules)
         private val COL_PAPER = Color.parseColor("#FFFFFF")
-        private val COL_NAVY = Color.parseColor("#102A43")
-        private val COL_ACCENT = Color.parseColor("#1D4E89")
         private val COL_INK = Color.parseColor("#111827")
-        private val COL_MUTED = Color.parseColor("#4B5563")
-        private val COL_SUBTLE = Color.parseColor("#6B7280")
-        private val COL_BOX_BORDER = Color.parseColor("#334155")
-        private val COL_RULE_LIGHT = Color.parseColor("#CBD5E1")
-        private val COL_HEADER_TINT = Color.parseColor("#F1F5F9")
-        private val COL_NOTICE_BG = Color.parseColor("#F8FAFC")
-        private val COL_GREEN = Color.parseColor("#0B6E4F")
-        private val COL_AMBER = Color.parseColor("#9A5B00")
-        private val COL_STRIP_1 = Color.parseColor("#102A43")
-        private val COL_STRIP_2 = Color.parseColor("#0F766E")
-        private val COL_STRIP_3 = Color.parseColor("#B45309")
+        private val COL_TEXT = Color.parseColor("#334155")
+        private val COL_MUTED = Color.parseColor("#64748B")
+        private val COL_RULE = Color.parseColor("#E2E8F0")
+        private val COL_ROW_RULE = Color.parseColor("#F1F5F9")
+        private val COL_TINT = Color.parseColor("#F8FAFC")
+        private val COL_GREEN = Color.parseColor("#047857")
+        private val COL_GREEN_BG = Color.parseColor("#ECFDF5")
+        private val COL_AMBER = Color.parseColor("#B45309")
+        private val COL_AMBER_BG = Color.parseColor("#FFFBEB")
     }
 
-    private fun loadTypefaces(): QuadTypeface {
+    private data class StatementTypefaces(
+        val regular: Typeface,
+        val semiBold: Typeface,
+        val bold: Typeface
+    )
+
+    private fun loadTypefaces(): StatementTypefaces {
         val regular = runCatching {
             ResourcesCompat.getFont(context, R.font.plus_jakarta_sans_regular)
         }.getOrNull() ?: Typeface.SANS_SERIF
@@ -82,18 +83,8 @@ class BillingStatementExporter(private val context: Context) {
         val bold = runCatching {
             ResourcesCompat.getFont(context, R.font.plus_jakarta_sans_bold)
         }.getOrNull() ?: Typeface.create(regular, Typeface.BOLD)
-        val italic = Typeface.create(regular, Typeface.ITALIC)
-        val mono = Typeface.MONOSPACE
-        return QuadTypeface(regular, semiBold, bold, italic, mono)
+        return StatementTypefaces(regular, semiBold, bold)
     }
-
-    private data class QuadTypeface(
-        val regular: Typeface,
-        val semiBold: Typeface,
-        val bold: Typeface,
-        val italic: Typeface,
-        val mono: Typeface
-    )
 
     private fun safeFileName(statement: PersonBillingStatement, ext: String): String {
         val cleanOwner = statement.personName
@@ -104,16 +95,24 @@ class BillingStatementExporter(private val context: Context) {
         return "MoneyTracker-Tagihan-${statement.periodYearMonth}-$cleanOwner.$ext"
     }
 
+    private fun computePaymentLines(statement: PersonBillingStatement): List<String> {
+        return statement.paymentInstructions
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .take(4)
+    }
+
     private fun computeDocumentHeight(statement: PersonBillingStatement): Float {
-        val topHeaderH = 68f
-        val kpiGridH = 92f
-        val recipientBlockH = 98f
-        val tableHeaderH = 44f
-        val rowCount = max(1, statement.items.size)
-        val rowsH = rowCount * 24f + 56f // items + subtotal + collectibility note
-        val bottomSummaryH = 74f
-        val footerH = 46f
-        return topHeaderH + kpiGridH + recipientBlockH + tableHeaderH + rowsH + bottomSummaryH + footerH + 40f
+        val headerH = 60f
+        val heroH = 82f
+        val tableHeaderH = 28f
+        val itemCount = max(1, statement.items.size)
+        val rowsH = itemCount * 36f
+        val summaryH = if (statement.totalPaidThisMonth > 0L) 92f else 62f
+        val payLines = computePaymentLines(statement)
+        val paymentBlockH = if (payLines.isEmpty()) 0f else (34f + payLines.size * 15f + 18f)
+        val footerH = 44f
+        return MARGIN + headerH + heroH + tableHeaderH + rowsH + summaryH + paymentBlockH + footerH + 24f
     }
 
     private fun drawStatement(
@@ -123,7 +122,6 @@ class BillingStatementExporter(private val context: Context) {
         totalHeight: Float
     ) {
         val tf = loadTypefaces()
-
         val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
@@ -137,529 +135,345 @@ class BillingStatementExporter(private val context: Context) {
             this.color = color
             this.typeface = typeface
             textAlign = align
+            fontFeatureSettings = "tnum"
         }
 
-        // 1. Kertas Putih Bersih A4
+        // Latar kertas putih bersih
         fill.color = COL_PAPER
         canvas.drawRect(0f, 0f, PAGE_W, totalHeight, fill)
 
-        var y = 24f
+        var y = MARGIN
 
-        // 2. Top Brand Row (ala kop bank resmi: brand kiri, dokumen kanan)
-        canvas.drawText("MoneyTracker", MARGIN, y + 18f, tp(17f, COL_NAVY, tf.bold))
+        // 1. Header Bersih: Judul & Periode di kiri, Status Pill & Tanggal Cetak di kanan
         canvas.drawText(
-            "CATATAN KEUANGAN & CICILAN",
+            "Tagihan Cicilan",
             MARGIN,
-            y + 29f,
-            tp(7.2f, COL_SUBTLE, tf.semiBold)
-        )
-
-        canvas.drawText(
-            statement.issuerName.ifBlank { "Pengguna" },
-            PAGE_W - MARGIN,
-            y + 16f,
-            tp(10.5f, COL_ACCENT, tf.bold, Paint.Align.RIGHT)
+            y + 18f,
+            tp(18f, COL_INK, tf.bold)
         )
         canvas.drawText(
-            "Halaman: 1 / 1",
-            PAGE_W - MARGIN,
-            y + 28f,
-            tp(7.8f, COL_MUTED, tf.regular, Paint.Align.RIGHT)
+            "Periode ${statement.periodLabel}",
+            MARGIN,
+            y + 34f,
+            tp(10.5f, COL_MUTED, tf.regular)
         )
 
-        y += 38f
-        // Bilingual Title: Lembar Penagihan / Billing Statement
-        canvas.drawText("Lembar Penagihan", MARGIN, y + 12f, tp(13.5f, COL_INK, tf.bold))
-        canvas.drawText("Billing Statement", MARGIN, y + 24f, tp(10.5f, COL_MUTED, tf.italic))
-
-        // Status pill kanan sejajar judul
         val statusText = when {
             statement.items.isEmpty() -> "TIDAK ADA TAGIHAN"
             statement.isFullySettledThisMonth -> "LUNAS"
             else -> "BELUM LUNAS"
         }
-        val statusColor = when {
+        val statusBg = when {
+            statement.items.isEmpty() -> COL_TINT
+            statement.isFullySettledThisMonth -> COL_GREEN_BG
+            else -> COL_AMBER_BG
+        }
+        val statusFg = when {
             statement.items.isEmpty() -> COL_MUTED
             statement.isFullySettledThisMonth -> COL_GREEN
             else -> COL_AMBER
         }
+        val statusPaint = tp(8.2f, statusFg, tf.bold, Paint.Align.CENTER)
+        val pillW = statusPaint.measureText(statusText) + 20f
+        val pillRect = RectF(PAGE_W - MARGIN - pillW, y + 2f, PAGE_W - MARGIN, y + 21f)
+        fill.color = statusBg
+        canvas.drawRoundRect(pillRect, 10f, 10f, fill)
+        canvas.drawText(statusText, pillRect.centerX(), pillRect.top + 13f, statusPaint)
+
         canvas.drawText(
-            "Status: $statusText",
+            "Dicetak ${statement.generatedDateLabel}",
             PAGE_W - MARGIN,
-            y + 22f,
-            tp(9f, statusColor, tf.bold, Paint.Align.RIGHT)
+            y + 34f,
+            tp(8.4f, COL_MUTED, tf.regular, Paint.Align.RIGHT)
         )
 
-        y += 32f
+        y += 48f
+        stroke.color = COL_RULE
+        stroke.strokeWidth = 1f
+        canvas.drawLine(MARGIN, y, PAGE_W - MARGIN, y, stroke)
 
-        // 3. Row 1 Rounded Metric Boxes (5 kolom seperti lembar penagihan bank)
-        val row1H = 40f
-        val gap = 4f
-        val col1W = (CONTENT_W - gap * 4f) / 5f
-        val dueShort = statement.dueDateSummaryLine
-            ?.replace("Jatuh tempo ", "", ignoreCase = true)
-            ?.replace("Jatuh tempo: ", "", ignoreCase = true)
-            ?.take(20)
-            ?: "-"
+        y += 20f
 
-        val row1Cells = listOf(
-            Triple("No. Referensi", "Reference No.", ellipsize(statement.statementRefNo, 14)),
-            Triple("Tanggal Dicetak", "Statement Date", ellipsize(statement.generatedDateLabel, 14)),
-            Triple("Jatuh Tempo", "Payment Due Date", ellipsize(dueShort, 15)),
-            Triple("Periode Tagihan", "Billing Period", ellipsize(statement.periodLabel, 14)),
-            Triple("Jumlah Cicilan", "Active Items", "${statement.activeCount} item")
-        )
-        row1Cells.forEachIndexed { idx, (idLabel, enLabel, value) ->
-            val left = MARGIN + idx * (col1W + gap)
-            drawBankMetricCell(
-                canvas = canvas,
-                rect = RectF(left, y, left + col1W, y + row1H),
-                idLabel = idLabel,
-                enLabel = enLabel,
-                value = value,
-                valueColor = COL_INK,
-                fill = fill,
-                stroke = stroke,
-                tf = tf
-            )
-        }
-
-        y += row1H + 5f
-
-        // 4. Row 2 Rounded Metric Boxes (4 kolom nominal utama)
-        val row2H = 40f
-        val col2W = (CONTENT_W - gap * 3f) / 4f
-        val row2Cells = listOf(
-            Triple(
-                "Tagihan Bulan Ini",
-                "New Balance (IDR)",
-                MoneyCalculator.formatMoney(statement.totalDueThisMonth, currencySymbol)
-            ),
-            Triple(
-                "Sudah Dibayar",
-                "Payment / Credit",
-                MoneyCalculator.formatMoney(statement.totalPaidThisMonth, currencySymbol)
-            ),
-            Triple(
-                "Sisa Tagihan",
-                "Remaining Due (IDR)",
-                MoneyCalculator.formatMoney(statement.totalUnpaidThisMonth, currencySymbol)
-            ),
-            Triple(
-                "Sisa Kewajiban Total",
-                "Total Remaining",
-                MoneyCalculator.formatMoney(statement.totalRemainingObligation, currencySymbol)
-            )
-        )
-        row2Cells.forEachIndexed { idx, (idLabel, enLabel, value) ->
-            val left = MARGIN + idx * (col2W + gap)
-            val valColor = when (idx) {
-                1 -> if (statement.totalPaidThisMonth > 0L) COL_GREEN else COL_INK
-                2 -> if (statement.totalUnpaidThisMonth > 0L) COL_AMBER else COL_GREEN
-                else -> COL_INK
-            }
-            drawBankMetricCell(
-                canvas = canvas,
-                rect = RectF(left, y, left + col2W, y + row2H),
-                idLabel = idLabel,
-                enLabel = enLabel,
-                value = value,
-                valueColor = valColor,
-                fill = fill,
-                stroke = stroke,
-                tf = tf
-            )
-        }
-
-        y += row2H + 12f
-
-        // 5. Middle Split Block: Kiri (Kepada Yth + Barcode), Kanan (Kotak Cara Bayar)
-        val midBlockH = 90f
-        val leftW = CONTENT_W * 0.48f
-        val rightLeft = MARGIN + leftW + 10f
-        val rightRect = RectF(rightLeft, y, PAGE_W - MARGIN, y + midBlockH)
-
-        // Kiri: Alamat/Penerima (sembunyikan field kosong!)
-        var ly = y + 10f
-        canvas.drawText("Yth. Bapak/Ibu", MARGIN + 2f, ly, tp(8.2f, COL_MUTED, tf.regular))
-        ly += 13f
+        // 2. Blok Informasi Utama: Penerima (Kiri) & Total Tagihan Utama (Kanan)
+        var leftY = y
         canvas.drawText(
-            ellipsize(statement.personName.uppercase(), 30),
-            MARGIN + 2f,
-            ly,
-            tp(10.5f, COL_INK, tf.bold)
+            if (statement.isAllPeople) "CAKUPAN LAPORAN" else "TAGIHAN UNTUK",
+            MARGIN,
+            leftY,
+            tp(7.6f, COL_MUTED, tf.semiBold)
         )
-        val contactLines = buildList {
-            statement.contact?.phone?.takeIf { it.isNotBlank() }?.let { add("Telp / WA: $it") }
-            statement.contact?.email?.takeIf { it.isNotBlank() }?.let { add("Email: $it") }
+        leftY += 17f
+        canvas.drawText(
+            ellipsize(statement.personName, 30),
+            MARGIN,
+            leftY,
+            tp(13.5f, COL_INK, tf.bold)
+        )
+
+        val contactMeta = buildList {
+            statement.contact?.phone?.takeIf { it.isNotBlank() }?.let { add("WA $it") }
+            statement.contact?.email?.takeIf { it.isNotBlank() }?.let { add(it) }
             statement.contact?.note?.takeIf { it.isNotBlank() }?.let { add(ellipsize(it, 36)) }
         }
-        contactLines.take(2).forEach { line ->
-            ly += 11f
-            canvas.drawText(line, MARGIN + 2f, ly, tp(8f, COL_MUTED, tf.regular))
-        }
-
-        // Barcode Referensi Vektor deterministik di bagian bawah blok kiri
-        val barcodeTop = y + midBlockH - 30f
-        val barcodeBottom = y + midBlockH - 11f
-        drawVectorBarcode(
-            canvas = canvas,
-            seed = "${statement.statementRefNo}-${statement.periodYearMonth}",
-            left = MARGIN + 2f,
-            top = barcodeTop,
-            width = leftW - 24f,
-            bottom = barcodeBottom,
-            fill = fill
-        )
-        canvas.drawText(
-            "${statement.statementRefNo}  /  ${statement.periodYearMonth}  /  MT-STMT",
-            MARGIN + 2f,
-            y + midBlockH - 2f,
-            tp(6.8f, COL_SUBTLE, tf.mono)
-        )
-
-        // Kanan: Kotak Informasi Pembayaran / Cara Bayar
-        fill.color = COL_NOTICE_BG
-        canvas.drawRoundRect(rightRect, 8f, 8f, fill)
-        stroke.color = COL_BOX_BORDER
-        stroke.strokeWidth = 0.9f
-        canvas.drawRoundRect(rightRect, 8f, 8f, stroke)
-
-        var ry = rightRect.top + 14f
-        canvas.drawText(
-            "Informasi Pembayaran / Cara Bayar",
-            rightRect.left + 10f,
-            ry,
-            tp(8.4f, COL_NAVY, tf.bold)
-        )
-        ry += 4f
-        stroke.color = COL_RULE_LIGHT
-        stroke.strokeWidth = 0.6f
-        canvas.drawLine(rightRect.left + 10f, ry, rightRect.right - 10f, ry, stroke)
-        ry += 12f
-
-        val payLines = if (statement.paymentInstructions.isNotEmpty()) {
-            statement.paymentInstructions.take(4)
+        if (contactMeta.isNotEmpty()) {
+            leftY += 14f
+            canvas.drawText(
+                ellipsize(contactMeta.take(2).joinToString(" · "), 42),
+                MARGIN,
+                leftY,
+                tp(8.8f, COL_TEXT, tf.regular)
+            )
         } else {
-            listOf(
-                "Silakan melakukan pembayaran sesuai nominal Tagihan Bulan Ini sebelum tanggal jatuh tempo.",
-                "Konfirmasi bukti transfer kepada ${statement.issuerName.ifBlank { "pemilik kartu" }}."
+            leftY += 14f
+            canvas.drawText(
+                "${statement.activeCount} item aktif periode ${statement.periodLabel}",
+                MARGIN,
+                leftY,
+                tp(8.8f, COL_MUTED, tf.regular)
             )
         }
-        payLines.forEach { rawLine ->
-            val maxChars = 42
-            val trimmed = rawLine.trim()
-            if (trimmed.length <= maxChars) {
-                canvas.drawText(trimmed, rightRect.left + 10f, ry, tp(7.8f, COL_INK, tf.regular))
-                ry += 12.5f
-            } else {
-                canvas.drawText(trimmed.take(maxChars), rightRect.left + 10f, ry, tp(7.8f, COL_INK, tf.regular))
-                ry += 11f
-                canvas.drawText(ellipsize(trimmed.drop(maxChars).trim(), maxChars), rightRect.left + 10f, ry, tp(7.8f, COL_INK, tf.regular))
-                ry += 12f
-            }
+
+        // Kanan: Total Hero
+        val heroLabel = if (statement.totalPaidThisMonth > 0L && statement.totalUnpaidThisMonth > 0L) {
+            "SISA TAGIHAN BULAN INI"
+        } else {
+            "TOTAL TAGIHAN BULAN INI"
+        }
+        val heroAmount = if (statement.totalPaidThisMonth > 0L && statement.totalUnpaidThisMonth > 0L) {
+            statement.totalUnpaidThisMonth
+        } else {
+            statement.totalDueThisMonth
+        }
+        canvas.drawText(
+            heroLabel,
+            PAGE_W - MARGIN,
+            y,
+            tp(7.6f, COL_MUTED, tf.semiBold, Paint.Align.RIGHT)
+        )
+        canvas.drawText(
+            MoneyCalculator.formatMoney(heroAmount, currencySymbol),
+            PAGE_W - MARGIN,
+            y + 22f,
+            tp(20f, COL_INK, tf.bold, Paint.Align.RIGHT)
+        )
+        val dueSummary = statement.dueDateSummaryLine?.trim().orEmpty()
+        if (dueSummary.isNotEmpty()) {
+            canvas.drawText(
+                ellipsize(dueSummary, 40),
+                PAGE_W - MARGIN,
+                y + 36f,
+                tp(
+                    8.8f,
+                    if (statement.isFullySettledThisMonth) COL_GREEN else COL_AMBER,
+                    tf.semiBold,
+                    Paint.Align.RIGHT
+                )
+            )
         }
 
-        y += midBlockH + 14f
+        y += 58f
 
-        // 6. Judul Tabel & Header Kolom Berbingkai Pill (ala Pemberitahuan Transaksi Bulanan)
-        canvas.drawText(
-            "Pemberitahuan Transaksi & Cicilan Bulanan",
-            PAGE_W / 2f,
-            y + 9f,
-            tp(10f, COL_INK, tf.bold, Paint.Align.CENTER)
-        )
-        y += 15f
+        // 3. Tabel Rincian Minimalis (Header lembut, tanpa kotak berat)
+        val tableHeaderH = 26f
+        fill.color = COL_TINT
+        canvas.drawRect(MARGIN, y, PAGE_W - MARGIN, y + tableHeaderH, fill)
+        stroke.color = COL_RULE
+        stroke.strokeWidth = 0.8f
+        canvas.drawLine(MARGIN, y, PAGE_W - MARGIN, y, stroke)
+        canvas.drawLine(MARGIN, y + tableHeaderH, PAGE_W - MARGIN, y + tableHeaderH, stroke)
 
-        val colHeaderH = 26f
-        val colDefs = listOf(
-            Triple(0f, 68f, "Jatuh Tempo" to "Due Date"),
-            Triple(68f, 108f, "Kartu / PayLater" to "Card / Facility"),
-            Triple(176f, 188f, "Keterangan" to "Description"),
-            Triple(364f, 46f, "Tenor" to "Term"),
-            Triple(410f, 65f, "Status" to "Status"),
-            Triple(475f, CONTENT_W - 475f, "Jumlah (Rp)" to "Amount (IDR)")
-        )
+        val colNoX = MARGIN + 8f
+        val colDescX = MARGIN + 32f
+        val colTermX = MARGIN + 382f
+        val colAmtX = PAGE_W - MARGIN - 8f
 
-        colDefs.forEach { (offsetX, width, labels) ->
-            val r = RectF(MARGIN + offsetX + 1f, y, MARGIN + offsetX + width - 1f, y + colHeaderH)
-            fill.color = COL_HEADER_TINT
-            canvas.drawRoundRect(r, 6f, 6f, fill)
-            stroke.color = COL_BOX_BORDER
-            stroke.strokeWidth = 0.85f
-            canvas.drawRoundRect(r, 6f, 6f, stroke)
+        val headerTextY = y + 16.5f
+        canvas.drawText("NO", colNoX, headerTextY, tp(7.8f, COL_MUTED, tf.bold))
+        canvas.drawText("ITEM & KARTU", colDescX, headerTextY, tp(7.8f, COL_MUTED, tf.bold))
+        canvas.drawText("TENOR", colTermX, headerTextY, tp(7.8f, COL_MUTED, tf.bold, Paint.Align.CENTER))
+        canvas.drawText("NOMINAL", colAmtX, headerTextY, tp(7.8f, COL_MUTED, tf.bold, Paint.Align.RIGHT))
 
-            val cx = (r.left + r.right) / 2f
-            canvas.drawText(labels.first, cx, r.top + 10.5f, tp(7.3f, COL_INK, tf.bold, Paint.Align.CENTER))
-            canvas.drawText(labels.second, cx, r.top + 20.5f, tp(6.6f, COL_MUTED, tf.italic, Paint.Align.CENTER))
-        }
-
-        y += colHeaderH + 4f
-
-        // 7. Badan Tabel Transaksi Berbingkai Penuh
-        val itemCount = max(1, statement.items.size)
-        val tableBodyH = 18f + itemCount * 22f + 42f
-        val tableRect = RectF(MARGIN, y, PAGE_W - MARGIN, y + tableBodyH)
-        fill.color = COL_PAPER
-        canvas.drawRoundRect(tableRect, 6f, 6f, fill)
-        stroke.color = COL_BOX_BORDER
-        stroke.strokeWidth = 0.9f
-        canvas.drawRoundRect(tableRect, 6f, 6f, stroke)
-
-        var ty = y + 14f
-        // Sub-header penanggung jawab di dalam kotak ledger (seperti baris kartu + nama di pernyataan bank)
-        canvas.drawText(
-            "${statement.statementRefNo}    ${statement.personName.uppercase()}",
-            MARGIN + 10f,
-            ty,
-            tp(7.8f, COL_NAVY, tf.bold)
-        )
-        canvas.drawText(
-            "Periode ${statement.periodLabel}",
-            PAGE_W - MARGIN - 10f,
-            ty,
-            tp(7.5f, COL_SUBTLE, tf.regular, Paint.Align.RIGHT)
-        )
-        ty += 6f
-        stroke.color = COL_RULE_LIGHT
-        stroke.strokeWidth = 0.5f
-        canvas.drawLine(MARGIN + 8f, ty, PAGE_W - MARGIN - 8f, ty, stroke)
-        ty += 14f
+        y += tableHeaderH
 
         if (statement.items.isEmpty()) {
             canvas.drawText(
-                "Tidak ada cicilan aktif pada periode ${statement.periodLabel}.",
+                "Tidak ada tagihan cicilan aktif pada periode ${statement.periodLabel}.",
                 PAGE_W / 2f,
-                ty + 4f,
-                tp(8.5f, COL_MUTED, tf.regular, Paint.Align.CENTER)
+                y + 22f,
+                tp(9.5f, COL_MUTED, tf.regular, Paint.Align.CENTER)
             )
-            ty += 22f
+            y += 36f
         } else {
-            statement.items.forEach { item ->
-                val tenorText = if (item.isUpcoming) "Baru" else "${item.installmentNumber}/${item.tenorMonths}"
-                val statusItem = when {
-                    item.isUpcoming -> "Terjadwal"
+            statement.items.forEachIndexed { idx, item ->
+                val rowH = 36f
+                val rowTop = y
+                val titlePrefix = if (statement.isAllPeople) "${item.ownerName} · " else ""
+                val termLabel = when {
+                    item.tenorMonths <= 1 -> "1x"
+                    item.isUpcoming -> "Baru"
+                    else -> "${item.installmentNumber}/${item.tenorMonths}"
+                }
+                val itemStatusText = when {
                     item.isSettledThisMonth -> "Lunas"
-                    else -> "Tagihan"
+                    item.isUpcoming -> "Terjadwal"
+                    else -> "Tempo ${item.dueDateLabel}"
                 }
-                val statusItemColor = when {
-                    item.isSettledThisMonth -> COL_GREEN
-                    item.isUpcoming -> COL_SUBTLE
-                    else -> COL_INK
-                }
-                val descPrefix = if (statement.isAllPeople) "${item.ownerName} - " else ""
-                val amountFormatted = MoneyCalculator.formatMoney(item.currentMonthAmount, "").trim() +
-                    if (item.isSettledThisMonth && item.currentMonthAmount > 0L) " CR" else ""
 
+                // Nomor urut
                 canvas.drawText(
-                    ellipsize(item.dueDateLabel, 11),
-                    MARGIN + 8f,
-                    ty,
-                    tp(7.8f, COL_MUTED, tf.mono)
+                    "${idx + 1}",
+                    colNoX,
+                    rowTop + 16f,
+                    tp(8.8f, COL_MUTED, tf.semiBold)
+                )
+
+                // Baris 1: Nama item, Baris 2: Kartu + tempo/status
+                canvas.drawText(
+                    ellipsize("$titlePrefix${item.title}", 44),
+                    colDescX,
+                    rowTop + 15.5f,
+                    tp(9.8f, COL_INK, tf.semiBold)
                 )
                 canvas.drawText(
-                    ellipsize(item.facilityName, 17),
-                    MARGIN + 72f,
-                    ty,
-                    tp(7.8f, COL_INK, tf.regular)
+                    ellipsize("${item.facilityName} · $itemStatusText", 50),
+                    colDescX,
+                    rowTop + 28.5f,
+                    tp(8.1f, if (item.isSettledThisMonth) COL_GREEN else COL_MUTED, tf.regular)
                 )
+
+                // Tenor
                 canvas.drawText(
-                    ellipsize("$descPrefix${item.title}", 30),
-                    MARGIN + 180f,
-                    ty,
-                    tp(7.8f, COL_INK, tf.semiBold)
+                    termLabel,
+                    colTermX,
+                    rowTop + 21f,
+                    tp(8.8f, COL_TEXT, tf.semiBold, Paint.Align.CENTER)
                 )
+
+                // Nominal kanan
                 canvas.drawText(
-                    tenorText,
-                    MARGIN + 387f,
-                    ty,
-                    tp(7.8f, COL_MUTED, tf.mono, Paint.Align.CENTER)
+                    MoneyCalculator.formatMoney(item.currentMonthAmount, currencySymbol),
+                    colAmtX,
+                    rowTop + 21f,
+                    tp(
+                        9.8f,
+                        if (item.isSettledThisMonth) COL_GREEN else COL_INK,
+                        tf.bold,
+                        Paint.Align.RIGHT
+                    )
                 )
-                canvas.drawText(
-                    statusItem,
-                    MARGIN + 442f,
-                    ty,
-                    tp(7.4f, statusItemColor, tf.semiBold, Paint.Align.CENTER)
-                )
-                canvas.drawText(
-                    amountFormatted,
-                    PAGE_W - MARGIN - 8f,
-                    ty,
-                    tp(8.2f, COL_INK, tf.mono, Paint.Align.RIGHT)
-                )
-                ty += 22f
+
+                y += rowH
+                stroke.color = if (idx == statement.items.lastIndex) COL_RULE else COL_ROW_RULE
+                stroke.strokeWidth = if (idx == statement.items.lastIndex) 1f else 0.75f
+                canvas.drawLine(MARGIN, y, PAGE_W - MARGIN, y, stroke)
             }
         }
 
-        // Garis & Total Tagihan Bulan Ini (seperti baris Tagihan Bulan ini di lembar bank)
-        val totalLineY = tableRect.bottom - 26f
-        stroke.color = COL_RULE_LIGHT
-        stroke.strokeWidth = 0.7f
-        canvas.drawLine(MARGIN + 8f, totalLineY - 12f, PAGE_W - MARGIN - 8f, totalLineY - 12f, stroke)
+        // 4. Ringkasan Total (Rapi, rata kanan, tanpa kotak duplikat)
+        y += 18f
+        val sumLabelX = MARGIN + 230f
 
         canvas.drawText(
-            "Tagihan Bulan Ini (${statement.periodLabel})",
-            MARGIN + 180f,
-            totalLineY,
-            tp(8.6f, COL_INK, tf.bold)
+            "Total Tagihan ${statement.periodLabel} (${statement.activeCount} item)",
+            sumLabelX,
+            y,
+            tp(9.2f, COL_TEXT, tf.regular)
         )
         canvas.drawText(
             MoneyCalculator.formatMoney(statement.totalDueThisMonth, currencySymbol),
-            PAGE_W - MARGIN - 8f,
-            totalLineY,
-            tp(9.2f, COL_NAVY, tf.bold, Paint.Align.RIGHT)
+            colAmtX,
+            y,
+            tp(10.5f, COL_INK, tf.bold, Paint.Align.RIGHT)
         )
 
-        val collectibility = if (statement.isFullySettledThisMonth || statement.items.isEmpty()) "LANCAR · LUNAS" else "AKTIF · MENUNGGU PEMBAYARAN"
-        canvas.drawText(
-            "Status Pembayaran : $collectibility",
-            MARGIN + 10f,
-            tableRect.bottom - 8f,
-            tp(7.2f, COL_MUTED, tf.regular)
-        )
+        if (statement.totalPaidThisMonth > 0L) {
+            y += 16f
+            canvas.drawText(
+                "Sudah Dibayar",
+                sumLabelX,
+                y,
+                tp(9.2f, COL_GREEN, tf.regular)
+            )
+            canvas.drawText(
+                "- ${MoneyCalculator.formatMoney(statement.totalPaidThisMonth, currencySymbol)}",
+                colAmtX,
+                y,
+                tp(9.6f, COL_GREEN, tf.semiBold, Paint.Align.RIGHT)
+            )
 
-        y = tableRect.bottom + 14f
-
-        // 8. Blok Bawah: Informasi Cicilan Anda (4 kotak ringkas berbingkai seperti Informasi Kredit Anda)
-        canvas.drawText(
-            "Informasi Ringkasan Cicilan",
-            PAGE_W / 2f,
-            y + 8f,
-            tp(9.2f, COL_INK, tf.bold, Paint.Align.CENTER)
-        )
-        y += 14f
-
-        val botBoxH = 38f
-        val botW = (CONTENT_W - gap * 3f) / 4f
-        val botCells = listOf(
-            Triple("Total Item Aktif", "Active Plans", "${statement.activeCount} cicilan"),
-            Triple("Sudah Dibayar", "Paid This Cycle", MoneyCalculator.formatMoney(statement.totalPaidThisMonth, currencySymbol)),
-            Triple("Belum Dibayar", "Unpaid This Cycle", MoneyCalculator.formatMoney(statement.totalUnpaidThisMonth, currencySymbol)),
-            Triple("Sisa s/d Lunas", "Remaining Obligation", MoneyCalculator.formatMoney(statement.totalRemainingObligation, currencySymbol))
-        )
-        botCells.forEachIndexed { idx, (idLabel, enLabel, value) ->
-            val left = MARGIN + idx * (botW + gap)
-            drawBankMetricCell(
-                canvas = canvas,
-                rect = RectF(left, y, left + botW, y + botBoxH),
-                idLabel = idLabel,
-                enLabel = enLabel,
-                value = value,
-                valueColor = COL_NAVY,
-                fill = fill,
-                stroke = stroke,
-                tf = tf
+            y += 18f
+            canvas.drawText(
+                "Sisa yang Harus Dibayar",
+                sumLabelX,
+                y,
+                tp(9.8f, COL_INK, tf.bold)
+            )
+            canvas.drawText(
+                MoneyCalculator.formatMoney(statement.totalUnpaidThisMonth, currencySymbol),
+                colAmtX,
+                y,
+                tp(11.5f, if (statement.totalUnpaidThisMonth > 0L) COL_AMBER else COL_GREEN, tf.bold, Paint.Align.RIGHT)
             )
         }
 
-        // 9. Footer Resmi & Pita Aksen Bawah Halus
-        val footerY = totalHeight - 24f
-        stroke.color = COL_RULE_LIGHT
-        stroke.strokeWidth = 0.7f
-        canvas.drawLine(MARGIN, footerY - 8f, PAGE_W - MARGIN, footerY - 8f, stroke)
+        y += 17f
+        canvas.drawText(
+            "Total sisa seluruh tenor s/d lunas: ${MoneyCalculator.formatMoney(statement.totalRemainingObligation, currencySymbol)}",
+            colAmtX,
+            y,
+            tp(8.2f, COL_MUTED, tf.regular, Paint.Align.RIGHT)
+        )
+
+        // 5. Strip Informasi Pembayaran (Hanya tampil jika ada instruksi rekening)
+        val payLines = computePaymentLines(statement)
+        if (payLines.isNotEmpty()) {
+            y += 18f
+            val boxH = 26f + payLines.size * 15f
+            val boxRect = RectF(MARGIN, y, PAGE_W - MARGIN, y + boxH)
+            fill.color = COL_TINT
+            canvas.drawRoundRect(boxRect, 8f, 8f, fill)
+
+            // Garis aksen kiri tipis minimalis (3pt)
+            fill.color = COL_INK
+            canvas.drawRoundRect(RectF(MARGIN, y, MARGIN + 3f, y + boxH), 2f, 2f, fill)
+
+            var py = y + 16f
+            canvas.drawText(
+                "Pembayaran ke",
+                MARGIN + 14f,
+                py,
+                tp(8.4f, COL_INK, tf.bold)
+            )
+            payLines.forEach { line ->
+                py += 14.5f
+                canvas.drawText(
+                    ellipsize(line, 68),
+                    MARGIN + 14f,
+                    py,
+                    tp(8.6f, COL_TEXT, tf.regular)
+                )
+            }
+            y += boxH
+        }
+
+        // 6. Footer Minimalis 1 Baris
+        val footerY = max(y + 26f, totalHeight - 22f)
+        stroke.color = COL_RULE
+        stroke.strokeWidth = 0.75f
+        canvas.drawLine(MARGIN, footerY - 12f, PAGE_W - MARGIN, footerY - 12f, stroke)
 
         canvas.drawText(
-            "Dokumen dicetak otomatis oleh MoneyTracker · ${statement.generatedDateLabel}",
+            "MoneyTracker · Dicatat oleh ${statement.issuerName.ifBlank { "Pengguna" }}",
             MARGIN,
-            footerY + 4f,
-            tp(7.4f, COL_SUBTLE, tf.regular)
+            footerY,
+            tp(7.8f, COL_MUTED, tf.regular)
         )
         canvas.drawText(
-            "Data 100% lokal · Tanpa server pihak ketiga",
+            "Ref ${statement.statementRefNo}",
             PAGE_W - MARGIN,
-            footerY + 4f,
-            tp(7.4f, COL_SUBTLE, tf.semiBold, Paint.Align.RIGHT)
+            footerY,
+            tp(7.8f, COL_MUTED, tf.semiBold, Paint.Align.RIGHT)
         )
-
-        // Pita geometris 3-segmen sangat tipis di dasar kertas (3pt)
-        val stripY = totalHeight - 5f
-        fill.color = COL_STRIP_1
-        canvas.drawRect(0f, stripY, PAGE_W * 0.55f, totalHeight, fill)
-        fill.color = COL_STRIP_2
-        canvas.drawRect(PAGE_W * 0.55f, stripY, PAGE_W * 0.82f, totalHeight, fill)
-        fill.color = COL_STRIP_3
-        canvas.drawRect(PAGE_W * 0.82f, stripY, PAGE_W, totalHeight, fill)
-    }
-
-    private fun drawBankMetricCell(
-        canvas: Canvas,
-        rect: RectF,
-        idLabel: String,
-        enLabel: String,
-        value: String,
-        valueColor: Int,
-        fill: Paint,
-        stroke: Paint,
-        tf: QuadTypeface
-    ) {
-        val headerSplitY = rect.top + 22f
-        fill.color = COL_HEADER_TINT
-        canvas.drawRoundRect(RectF(rect.left, rect.top, rect.right, headerSplitY + 4f), 6f, 6f, fill)
-        fill.color = COL_PAPER
-        canvas.drawRect(rect.left + 1f, headerSplitY, rect.right - 1f, rect.bottom - 4f, fill)
-
-        stroke.color = COL_BOX_BORDER
-        stroke.strokeWidth = 0.85f
-        canvas.drawRoundRect(rect, 6f, 6f, stroke)
-
-        stroke.color = COL_RULE_LIGHT
-        stroke.strokeWidth = 0.6f
-        canvas.drawLine(rect.left, headerSplitY, rect.right, headerSplitY, stroke)
-
-        val cx = (rect.left + rect.right) / 2f
-        val idPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = 7.0f
-            color = COL_INK
-            typeface = tf.bold
-            textAlign = Paint.Align.CENTER
-        }
-        val enPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = 6.2f
-            color = COL_MUTED
-            typeface = tf.italic
-            textAlign = Paint.Align.CENTER
-        }
-        val valPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = 8.4f
-            color = valueColor
-            typeface = tf.bold
-            textAlign = Paint.Align.CENTER
-        }
-
-        canvas.drawText(idLabel, cx, rect.top + 9.5f, idPaint)
-        canvas.drawText(enLabel, cx, rect.top + 18.2f, enPaint)
-        canvas.drawText(value, cx, rect.bottom - 5.5f, valPaint)
-    }
-
-    private fun drawVectorBarcode(
-        canvas: Canvas,
-        seed: String,
-        left: Float,
-        top: Float,
-        width: Float,
-        bottom: Float,
-        fill: Paint
-    ) {
-        fill.color = COL_INK
-        var x = left
-        val maxX = left + width
-        var hash = seed.hashCode()
-        var idx = 0
-        while (x < maxX - 3f) {
-            val bit = ((hash ushr (idx % 24)) xor (seed.getOrElse(idx % seed.length.coerceAtLeast(1)) { 'A' }.code)) and 0x7
-            val barW = when (bit % 3) {
-                0 -> 1.1f
-                1 -> 2.1f
-                else -> 3.0f
-            }
-            val gapW = if (bit % 2 == 0) 1.3f else 2.2f
-            if (x + barW <= maxX) {
-                canvas.drawRect(x, top, x + barW, bottom, fill)
-            }
-            x += barW + gapW
-            hash = hash * 31 + idx + 7
-            idx++
-        }
     }
 
     private fun ellipsize(text: String, maxChars: Int): String {
